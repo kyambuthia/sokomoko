@@ -31,6 +31,9 @@ func TestCORSMiddleware(t *testing.T) {
 		if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
 			t.Fatalf("Access-Control-Allow-Credentials = %q", got)
 		}
+		if got := rec.Header().Get("Access-Control-Allow-Headers"); got != "Authorization, Content-Type, X-CSRF-Token" {
+			t.Fatalf("Access-Control-Allow-Headers = %q", got)
+		}
 		if got := rec.Header().Get("Vary"); got != "Origin" {
 			t.Fatalf("Vary = %q; want Origin", got)
 		}

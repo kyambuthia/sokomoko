@@ -39,8 +39,8 @@
       "post": {
         "summary": "Register a customer account",
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"

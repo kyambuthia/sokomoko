@@ -51,7 +51,7 @@ func RegisterPublic(a *app.App, mux *http.ServeMux) {
 	mux.HandleFunc("/api/categories", CategoriesAPI(a))
 
 	mux.HandleFunc("/login", a.Auth.Login(a.Templates.Login))
-	mux.HandleFunc("/signup", a.Auth.SignUp(a.Templates.Signup))
+	mux.HandleFunc("/signup", demoSignUpGuard(a, a.Auth.SignUp(a.Templates.Signup)))
 	mux.HandleFunc("/logout", a.Auth.Logout())
 	registerPasswordReset(a, mux, roleUser, "Reset Your Password", "Enter your username or email to request a password reset for your customer account.", "Set New Password", "Choose a new password for your customer account.", "/login")
 
@@ -61,6 +61,9 @@ func RegisterPublic(a *app.App, mux *http.ServeMux) {
 	mux.Handle("/cart/remove", customer(CartRemove(a)))
 	mux.Handle("/checkout", customer(Checkout(a)))
 	mux.Handle("/account", customer(Account(a)))
+	mux.Handle("/account/orders", customer(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/account", http.StatusFound)
+	}))
 	mux.Handle("/account/profile", customer(demoReadOnly(a, "/account", AccountProfileUpdate(a))))
 	mux.Handle("/account/tokens", customer(demoReadOnly(a, "/account", AccountTokenCreate(a))))
 	mux.Handle("/account/tokens/{id}/revoke", customer(demoReadOnly(a, "/account", AccountTokenRevoke(a))))
@@ -86,6 +89,7 @@ func RegisterAdmin(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	mux.HandleFunc("/healthz", Health())
 	mux.HandleFunc("/readyz", Ready(a))
 	mux.HandleFunc("/favicon.ico", Favicon())
+	mux.HandleFunc("/robots.txt", workspaceRobotsTxt)
 	mux.Handle("/static/", Static(a.StaticFS))
 
 	mux.HandleFunc("/storefront", redirectToSiblingWithProxyTrust("", "/", trustProxyHeaders))
@@ -123,6 +127,7 @@ func RegisterPartner(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	mux.HandleFunc("/healthz", Health())
 	mux.HandleFunc("/readyz", Ready(a))
 	mux.HandleFunc("/favicon.ico", Favicon())
+	mux.HandleFunc("/robots.txt", workspaceRobotsTxt)
 	mux.Handle("/static/", Static(a.StaticFS))
 
 	mux.HandleFunc("/storefront", redirectToSiblingWithProxyTrust("", "/", trustProxyHeaders))
@@ -161,6 +166,27 @@ func registerPasswordReset(a *app.App, mux *http.ServeMux, roles []string, reque
 	mux.HandleFunc("/password-reset/confirm", a.Auth.PasswordResetConfirm(
 		a.Templates.PasswordResetConfirm, roles, confirmTitle, confirmHelper, loginPath,
 	))
+}
+
+func demoSignUpGuard(a *app.App, next http.HandlerFunc) http.HandlerFunc {
+	if !a.DemoMode {
+		return next
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			redirectWithFlash(w, r, "/login", "danger", "Sign up is disabled in demo mode.")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func workspaceRobotsTxt(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		methodNotAllowed(w, http.MethodGet, http.MethodHead)
+		return
+	}
+	writeTextPublic(w, r, "User-agent: *\nDisallow: /\n")
 }
 
 func demoReadOnly(a *app.App, redirectTo string, next http.Handler) http.HandlerFunc {

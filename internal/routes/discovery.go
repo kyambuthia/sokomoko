@@ -92,7 +92,7 @@ func LLMsTxt(a *app.App) http.HandlerFunc {
 		b.WriteString("- `GET /api/v1/catalog/services`\n")
 		b.WriteString("- `GET /api/v1/catalog/services/{slug}/availability?date=YYYY-MM-DD`\n\n")
 		b.WriteString("## Customer Workflows (Bearer Auth)\n\n")
-		b.WriteString("- Cart: `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/{product_id}`, `DELETE /api/v1/cart/items/{product_id}`\n")
+		b.WriteString("- Cart: `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/{id}`, `DELETE /api/v1/cart/items/{id}`\n")
 		b.WriteString("- Checkout: `POST /api/v1/checkout` -> `POST /api/v1/checkout/{token}/place-order` (`delivery_address`, `payment_method`)\n")
 		b.WriteString("- Orders: `GET /api/v1/account/orders`, `GET /api/v1/account/orders/{id}`, `POST /api/v1/account/orders/{id}/cancel`\n")
 		b.WriteString("- Bookings: `POST /api/v1/services/{slug}/bookings`, `GET /api/v1/account/service-bookings`, `POST /api/v1/account/service-bookings/{id}/cancel?version=`\n")

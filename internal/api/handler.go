@@ -434,7 +434,7 @@ func CORSMiddlewareWithScheme(allowedHosts map[string]struct{}, allowHTTP bool, 
 						w.Header().Set("Access-Control-Allow-Origin", origin)
 						w.Header().Set("Access-Control-Allow-Credentials", "true")
 						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
-						w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token")
+						w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-CSRF-Token")
 						if r.Method == http.MethodOptions {
 							w.WriteHeader(http.StatusNoContent)
 							return

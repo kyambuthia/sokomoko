@@ -322,7 +322,7 @@ func Checkout(a *app.App) http.HandlerFunc {
 					Viewer:   viewerFromRequest(r),
 				})
 			case http.MethodPost:
-				http.Error(w, "This demo does not accept orders or payments.", http.StatusForbidden)
+				redirectWithFlash(w, r, "/checkout", "danger", "This demo does not accept orders or payments.")
 			default:
 				methodNotAllowed(w, http.MethodGet, http.MethodHead, http.MethodPost)
 			}

@@ -80,8 +80,8 @@ func TestOpenAPIEndpoint(t *testing.T) {
 				t.Fatalf("%s %s is not an object", method, path)
 			}
 			resps, ok := op["responses"].(map[string]any)
-			if !ok || resps["200"] == nil || resps["400"] == nil || resps["405"] == nil {
-				t.Fatalf("%s %s missing standard 200/400/405 responses: %+v", method, path, op["responses"])
+			if !ok || (resps["200"] == nil && resps["201"] == nil) || resps["400"] == nil || resps["405"] == nil {
+				t.Fatalf("%s %s missing standard 200/201, 400, 405 responses: %+v", method, path, op["responses"])
 			}
 		}
 	}
