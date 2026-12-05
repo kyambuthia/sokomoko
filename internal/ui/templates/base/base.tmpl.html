@@ -43,7 +43,7 @@
 <body class="has-rail">
   <a class="skip" href="#main">Skip to content</a>
   {{ template "demo-site-notice" . }}
-  {{ template "workspace-header" dict "Tag" "admin" "Page" . }}
+  {{ template "workspace-header" dict "Tag" "admin" "Page" . "Menu" true }}
   <main id="main" class="container main" tabindex="-1">
     {{ template "main-area" . }}
   </main>
@@ -55,7 +55,7 @@
 <body class="has-rail">
   <a class="skip" href="#main">Skip to content</a>
   {{ template "demo-site-notice" . }}
-  {{ template "workspace-header" dict "Tag" "partner" "Page" . }}
+  {{ template "workspace-header" dict "Tag" "partner" "Page" . "Menu" true }}
   <main id="main" class="container main" tabindex="-1">
     {{ template "main-area" . }}
   </main>
@@ -67,7 +67,7 @@
 <body class="has-rail">
   <a class="skip" href="#main">Skip to content</a>
   {{ template "demo-site-notice" . }}
-  {{ template "workspace-header" dict "Tag" "courier" "Page" . }}
+  {{ template "workspace-header" dict "Tag" "courier" "Page" . "Menu" true }}
   <main id="main" class="container main" tabindex="-1">
     {{ template "main-area" . }}
   </main>
@@ -82,7 +82,7 @@
   {{ template "demo-site-notice" . }}
   {{ $tag := "workspace" }}
   {{ if field . "Tag" }}{{ $tag = field . "Tag" }}{{ end }}
-  {{ template "workspace-header" dict "Tag" $tag "Page" . }}
+  {{ template "workspace-header" dict "Tag" $tag "Page" . "Menu" false }}
   <main id="main" class="container main" tabindex="-1">
     {{ template "main-area" . }}
   </main>
