@@ -26,5 +26,12 @@ func (s *Store) SeedDemoServices(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("seed demo services: %w", err)
 	}
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO service_weekly_hours (service_listing_id, weekday, opens_at, closes_at)
+ SELECT id, weekday, '09:00', '17:00'
+ FROM service_listings, generate_series(0, 6) AS weekday
+ WHERE slug IN ('demo-neighbourhood-haircut', 'demo-home-care-visit', 'demo-remote-consultation')
+ ON CONFLICT DO NOTHING`); err != nil {
+		return fmt.Errorf("seed demo service hours: %w", err)
+	}
 	return nil
 }
