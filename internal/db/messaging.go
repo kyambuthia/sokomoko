@@ -14,6 +14,7 @@ const chatPageSize = 30
 
 type chatRecord struct {
 	ID, CustomerID, OtherID, PartnerID, ProductID, ServiceID, OrderID, DeliveryID, AssignmentID, RequesterID, LastMessageID int
+	ServiceBookingID                                                                                                        int64
 	Kind, State, CustomerName, OtherName, PartnerName, ProductName, ServiceName                                             string
 	UpdatedAt                                                                                                               time.Time
 	Live, Unread                                                                                                            bool
@@ -34,9 +35,9 @@ const chatAccessSQL = `
  AND (c.order_id IS NULL OR o.user_id = c.customer_user_id)`
 
 const chatSelectSQL = `SELECT c.id, c.kind, c.customer_user_id, COALESCE(c.other_user_id, 0),
- COALESCE(c.partner_id, 0), COALESCE(c.product_id, 0), COALESCE(c.service_id, 0), COALESCE(c.order_id, 0),
+ COALESCE(c.partner_id, 0), COALESCE(c.product_id, 0), COALESCE(c.service_id, 0), COALESCE(c.service_booking_id, 0), COALESCE(c.order_id, 0),
  COALESCE(c.delivery_id, 0), COALESCE(c.assignment_event_id, 0), c.requester_user_id,
- c.state, c.updated_at, c.last_message_id, cu.username, COALESCE(ou.username, ''), COALESCE(p.name, ''), COALESCE(prod.name, ''), COALESCE(svc.title, ''),
+ c.state, c.updated_at, c.last_message_id, cu.username, COALESCE(ou.username, ''), COALESCE(p.name, ''), COALESCE(prod.name, ''), COALESCE(sb.service_title, svc.title, ''),
  COALESCE(cu.deleted_at IS NULL AND cu.role = 'user' AND CASE c.kind
  WHEN 'direct' THEN ou.deleted_at IS NULL AND ou.role = 'user'
  WHEN 'seller' THEN p.status = 'active'
@@ -63,13 +64,14 @@ const chatSelectSQL = `SELECT c.id, c.kind, c.customer_user_id, COALESCE(c.other
  LEFT JOIN partners p ON p.id = c.partner_id
  LEFT JOIN products prod ON prod.id = c.product_id
  LEFT JOIN service_listings svc ON svc.id = c.service_id
+ LEFT JOIN service_bookings sb ON sb.id = c.service_booking_id
  LEFT JOIN orders o ON o.id = c.order_id
  LEFT JOIN courier_deliveries d ON d.id = c.delivery_id
  WHERE ` + chatAccessSQL
 
 func scanChat(row interface{ Scan(...any) error }) (chatRecord, error) {
 	var c chatRecord
-	err := row.Scan(&c.ID, &c.Kind, &c.CustomerID, &c.OtherID, &c.PartnerID, &c.ProductID, &c.ServiceID,
+	err := row.Scan(&c.ID, &c.Kind, &c.CustomerID, &c.OtherID, &c.PartnerID, &c.ProductID, &c.ServiceID, &c.ServiceBookingID,
 		&c.OrderID, &c.DeliveryID, &c.AssignmentID, &c.RequesterID, &c.State, &c.UpdatedAt, &c.LastMessageID,
 		&c.CustomerName, &c.OtherName, &c.PartnerName, &c.ProductName, &c.ServiceName, &c.Live, &c.Unread, &c.BlockedByCustomer, &c.BlockedByOther)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -80,7 +82,7 @@ func scanChat(row interface{ Scan(...any) error }) (chatRecord, error) {
 
 func (c chatRecord) view(actorID int) ChatConversation {
 	v := ChatConversation{ID: c.ID, CustomerUserID: c.CustomerID, LastMessageID: c.LastMessageID, Kind: c.Kind, State: c.State, UpdatedAt: c.UpdatedAt,
-		Unread: c.Unread, CanSend: c.State == "accepted" && c.Live, Closed: !c.Live || c.State == "declined",
+		ServiceBookingID: c.ServiceBookingID, Unread: c.Unread, CanSend: c.State == "accepted" && c.Live, Closed: !c.Live || c.State == "declined",
 		CanBlock: true, Shared: c.Kind == "seller"}
 	v.IncomingRequest = c.State == "pending" && ((actorID == c.CustomerID) != (c.RequesterID == c.CustomerID))
 	v.Blocked = c.BlockedByCustomer || c.BlockedByOther
@@ -102,6 +104,8 @@ func (c chatRecord) view(actorID int) ChatConversation {
 		v.Context = fmt.Sprintf("Delivery · order #%d", c.OrderID)
 	case c.OrderID > 0:
 		v.Context = fmt.Sprintf("Order #%d · %s", c.OrderID, c.PartnerName)
+	case c.ServiceBookingID > 0:
+		v.Context = fmt.Sprintf("Appointment #%d · %s", c.ServiceBookingID, c.ServiceName)
 	case c.ServiceID > 0:
 		v.Context = "Service · " + c.ServiceName
 	case c.ProductID > 0:
@@ -219,6 +223,18 @@ func lockChatServiceTx(ctx context.Context, tx *sql.Tx, serviceID int) error {
 	return err
 }
 
+func lockChatServiceBookingTx(ctx context.Context, tx *sql.Tx, bookingID int64) error {
+	if bookingID <= 0 {
+		return nil
+	}
+	var lockedID int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM service_bookings WHERE id=$1 FOR SHARE`, bookingID).Scan(&lockedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrChatNotFound
+	}
+	return err
+}
+
 func lockChatProductTx(ctx context.Context, tx *sql.Tx, productID int) error {
 	if productID <= 0 {
 		return nil
@@ -236,9 +252,9 @@ func lockChatProductTx(ctx context.Context, tx *sql.Tx, productID int) error {
 // the actor so assignment changes and account deactivation cannot race with message access.
 func loadChatTx(ctx context.Context, tx *sql.Tx, actorID, id int, mutate bool) (chatRecord, error) {
 	var deliveryID, partnerID sql.NullInt64
-	var orderID, serviceID, productID sql.NullInt64
+	var orderID, serviceID, serviceBookingID, productID sql.NullInt64
 	var customerID int
-	if err := tx.QueryRowContext(ctx, `SELECT delivery_id,order_id,service_id,partner_id,customer_user_id,product_id FROM chat_conversations WHERE id=$1`, id).Scan(&deliveryID, &orderID, &serviceID, &partnerID, &customerID, &productID); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT delivery_id,order_id,service_id,service_booking_id,partner_id,customer_user_id,product_id FROM chat_conversations WHERE id=$1`, id).Scan(&deliveryID, &orderID, &serviceID, &serviceBookingID, &partnerID, &customerID, &productID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return chatRecord{}, ErrChatNotFound
 		}
@@ -268,6 +284,11 @@ func loadChatTx(ctx context.Context, tx *sql.Tx, actorID, id int, mutate bool) (
 		// SaveService locks the actor before the listing; use the same order
 		// while pinning the service state against archiving.
 		if err := lockChatServiceTx(ctx, tx, int(serviceID.Int64)); err != nil {
+			return chatRecord{}, err
+		}
+	}
+	if serviceBookingID.Valid && mutate {
+		if err := lockChatServiceBookingTx(ctx, tx, serviceBookingID.Int64); err != nil {
 			return chatRecord{}, err
 		}
 	}
