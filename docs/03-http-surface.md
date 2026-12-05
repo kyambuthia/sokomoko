@@ -233,12 +233,17 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `POST /auth/login` | public | `{username, password}`; the host picks the role set (`admin.` admin and staff, `partner.` workspace roles, `courier.` courier, storefront customer) and returns the user with a `csrf_token` |
 | `POST /auth/signup` | public | Create a customer from `{username, email, password}`, start a session (`session_token` cookie), and return `{id, username, email, role, csrf_token}` (`201`); `403 demo_mode` on the demo instance |
 | `POST /auth/logout` | signed in | Revoke the current session; returns `{logged_out: true}` |
-| `GET /me` | signed in | Current user and `csrf_token` |
+| `GET /me` | signed in | Current user, `csrf_token`, plus `email_verified`, `pending_email` when set, and `totp_enabled` |
 | `PATCH /me` | signed in | Update `{username, email}`; `409 profile_conflict` when either is taken |
 | `PATCH /me/password` | signed in | `{current_password, new_password}`; revokes the other sessions and returns a fresh `csrf_token`; `403 demo_mode` on the demo instance |
 | `GET /me/tokens` | signed in | List own API tokens (`id, name, token_prefix, client_type, last_used_at, expires_at, revoked_at, created_at`) |
 | `POST /me/tokens` | signed in | Create an API token from `{name, client_type?, expires_in_days?}`; returns `201` with the one-time `smk_...` `token` |
 | `DELETE /me/tokens/<id>` | signed in | Revoke an own API token; returns `{id, revoked: true}` |
+| `POST /me/email/verify` | signed in | Optional `{email}` (defaults to the current address). Creates a 24-hour verification token and returns `{pending_email, expires_at}`; the raw token is not returned |
+| `POST /me/email/confirm` | signed in | Consume `{token}`, apply the verified address, and return `{verified_email}`; unknown, expired, or already-consumed tokens return `400 invalid_token` |
+| `POST /me/mfa/totp/setup` | signed in | Create a pending TOTP secret and return `{secret, otpauth_uri}` |
+| `POST /me/mfa/totp/confirm` | signed in | Confirm `{code}`, enable TOTP, and return `{totp_enabled: true, recovery_codes}` once |
+| `POST /me/mfa/totp/disable` | signed in | Remove the TOTP secret and recovery codes; returns `{totp_enabled: false}` |
 | `GET /cart` | signed in | Cart lines and subtotal |
 | `POST /cart/items` | signed in | Add `{product_id, quantity}` |
 | `PATCH /cart/items/<product_id>` | signed in | Set `{quantity}` |

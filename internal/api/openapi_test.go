@@ -41,7 +41,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if doc.Components.SecuritySchemes["sessionCookie"] == nil || doc.Components.SecuritySchemes["csrfToken"] == nil {
 		t.Fatalf("expected sessionCookie and csrfToken securitySchemes, got %+v", doc.Components.SecuritySchemes)
 	}
-	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceBookingRequest"} {
+	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceBookingRequest"} {
 		if doc.Components.Schemas[key] == nil {
 			t.Fatalf("expected components.schemas.%s", key)
 		}
@@ -53,6 +53,9 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		{"/api/v1/auth/signup", "post"},
 		{"/api/v1/auth/login", "post"},
 		{"/api/v1/me/tokens", "post"},
+		{"/api/v1/me/email/verify", "post"},
+		{"/api/v1/me/email/confirm", "post"},
+		{"/api/v1/me/mfa/totp/confirm", "post"},
 		{"/api/v1/cart/items", "post"},
 		{"/api/v1/cart/items/{id}", "patch"},
 		{"/api/v1/checkout/{token}/place-order", "post"},

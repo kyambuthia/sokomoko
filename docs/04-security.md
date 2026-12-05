@@ -16,6 +16,37 @@ Most of this lives in `internal/auth`. HTTP hardening is in
 - Deactivating a user sets `users.deleted_at` and deletes their sessions.
   Every user lookup filters out deactivated users.
 
+## Email verification and TOTP MFA
+
+- `GET /api/v1/me` reports `email_verified`, `pending_email` when an address
+  change is awaiting confirmation, and `totp_enabled`.
+- `POST /api/v1/me/email/verify` optionally takes `{email}` (defaulting to the
+  signed-in address). It generates a 32-byte random token valid for 24 hours,
+  stores only its SHA-256 digest (`email_verification_tokens.token_hash`), and
+  records a different address as `pending_email`. The endpoint returns
+  `{pending_email, expires_at}` and never returns the raw token.
+- `POST /api/v1/me/email/confirm` takes `{token}`. Consuming an unexpired token
+  atomically applies its address, clears `pending_email`, and sets
+  `email_verified_at`. Unknown, expired, or already-consumed tokens return
+  `400 invalid_token`.
+- `POST /api/v1/me/mfa/totp/setup` generates a random 20-byte base32 TOTP
+  secret, stores it in a pending state, and returns `{secret, otpauth_uri}`.
+  The provisioning URI uses the `Sokomoko` issuer.
+- `POST /api/v1/me/mfa/totp/confirm` verifies a six-digit TOTP code (accepting
+  one 30-second step of clock skew), enables TOTP, and generates eight
+  single-use recovery codes. Only the recovery-code hashes are stored, and the
+  plain codes are returned once.
+- `POST /api/v1/me/mfa/totp/disable` removes the TOTP secret, replay state, and
+  outstanding recovery codes. Like setup, it requires an authenticated session
+  or API token but does not re-check the password or a current TOTP code.
+- TOTP is challenged during HTML sign-in and a recovery code can replace the
+  TOTP code at that challenge. Email verification is advisory: verified state is
+  reported but is not required for sign-in or profile changes.
+
+The JSON password login (`POST /api/v1/auth/login`) does not yet check TOTP,
+and no verification-email delivery path is wired to the verification-token
+store. See [Known limitations](10-known-limitations.md#identity).
+
 ## Sessions
 
 - Login creates a 32-byte random token, sent in an `HttpOnly`,

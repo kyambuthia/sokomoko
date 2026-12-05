@@ -53,8 +53,26 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
 
 ## Identity
 
-- No email verification and no multi-factor authentication. Signed-in users
-  can update their username and email from `/account` and `PATCH /api/v1/me`.
+- Email verification is bookkeeping, not access control. Unverified addresses
+  can sign in and use the account. `PATCH /api/v1/me` still changes the email
+  directly instead of going through `pending_email`, and it leaves existing
+  `email_verified_at` and pending-verification state untouched
+  (`account.UpdateProfile` and `db.Store.UpdateUser`).
+- The verification API creates and consumes hashed, 24-hour tokens, but no
+  email-delivery path is wired to it yet and the API response does not include
+  the raw token. A caller therefore needs the token delivered out of band
+  before `POST /api/v1/me/email/confirm` is usable.
+- Verification tokens are bearer credentials. Confirmation applies the change
+  to the token's user and only then returns that user's address, so a leaked
+  token can verify or change another account even when submitted from a
+  different signed-in session.
+- TOTP protects the HTML sign-in flows, including one-time recovery codes, but
+  `POST /api/v1/auth/login` still issues a session after a correct password
+  without checking TOTP (`auth.LoginAPI`). API password sign-in can bypass MFA.
+- TOTP setup and disable require only an authenticated session or API token.
+  They do not ask for the current password or a current TOTP code, so a stolen
+  session can change the second factor. There is no endpoint to list or
+  regenerate recovery codes without running setup and confirm again.
 
 ## Operations
 
