@@ -47,7 +47,6 @@ type Templates struct {
 	PasswordResetRequest *template.Template
 	PasswordResetConfirm *template.Template
 	PasswordChange       *template.Template
-	EmailConfirm         *template.Template
 }
 
 func ParseTemplates() (*Templates, error) {
@@ -118,7 +117,6 @@ func ParseTemplatesWithDemo(demoMode bool) (*Templates, error) {
 		{&tmpls.PasswordResetRequest, "templates/pages/password_reset_request.html"},
 		{&tmpls.PasswordResetConfirm, "templates/pages/password_reset_confirm.html"},
 		{&tmpls.PasswordChange, "templates/pages/password_change.html"},
-		{&tmpls.EmailConfirm, "templates/pages/email_confirm.html"},
 	}
 
 	for _, page := range pages {

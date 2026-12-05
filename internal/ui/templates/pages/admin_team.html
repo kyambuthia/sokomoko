@@ -18,12 +18,13 @@
   </form>
   <div class="table-wrap">
     <table class="table" id="admin-team-table">
-      <thead><tr><th>User</th><th>Role</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th>User</th><th>Role</th><th>Joined</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
         {{ range .TeamMembers }}
         <tr>
           <td>{{ .Username }}{{ if ne .Role "courier" }}<div class="tiny muted">{{ .Email }}</div>{{ end }}</td>
           <td><span class="badge {{ if eq .Role "admin" }}badge-solid{{ end }}">{{ .Role }}</span></td>
+          <td class="nowrap tiny muted"><ui-relative-time datetime="{{ rfc3339 .CreatedAt }}">{{ .CreatedAt.Format "2006-01-02" }}</ui-relative-time></td>
           <td class="actions">
             {{ if or (eq .ID $.CurrentUserID) (and (eq .Role "admin") (le $.AdminCount 1)) }}
             <span class="tiny muted">Protected</span>
@@ -39,7 +40,7 @@
           </td>
         </tr>
         {{ else }}
-        <tr><td colspan="3" class="muted">{{ if .TeamQuery }}No one matches “{{ .TeamQuery }}”.{{ else }}No users.{{ end }}</td></tr>
+        <tr><td colspan="4" class="muted">{{ if .TeamQuery }}No one matches “{{ .TeamQuery }}”.{{ else }}No users.{{ end }}</td></tr>
         {{ end }}
       </tbody>
     </table>
@@ -49,12 +50,13 @@
   <h2 class="section-title">Deactivated</h2>
   <div class="table-wrap">
     <table class="table" id="admin-deactivated-table">
-      <thead><tr><th>User</th><th>Role</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th>User</th><th>Role</th><th>Joined</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
         {{ range .Deactivated }}
         <tr>
           <td>{{ .Username }}{{ if ne .Role "courier" }}<div class="tiny muted">{{ .Email }}</div>{{ end }}</td>
           <td><span class="badge badge-muted">{{ .Role }}</span></td>
+          <td class="nowrap tiny muted"><ui-relative-time datetime="{{ rfc3339 .CreatedAt }}">{{ .CreatedAt.Format "2006-01-02" }}</ui-relative-time></td>
           <td class="actions">
             <form method="POST" action="/team" class="inline-form" data-submit-once>
               {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}

@@ -57,12 +57,25 @@ const revealCurrentChip = (chips) => {
   chips.scrollLeft = Math.max(0, current.offsetLeft - (chips.clientWidth - current.offsetWidth) / 2);
 };
 const revealChips = () => document.querySelectorAll(".chips").forEach(revealCurrentChip);
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", revealChips, { once: true });
-} else {
+const markScrollableTables = () => {
+  document.querySelectorAll(".table-wrap").forEach((wrap) => {
+    if (wrap.scrollWidth > wrap.clientWidth + 1) {
+      wrap.tabIndex = 0;
+    } else {
+      wrap.removeAttribute("tabindex");
+    }
+  });
+};
+const enhanceLayout = () => {
   revealChips();
+  markScrollableTables();
+};
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", enhanceLayout, { once: true });
+} else {
+  enhanceLayout();
 }
-window.addEventListener("resize", revealChips);
+window.addEventListener("resize", enhanceLayout);
 
 // Components that save through the API reload the server-rendered page. A
 // one-shot session message replaces the flash a plain form post would set.

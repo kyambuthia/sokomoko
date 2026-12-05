@@ -18,7 +18,7 @@
 
   <div class="stack" data-live="order-detail">
     <div class="row">
-      <span class="badge {{ if eq .Order.Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Order.Status }}</span>
+      <span class="badge badge-status {{ if eq .Order.Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Order.Status }}</span>
       <span class="badge"><span class="sr-only">Partner status: </span>partner · {{ statusLabel .Order.PartnerStatus }}</span>
       <span class="badge"><span class="sr-only">Delivery status: </span>delivery · {{ statusLabel .Order.DeliveryStatus }}</span>
       {{ if .Order.PaymentMethod }}<span class="badge"><span class="sr-only">Payment: </span>{{ paymentMethod .Order.PaymentMethod }} · {{ statusLabel .Order.PaymentStatus }}</span>{{ end }}

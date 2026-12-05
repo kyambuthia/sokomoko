@@ -295,6 +295,7 @@ func TestAdminReportsTemplateRendersTrafficAndAgents(t *testing.T) {
 
 	data := struct {
 		Title          string
+		Description    string
 		CSRFToken      string
 		Role           string
 		ProductCount   int
@@ -310,9 +311,10 @@ func TestAdminReportsTemplateRendersTrafficAndAgents(t *testing.T) {
 		CancelledCount int
 		Traffic        trafficSummary
 	}{
-		Title:     "Sales Reports",
-		CSRFToken: "csrf-admin",
-		Role:      "admin",
+		Title:       "Sales Reports",
+		Description: "Live operational metrics from orders and fulfillment",
+		CSRFToken:   "csrf-admin",
+		Role:        "admin",
 		Traffic: trafficSummary{
 			ActiveAPITokens: 7,
 			Last24h: []trafficRow{
@@ -325,7 +327,7 @@ func TestAdminReportsTemplateRendersTrafficAndAgents(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := tmpls.Admin.ExecuteTemplate(&buf, "root_template", data); err != nil {
+	if err := tmpls.AdminReports.ExecuteTemplate(&buf, "root_template", data); err != nil {
 		t.Fatalf("execute admin template: %v", err)
 	}
 	out := buf.String()

@@ -46,7 +46,7 @@
           <h2 class="card-title" id="courier-order-{{ .OrderID }}">Order #{{ .OrderID }}</h2>
           <p class="tiny muted">Assigned <ui-relative-time datetime="{{ rfc3339 .AssignedAt }}">{{ .AssignedAt.Format "2006-01-02 15:04" }}</ui-relative-time>{{ if eq .Status "delivered" }} · Delivered <ui-relative-time datetime="{{ rfc3339 .UpdatedAt }}">{{ .UpdatedAt.Format "2006-01-02 15:04" }}</ui-relative-time>{{ else if eq .Status "delivery_failed" }} · Failed <ui-relative-time datetime="{{ rfc3339 .UpdatedAt }}">{{ .UpdatedAt.Format "2006-01-02 15:04" }}</ui-relative-time>{{ end }}</p>
         </div>
-        <span class="badge">{{ statusLabel .Status }}</span>
+        <span class="badge badge-status">{{ statusLabel .Status }}</span>
       </div>
       <div><p class="section-title">Deliver to</p><p>@{{ .CustomerName }}</p>{{ if eq .Status "delivered" }}<p class="small muted">Address hidden after delivery completion.</p>{{ else }}<p>{{ .DeliveryAddress }}</p>{{ if .DeliveryNotice }}<p class="small muted">Note: {{ .DeliveryNotice }}</p>{{ end }}{{ end }}</div>
       {{ if ne .Status "delivered" }}<div><a class="btn btn-secondary btn-sm" href="/messages/new?delivery_order_id={{ .OrderID }}" aria-label="Message buyer about order #{{ .OrderID }}">Message buyer</a></div>{{ end }}

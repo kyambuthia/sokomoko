@@ -414,7 +414,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   text-decoration: none;
 }
 .rail__links a:hover { background: var(--fill); text-decoration: none; }
-.rail__links a[aria-current="page"] { font-weight: 700; background: var(--fill); }
+.rail__links a[aria-current="page"] { font-weight: 700; background: var(--fill); box-shadow: inset 0 0 0 2px var(--fg); }
 .rail__links .icon { width: 24px; height: 24px; flex: none; }
 /* The name stays in the link. It draws beside the icon and does not widen the rail. */
 .rail__label {
@@ -815,6 +815,7 @@ a.list-item:hover { background: var(--fill); }
 }
 .badge-solid { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .badge-muted { color: var(--fg-2); border-style: dashed; }
+.badge-status { text-transform: none; }
 
 /* Notices: inverted for errors, outlined for everything else */
 .notice {
@@ -883,6 +884,11 @@ a.list-item:hover { background: var(--fill); }
   #partner-products-table th:nth-child(2), #partner-products-table td:nth-child(2),
   #partner-products-table th:nth-child(3), #partner-products-table td:nth-child(3),
   #partner-products-table th:nth-child(4), #partner-products-table td:nth-child(4) {
+    display: none;
+  }
+  /* Keep the role and action visible on the team list. */
+  #admin-team-table th:nth-child(3), #admin-team-table td:nth-child(3),
+  #admin-deactivated-table th:nth-child(3), #admin-deactivated-table td:nth-child(3) {
     display: none;
   }
 }

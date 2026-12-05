@@ -36,7 +36,7 @@
           {{ range .Dispatch.Orders }}
             {{ $order := . }}
             <tr>
-              <td class="strong">#{{ .OrderID }}<div class="tiny muted">{{ if .Status }}{{ .Status }}{{ else }}unassigned{{ end }}</div></td>
+              <td class="strong">#{{ .OrderID }}<div class="tiny muted">{{ if .Status }}{{ .Status }}{{ else }}unassigned{{ end }} · <ui-relative-time datetime="{{ rfc3339 .UpdatedAt }}">{{ .UpdatedAt.Format "2006-01-02 15:04" }}</ui-relative-time></div></td>
               <td>{{ .CustomerName }}</td>
               <td>{{ .DeliveryAddress }}</td>
               <td><ul class="tiny">{{ range .Items }}<li>{{ .Quantity }} × {{ .ProductName }}</li>{{ end }}</ul>{{ if .FailureNote }}<p class="tiny notice-error">Failed attempt: {{ .FailureNote }}</p>{{ end }}</td>
@@ -80,8 +80,8 @@
           <td class="nowrap"><ui-relative-time datetime="{{ rfc3339 .CreatedAt }}">{{ .CreatedAt.Format "2006-01-02 15:04" }}</ui-relative-time></td>
           <td>{{ .CustomerName }}</td>
           <td>{{ .DeliveryAddress }}</td>
-          <td><span class="badge">{{ .PartnerStatus }}</span></td>
-          <td><span class="badge">{{ .DeliveryStatus }}</span></td>
+          <td><span class="badge badge-status">{{ statusLabel .PartnerStatus }}</span></td>
+          <td><span class="badge badge-status">{{ statusLabel .DeliveryStatus }}</span></td>
         </tr>
         {{ end }}
       </tbody>

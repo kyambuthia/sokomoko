@@ -62,9 +62,9 @@
             <td>{{ .CustomerName }}</td>
             <td class="small">{{ if .ItemSummary }}{{ .ItemSummary }}{{ else }}<span class="muted">–</span>{{ end }}</td>
             <td class="num">{{ money .TotalAmount }}</td>
-            <td><span class="badge {{ if eq .Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Status }}</span></td>
-            <td><span class="badge">{{ .PartnerStatus }}</span></td>
-            <td><span class="badge">{{ .DeliveryStatus }}</span></td>
+            <td><span class="badge badge-status {{ if eq .Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Status }}</span></td>
+            <td><span class="badge badge-status">{{ statusLabel .PartnerStatus }}</span></td>
+            <td><span class="badge badge-status">{{ statusLabel .DeliveryStatus }}</span></td>
             <td>
               {{ if .PaymentMethod }}<div class="small">{{ paymentMethod .PaymentMethod }}</div><div class="tiny muted">{{ statusLabel .PaymentStatus }}</div>{{ else }}<span class="muted">–</span>{{ end }}
             </td>
