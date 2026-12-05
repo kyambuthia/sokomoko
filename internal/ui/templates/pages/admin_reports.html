@@ -1,0 +1,22 @@
+{{ define "title" }}{{ .Title }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+<div class="page-head">
+    <div class="page-head__title">
+      <h1>Reports</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+  </div>
+  <dl class="stats">
+    <div class="stat"><dt>{{ icon "wallet" }} Revenue</dt><dd>{{ money .RevenueTotal }}</dd></div>
+    <div class="stat"><dt>{{ icon "orders" }} Orders</dt><dd>{{ .OrderCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "clock" }} Open</dt><dd>{{ .PendingCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "truck" }} Shipped</dt><dd>{{ .ShippedCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "check" }} Delivered</dt><dd>{{ .DeliveredCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "x" }} Cancelled</dt><dd>{{ .CancelledCount }}</dd></div>
+  </dl>
+  <p class="tiny muted">Revenue counts captured online payments plus cash-on-delivery orders that are not cancelled.</p>
+</div>
+{{ end }}

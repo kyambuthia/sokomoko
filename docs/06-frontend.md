@@ -38,7 +38,7 @@ The default is `storefront-layout`. Other pages select theirs with one line:
 | --- | --- | --- |
 | `storefront-layout` | shop, search, product, cart, checkout, account | Top bar, content, footer (desktop), tab bar (phones) |
 | `auth-layout` | sign in, sign up, password reset | Brand and theme only |
-| `admin-layout` | `admin.html`, `staff_signup.html` | Workspace bar (`admin` tag), admin nav, content |
+| `admin-layout` | `admin_*.html`, `staff_signup.html` | Workspace bar (`admin` tag), admin nav, content |
 | `partner-layout` | `partner_*.html` | Workspace bar (`partner` tag), partner nav, content |
 | `workspace-auth-layout` | workspace sign in, first-run setup | Workspace bar (`workspace` tag), content |
 

@@ -1,0 +1,129 @@
+{{ define "title" }}{{ .Title }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+<div class="page-head">
+    <div class="page-head__title">
+      <h1>Partners</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    {{ if not .EditPartnerID }}<a class="btn btn-secondary btn-sm" href="#new-partner">{{ icon "plus" }}Add partner</a>{{ end }}
+  </div>
+  {{ template "notice" dict "Kind" "success" "Text" .FormMessage }}
+  {{ template "notice" dict "Kind" "danger" "Text" .FormError }}
+  {{ if .Partners }}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Partner</th><th>Contact</th><th>Status</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {{ range .Partners }}
+        <tr>
+          <td>{{ .Name }}<div class="tiny muted">{{ .Slug }}</div></td>
+          <td class="muted">{{ if .ContactEmail }}{{ .ContactEmail }}{{ else }}–{{ end }}</td>
+          <td><span class="badge {{ if eq .Status "active" }}badge-solid{{ else }}badge-muted{{ end }}">{{ .Status }}</span></td>
+          <td class="actions">
+            <a class="btn btn-icon btn-sm" href="/partners?edit={{ .ID }}#new-partner" aria-label="Edit {{ .Name }}">{{ icon "pencil" }}</a>
+            {{ if eq .Status "active" }}
+            <ui-confirm title="Suspend {{ .Name }}?" message="Their products are hidden from customers and their logins are signed out and blocked." confirm-label="Suspend">
+              <form method="POST" action="/partners" class="inline-form">
+                {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+                <input type="hidden" name="action" value="status">
+                <input type="hidden" name="status" value="suspended">
+                <input type="hidden" name="partner_id" value="{{ .ID }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Suspend</button>
+              </form>
+            </ui-confirm>
+            {{ else }}
+            <form method="POST" action="/partners" class="inline-form">
+              {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+              <input type="hidden" name="action" value="status">
+              <input type="hidden" name="status" value="active">
+              <input type="hidden" name="partner_id" value="{{ .ID }}">
+              <button type="submit" class="btn btn-sm">Reactivate</button>
+            </form>
+            {{ end }}
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  {{ template "empty" dict "Icon" "store" "Text" "No partners yet." }}
+  {{ end }}
+
+  <section class="card stack" aria-labelledby="new-partner">
+    <h2 id="new-partner">{{ if .EditPartnerID }}Edit partner{{ else }}New partner{{ end }}</h2>
+    <form method="POST" action="/partners" class="form" data-submit-once>
+      {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+      {{ if .EditPartnerID }}
+      <input type="hidden" name="action" value="update">
+      <input type="hidden" name="partner_id" value="{{ .EditPartnerID }}">
+      {{ else }}
+      <input type="hidden" name="action" value="create_partner">
+      {{ end }}
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="partner_name">Name</label>
+          <input class="input" type="text" id="partner_name" name="name" value="{{ .PartnerForm.Name }}" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label class="label" for="partner_slug">Slug{{ if not .EditPartnerID }} <span class="muted">(optional)</span>{{ end }}</label>
+          <input class="input" type="text" id="partner_slug" name="slug" value="{{ .PartnerForm.Slug }}" maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="none"{{ if .EditPartnerID }} disabled{{ end }}>
+        </div>
+        <div class="field">
+          <label class="label" for="partner_contact">Contact email <span class="muted">(optional)</span></label>
+          <input class="input" type="email" id="partner_contact" name="contact_email" value="{{ .PartnerForm.ContactEmail }}">
+        </div>
+      </div>
+      {{ if .EditPartnerID }}
+      <div class="row"><button type="submit" class="btn">{{ icon "check" }}Save changes</button><a class="btn btn-secondary" href="/partners">Cancel</a></div>
+      {{ else }}
+      <div><button type="submit" class="btn">{{ icon "plus" }}Add partner</button></div>
+      {{ end }}
+    </form>
+  </section>
+
+  <section class="section" aria-labelledby="partner-logins">
+    <h2 class="section-title" id="partner-logins">Partner logins</h2>
+    {{ if .PartnerAccounts }}
+    <ul class="list">
+      {{ range .PartnerAccounts }}
+      <li class="list-item"><span class="truncate">{{ .Username }} <span class="muted small">{{ .Email }}</span></span><span class="badge">{{ .PartnerName }}</span></li>
+      {{ end }}
+    </ul>
+    <p class="tiny muted">Deactivate logins from <a href="/team">Team</a>.</p>
+    {{ end }}
+    {{ if .Partners }}
+    <form method="POST" action="/partners" class="card form" data-submit-once>
+      {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+      <input type="hidden" name="action" value="create_account">
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="account_partner">Partner</label>
+          <select class="select" id="account_partner" name="partner_id" required>
+            {{ range .Partners }}<option value="{{ .ID }}" {{ if eq (printf "%d" .ID) $.AccountForm.PartnerID }}selected{{ end }}>{{ .Name }}{{ if ne .Status "active" }} (suspended){{ end }}</option>{{ end }}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="account_username">Username</label>
+          <input class="input" type="text" id="account_username" name="username" value="{{ .AccountForm.Username }}" minlength="3" maxlength="32" required autocomplete="off" autocapitalize="none">
+        </div>
+        <div class="field">
+          <label class="label" for="account_email">Email</label>
+          <input class="input" type="email" id="account_email" name="email" value="{{ .AccountForm.Email }}" required autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label" for="account_password">Temporary password</label>
+          <ui-password><input class="input" type="password" id="account_password" name="password" minlength="10" maxlength="72" required autocomplete="new-password"></ui-password>
+        </div>
+      </div>
+      <div><button type="submit" class="btn">{{ icon "user-plus" }}Create login</button></div>
+    </form>
+    {{ else }}
+    <p class="small muted">Add a partner first.</p>
+    {{ end }}
+  </section>
+</div>
+{{ end }}

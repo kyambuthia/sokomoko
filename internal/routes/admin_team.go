@@ -88,7 +88,7 @@ func AdminTeam(a *app.App) http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		renderAdminPage(a, w, r, http.StatusOK, page)
+		renderAdminPage(a, w, r, http.StatusOK, a.Templates.AdminTeam, page)
 	}
 }
 
@@ -113,6 +113,6 @@ func AdminAudit(a *app.App) http.HandlerFunc {
 			return
 		}
 
-		renderAdminPage(a, w, r, http.StatusOK, adminAuditPage(metrics, adminRoleFromContext(r), logs))
+		renderAdminPage(a, w, r, http.StatusOK, a.Templates.AdminAudit, adminAuditPage(metrics, adminRoleFromContext(r), logs))
 	}
 }

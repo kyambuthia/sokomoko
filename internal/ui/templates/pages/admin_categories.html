@@ -1,0 +1,77 @@
+{{ define "title" }}{{ .Title }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+<div class="page-head">
+    <div class="page-head__title">
+      <h1>Categories</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    {{ if not .EditCategoryID }}<a class="btn btn-secondary btn-sm" href="#new-category">{{ icon "plus" }}New category</a>{{ end }}
+  </div>
+  {{ template "notice" dict "Kind" "success" "Text" .FormMessage }}
+  {{ template "notice" dict "Kind" "danger" "Text" .FormError }}
+  {{ if .Categories }}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Name</th><th>Slug</th><th class="num">Products</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {{ range .Categories }}
+        <tr>
+          <td>{{ .Name }}{{ if .Description }}<div class="tiny muted">{{ .Description }}</div>{{ end }}</td>
+          <td class="muted">{{ .Slug }}</td>
+          <td class="num">{{ .ProductCount }}</td>
+          <td class="actions">
+            <a class="btn btn-icon btn-sm" href="/categories?edit={{ .ID }}#new-category" aria-label="Edit {{ .Name }}">{{ icon "pencil" }}</a>
+            <ui-confirm title="Delete {{ .Name }}?" message="Its {{ .ProductCount }} products become uncategorised." confirm-label="Delete">
+              <form method="POST" action="/categories" class="inline-form">
+                {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="category_id" value="{{ .ID }}">
+                <button type="submit" class="btn btn-icon btn-sm" aria-label="Delete {{ .Name }}">{{ icon "trash" }}</button>
+              </form>
+            </ui-confirm>
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  {{ template "empty" dict "Icon" "category" "Text" "No categories yet." }}
+  {{ end }}
+  <section class="card stack" aria-labelledby="new-category">
+    <h2 id="new-category">{{ if .EditCategoryID }}Edit category{{ else }}New category{{ end }}</h2>
+    <form method="POST" action="/categories" class="form" data-submit-once>
+      {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+      {{ if .EditCategoryID }}
+      <input type="hidden" name="action" value="update">
+      <input type="hidden" name="category_id" value="{{ .EditCategoryID }}">
+      {{ else }}
+      <input type="hidden" name="action" value="create">
+      {{ end }}
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="category_name">Name</label>
+          <input class="input" type="text" id="category_name" name="name" value="{{ .CategoryForm.Name }}" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label class="label" for="category_slug">Slug{{ if not .EditCategoryID }} <span class="muted">(optional)</span>{{ end }}</label>
+          <input class="input" type="text" id="category_slug" name="slug" value="{{ .CategoryForm.Slug }}" maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="none"{{ if .EditCategoryID }} disabled aria-describedby="category-slug-hint"{{ end }}>
+          {{ if .EditCategoryID }}<small class="hint" id="category-slug-hint">Slugs stay fixed so links keep working.</small>{{ end }}
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="category_description">Description <span class="muted">(optional)</span></label>
+        <input class="input" type="text" id="category_description" name="description" value="{{ .CategoryForm.Description }}" maxlength="500">
+      </div>
+      {{ if .EditCategoryID }}
+      <div class="row"><button type="submit" class="btn">{{ icon "check" }}Save changes</button><a class="btn btn-secondary" href="/categories">Cancel</a></div>
+      {{ else }}
+      <div><button type="submit" class="btn">{{ icon "plus" }}Add category</button></div>
+      {{ end }}
+    </form>
+  </section>
+</div>
+{{ end }}

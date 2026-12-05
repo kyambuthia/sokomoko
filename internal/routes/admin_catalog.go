@@ -92,7 +92,7 @@ func AdminCategories(a *app.App) http.HandlerFunc {
 				}
 			}
 		}
-		renderAdminPage(a, w, r, status, page)
+		renderAdminPage(a, w, r, status, a.Templates.AdminCategories, page)
 	}
 }
 
@@ -192,7 +192,7 @@ func AdminPartners(a *app.App) http.HandlerFunc {
 				}
 			}
 		}
-		renderAdminPage(a, w, r, status, page)
+		renderAdminPage(a, w, r, status, a.Templates.AdminPartners, page)
 	}
 }
 
@@ -311,7 +311,7 @@ func AdminPayments(a *app.App) http.HandlerFunc {
 		page.Currencies = money.Currencies
 		page.SecretsConfigured = a.Payment.SecretsConfigured()
 		page.PublicBase = a.PublicBase(r)
-		renderAdminPage(a, w, r, status, page)
+		renderAdminPage(a, w, r, status, a.Templates.AdminPayments, page)
 	}
 }
 

@@ -1,0 +1,172 @@
+{{ define "title" }}{{ .Title }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+<div class="page-head">
+    <div class="page-head__title">
+      <h1>Payments</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+  </div>
+  {{ template "notice" dict "Kind" "success" "Text" .FormMessage }}
+  {{ template "notice" dict "Kind" "danger" "Text" .FormError }}
+  {{ if not .SecretsConfigured }}
+  {{ template "notice" dict "Kind" "danger" "Text" "SECRETS_KEY is not set, so payment credentials cannot be saved. Generate one with: openssl rand -base64 32" }}
+  {{ end }}
+
+  <section class="card stack" aria-labelledby="pricing-title">
+    <h2 id="pricing-title">Currency and pricing</h2>
+    <form method="POST" action="/payments" class="form" data-submit-once>
+      {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+      <input type="hidden" name="action" value="pricing">
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="currency">Store currency</label>
+          <select class="select" id="currency" name="currency">
+            {{ $current := .Pricing.Currency }}
+            {{ range .Currencies }}<option value="{{ .Code }}" {{ if eq .Code $current }}selected{{ end }}>{{ .Code }} · {{ .Name }}</option>{{ end }}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="shipping_flat">Shipping fee</label>
+          <input class="input" type="text" id="shipping_flat" name="shipping_flat" value="{{ moneyInput .Pricing.ShippingFlat .Pricing.Currency }}" inputmode="decimal" required>
+        </div>
+        <div class="field">
+          <label class="label" for="free_shipping_threshold">Free shipping from</label>
+          <input class="input" type="text" id="free_shipping_threshold" name="free_shipping_threshold" value="{{ moneyInput .Pricing.FreeShippingThreshold .Pricing.Currency }}" inputmode="decimal" aria-describedby="free-hint">
+          <small class="hint" id="free-hint">0 turns free shipping off</small>
+        </div>
+        <div class="field">
+          <label class="label" for="tax_rate">Tax rate (%)</label>
+          <input class="input" type="text" id="tax_rate" name="tax_rate" value="{{ percent .Pricing.TaxRateBP }}" inputmode="decimal" required>
+        </div>
+      </div>
+      <p class="tiny muted">The currency can change only before the first order. Amounts are in the store currency; UGX and RWF amounts must be whole units.</p>
+      <div><button type="submit" class="btn">Save pricing</button></div>
+    </form>
+  </section>
+
+  <h2 class="section-title">Payment methods</h2>
+  {{ range .Providers }}
+  {{ $provider := . }}
+  <section class="card stack" id="provider-{{ .ID }}" aria-labelledby="provider-{{ .ID }}-title">
+    <div class="row-between">
+      <div class="stack-sm">
+        <h2 id="provider-{{ .ID }}-title">{{ .Name }}</h2>
+        <p class="tiny muted">{{ .Summary }}</p>
+      </div>
+      <span class="badge {{ if .Enabled }}badge-solid{{ else }}badge-muted{{ end }}">{{ if .Enabled }}{{ if .Online }}{{ .Mode }}{{ else }}on{{ end }}{{ else }}off{{ end }}</span>
+    </div>
+    {{ if .Countries }}
+    <p class="tiny muted">{{ range $i, $c := .Countries }}{{ if $i }} · {{ end }}{{ $c }}{{ end }} — charges {{ range $i, $c := .Currencies }}{{ if $i }}, {{ end }}{{ $c }}{{ end }}</p>
+    {{ end }}
+    {{ if not .SupportsCurrency }}
+    {{ template "notice" dict "Kind" "info" "Text" (printf "Switch the store currency to %s to use %s." (index .Currencies 0) .Name) }}
+    {{ end }}
+    {{ if .CredentialsBroken }}
+    {{ template "notice" dict "Kind" "danger" "Text" "Saved credentials cannot be read with the current SECRETS_KEY. Enter them again." }}
+    {{ end }}
+    <form method="POST" action="/payments#provider-{{ .ID }}" class="form" data-submit-once>
+      {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+      <input type="hidden" name="action" value="provider">
+      <input type="hidden" name="provider" value="{{ .ID }}">
+      <div class="form-row">
+        <label class="choice"><input type="checkbox" name="enabled" value="1" {{ if .Enabled }}checked{{ end }}><span>Offer at checkout</span></label>
+        {{ if .Online }}
+        <div class="field">
+          <label class="label" for="{{ .ID }}-mode">Mode</label>
+          <select class="select" id="{{ .ID }}-mode" name="mode">
+            <option value="test" {{ if eq .Mode "test" }}selected{{ end }}>Test (sandbox)</option>
+            <option value="live" {{ if eq .Mode "live" }}selected{{ end }}>Live</option>
+          </select>
+        </div>
+        {{ end }}
+      </div>
+      {{ if .Fields }}
+      <div class="form-row">
+        {{ range .Fields }}
+        <div class="field">
+          <label class="label" for="{{ $provider.ID }}-{{ .Key }}">{{ .Label }}{{ if not .Required }} <span class="muted">(optional)</span>{{ end }}</label>
+          {{ if .Options }}
+          <select class="select" id="{{ $provider.ID }}-{{ .Key }}" name="field_{{ .Key }}">
+            {{ $value := .Value }}
+            {{ range .Options }}<option value="{{ . }}" {{ if eq . $value }}selected{{ end }}>{{ . }}</option>{{ end }}
+          </select>
+          {{ else if .Secret }}
+          <ui-password><input class="input" type="password" id="{{ $provider.ID }}-{{ .Key }}" name="field_{{ .Key }}" autocomplete="off" placeholder="{{ if .IsSet }}Saved · leave blank to keep{{ else }}{{ .Placeholder }}{{ end }}"></ui-password>
+          {{ else }}
+          <input class="input" type="text" id="{{ $provider.ID }}-{{ .Key }}" name="field_{{ .Key }}" value="{{ .Value }}" placeholder="{{ .Placeholder }}" autocomplete="off">
+          {{ end }}
+          {{ if .Help }}<small class="hint">{{ .Help }}</small>{{ end }}
+        </div>
+        {{ end }}
+      </div>
+      {{ end }}
+      {{ if .WebhookPath }}
+      <div class="field">
+        <span class="label">Webhook URL</span>
+        <div class="row"><code class="small break">{{ $.PublicBase }}{{ .WebhookPath }}</code><ui-copy text="{{ $.PublicBase }}{{ .WebhookPath }}"><button type="button" class="btn btn-icon btn-sm" aria-label="Copy webhook URL">{{ icon "copy" }}</button></ui-copy></div>
+        <small class="hint">Paste this into the provider dashboard so payments confirm even if the customer closes the page.</small>
+      </div>
+      {{ end }}
+      <div class="row">
+        <button type="submit" class="btn">Save</button>
+        {{ if .DocsURL }}<a class="btn btn-plain btn-sm" href="{{ .DocsURL }}" target="_blank" rel="noopener noreferrer">{{ icon "external" }}Setup guide</a>{{ end }}
+      </div>
+    </form>
+  </section>
+  {{ end }}
+  <p class="tiny muted">Other providers (Flutterwave, Stripe, MTN MoMo) plug in the same way. See docs/payments.md.</p>
+
+  <h2 class="section-title">Payment exceptions</h2>
+  <p class="tiny muted">Late or duplicate charges and M-Pesa amount discrepancies need review. Confirm each transaction in the provider portal before requesting a refund. An M-Pesa reversal stays on the manual queue unless Daraja confirms the same amount.</p>
+  {{ if .PaymentExceptions }}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Order</th><th>Charge</th><th>Issue</th><th>Status</th><th class="actions">Action</th></tr></thead>
+      <tbody>
+        {{ range .PaymentExceptions }}
+        <tr>
+          <td>#{{ .OrderID }}<div class="tiny muted">{{ .RequestReference }}</div></td>
+          <td>{{ .Currency }} {{ .Amount }}</td>
+          <td>{{ if eq .Reason "late_capture" }}After cancellation{{ else if eq .Reason "duplicate_charge" }}Second charge{{ else if eq .Reason "amount_unverified" }}M-Pesa amount missing{{ else }}M-Pesa amount mismatch{{ end }}</td>
+          <td><span class="badge {{ if eq .Status "refunded" }}badge-solid{{ else }}badge-muted{{ end }}">{{ .Status }}</span>{{ if .LastError }}<div class="tiny muted">{{ .LastError }}</div>{{ end }}{{ if .RefundReference }}<div class="tiny muted">{{ .RefundReference }}</div>{{ end }}</td>
+          <td class="actions">
+            {{ if eq .Status "open" }}
+              <form method="POST" action="/payments" class="stack-sm" data-submit-once>
+                {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+                <input type="hidden" name="action" value="refund">
+                <input type="hidden" name="exception_id" value="{{ .ID }}">
+                {{ if eq .Provider "mpesa" }}<label class="sr-only" for="refund-reference-{{ .ID }}">M-Pesa receipt</label><input class="input" id="refund-reference-{{ .ID }}" name="refund_reference" placeholder="M-Pesa receipt" required>{{ end }}
+                <button type="submit" class="btn btn-sm">Request refund</button>
+              </form>
+            {{ else if and (eq .Provider "paystack") .RefundReference (ne .Status "refunded") }}
+              <form method="POST" action="/payments" data-submit-once>
+                {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+                <input type="hidden" name="action" value="refund_refresh">
+                <input type="hidden" name="exception_id" value="{{ .ID }}">
+                <button type="submit" class="btn btn-sm">Check status</button>
+              </form>
+            {{ end }}
+            {{ if or (eq .Status "requested") (eq .Status "pending") (eq .Status "review") }}
+              <form method="POST" action="/payments" class="stack-sm" data-submit-once>
+                {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+                <input type="hidden" name="action" value="refund_resolve">
+                <input type="hidden" name="exception_id" value="{{ .ID }}">
+                <label class="sr-only" for="resolve-reference-{{ .ID }}">Provider refund reference</label>
+                <input class="input" id="resolve-reference-{{ .ID }}" name="refund_reference" placeholder="Refund reference" required>
+                <button type="submit" class="btn btn-secondary btn-sm">Mark refunded</button>
+              </form>
+            {{ end }}
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  <p class="muted">No payment exceptions.</p>
+  {{ end }}
+</div>
+{{ end }}

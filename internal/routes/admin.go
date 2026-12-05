@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
@@ -74,9 +75,9 @@ type AdminPageData struct {
 	PaymentAttention  int    // payment exceptions waiting on an admin
 }
 
-func renderAdminPage(a *app.App, w http.ResponseWriter, r *http.Request, status int, data AdminPageData) {
+func renderAdminPage(a *app.App, w http.ResponseWriter, r *http.Request, status int, tmpl *template.Template, data AdminPageData) {
 	data.CSRFToken = a.Auth.CSRFToken(r)
-	a.RenderStatus(w, a.Templates.Admin, status, data)
+	a.RenderStatus(w, tmpl, status, data)
 }
 
 func loadAdminMetrics(ctx context.Context, svc app.AdminService) (adminsvc.Metrics, error) {
@@ -108,7 +109,7 @@ func AdminDashboard(a *app.App) http.HandlerFunc {
 				return
 			}
 		}
-		renderAdminPage(a, w, r, http.StatusOK, page)
+		renderAdminPage(a, w, r, http.StatusOK, a.Templates.AdminDashboard, page)
 	}
 }
 
@@ -144,7 +145,7 @@ func AdminProducts(a *app.App) http.HandlerFunc {
 
 		page := adminProductsPage(metrics, adminRoleFromContext(r), products)
 		page.ProductsPager = newPager(r, requestedPage, adminProductsPageSize, total)
-		renderAdminPage(a, w, r, http.StatusOK, page)
+		renderAdminPage(a, w, r, http.StatusOK, a.Templates.AdminProducts, page)
 	}
 }
 
@@ -218,7 +219,7 @@ func AdminOrders(a *app.App) http.HandlerFunc {
 		}
 		page.Orders = orders
 		page.OrdersPager = newPager(r, displayPage, adminOrdersPageSize, total)
-		renderAdminPage(a, w, r, responseStatus, page)
+		renderAdminPage(a, w, r, responseStatus, a.Templates.AdminOrders, page)
 	}
 }
 
@@ -244,6 +245,6 @@ func AdminReports(a *app.App) http.HandlerFunc {
 			return
 		}
 
-		renderAdminPage(a, w, r, http.StatusOK, adminReportsPage(metrics, adminRoleFromContext(r), report))
+		renderAdminPage(a, w, r, http.StatusOK, a.Templates.AdminReports, adminReportsPage(metrics, adminRoleFromContext(r), report))
 	}
 }

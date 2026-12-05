@@ -1,0 +1,39 @@
+{{ define "title" }}{{ .Title }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+<div class="page-head">
+    <div class="page-head__title">
+      <h1>Products</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    <div class="row">
+      <a class="btn btn-secondary btn-sm" href="/catalog">{{ icon "pencil" }}Edit</a>
+      <a class="btn btn-sm" href="/catalog/new">{{ icon "plus" }}Add</a>
+    </div>
+  </div>
+  {{ if .Products }}
+  <ui-table-filter for="admin-products-table" placeholder="Filter this page"></ui-table-filter>
+  <div class="table-wrap">
+    <table class="table" id="admin-products-table">
+      <thead><tr><th>Product</th><th>Category</th><th>Partner</th><th class="num">Price</th><th class="num">Stock</th></tr></thead>
+      <tbody>
+        {{ range .Products }}
+        <tr>
+          <td>{{ .Name }}</td>
+          <td class="muted">{{ if .Category }}{{ .Category }}{{ else }}–{{ end }}</td>
+          <td class="muted">{{ if .PartnerName }}{{ .PartnerName }}{{ else }}–{{ end }}</td>
+          <td class="num">{{ money .Price }}</td>
+          <td class="num">{{ if gt .StockQuantity 0 }}{{ .StockQuantity }}{{ else }}<span class="badge">out</span>{{ end }}</td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ template "pager" .ProductsPager }}
+  {{ else }}
+  {{ template "empty" dict "Icon" "box" "Text" "No products yet." "Href" "/catalog/new" "Action" "Add product" }}
+  {{ end }}
+</div>
+{{ end }}

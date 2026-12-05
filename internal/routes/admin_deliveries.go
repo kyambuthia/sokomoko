@@ -87,6 +87,6 @@ func AdminDeliveries(a *app.App) http.HandlerFunc {
 				page.Message = flash.Message
 			}
 		}
-		renderAdminPage(a, w, r, status, page)
+		renderAdminPage(a, w, r, status, a.Templates.AdminDeliveries, page)
 	}
 }

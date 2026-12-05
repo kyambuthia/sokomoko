@@ -1,0 +1,55 @@
+{{ define "title" }}{{ .Title }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+<div class="page-head">
+    <div class="page-head__title">
+      <h1>Overview</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" href="/storefront">{{ icon "external" }}View storefront</a>
+  </div>
+  {{ if .PaymentAttention }}
+  <a class="notice" href="/payments">{{ icon "info" }}<p>{{ .PaymentAttention }} payment {{ if eq .PaymentAttention 1 }}exception needs{{ else }}exceptions need{{ end }} a refund decision.</p></a>
+  {{ end }}
+  {{ if and (eq .Role "admin") (not .OnlinePayments) }}
+  <a class="notice" href="/payments">{{ icon "info" }}<p>Only cash on delivery is on. Set up M-Pesa or Paystack.</p></a>
+  {{ end }}
+  <section class="stack-sm" aria-labelledby="overview-stats">
+    <h2 class="section-title" id="overview-stats">At a glance</h2>
+    <dl class="stats">
+      <div class="stat"><dt>{{ icon "box" }} Products</dt><dd>{{ .ProductCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "user" }} Customers</dt><dd>{{ .UserCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "users" }} Staff</dt><dd>{{ .StaffCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "lock" }} Admins</dt><dd>{{ .AdminCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "clock" }} Sessions</dt><dd>{{ .SessionCount }}</dd></div>
+    </dl>
+  </section>
+  <section class="stack-sm" aria-labelledby="overview-shortcuts">
+    <h2 class="section-title" id="overview-shortcuts">Jump to</h2>
+    <nav class="ws-quick" aria-label="Shortcuts">
+      <a class="ws-quick__item" href="/orders">
+        <span class="ws-quick__icon">{{ icon "orders" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Orders</span><span class="ws-quick__desc">Review order state and customer notices</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+      <a class="ws-quick__item" href="/deliveries">
+        <span class="ws-quick__icon">{{ icon "truck" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Deliveries</span><span class="ws-quick__desc">Assign couriers and follow open deliveries</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+      <a class="ws-quick__item" href="/products">
+        <span class="ws-quick__icon">{{ icon "box" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Products</span><span class="ws-quick__desc">Check catalog quality and stock</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+      <a class="ws-quick__item" href="/reports">
+        <span class="ws-quick__icon">{{ icon "chart" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Reports</span><span class="ws-quick__desc">See revenue and order totals</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+    </nav>
+  </section>
+</div>
+{{ end }}

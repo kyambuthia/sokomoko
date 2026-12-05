@@ -21,7 +21,16 @@ type Templates struct {
 	AccountBookings      *template.Template
 	Messages             *template.Template
 	MessageReports       *template.Template
-	Admin                *template.Template
+	AdminDashboard       *template.Template
+	AdminProducts        *template.Template
+	AdminOrders          *template.Template
+	AdminReports         *template.Template
+	AdminDeliveries      *template.Template
+	AdminCategories      *template.Template
+	AdminPartners        *template.Template
+	AdminPayments        *template.Template
+	AdminTeam            *template.Template
+	AdminAudit           *template.Template
 	AdminLogin           *template.Template
 	AdminSetup           *template.Template
 	StaffSignup          *template.Template
@@ -37,6 +46,7 @@ type Templates struct {
 	PasswordResetRequest *template.Template
 	PasswordResetConfirm *template.Template
 	PasswordChange       *template.Template
+	EmailConfirm         *template.Template
 }
 
 func ParseTemplates() (*Templates, error) {
@@ -81,7 +91,16 @@ func ParseTemplatesWithDemo(demoMode bool) (*Templates, error) {
 		{&tmpls.AccountBookings, "templates/pages/account_service_bookings.html"},
 		{&tmpls.Messages, "templates/pages/messages.html"},
 		{&tmpls.MessageReports, "templates/pages/message_reports.html"},
-		{&tmpls.Admin, "templates/pages/admin.html"},
+		{&tmpls.AdminDashboard, "templates/pages/admin_dashboard.html"},
+		{&tmpls.AdminProducts, "templates/pages/admin_products.html"},
+		{&tmpls.AdminOrders, "templates/pages/admin_orders.html"},
+		{&tmpls.AdminReports, "templates/pages/admin_reports.html"},
+		{&tmpls.AdminDeliveries, "templates/pages/admin_deliveries.html"},
+		{&tmpls.AdminCategories, "templates/pages/admin_categories.html"},
+		{&tmpls.AdminPartners, "templates/pages/admin_partners.html"},
+		{&tmpls.AdminPayments, "templates/pages/admin_payments.html"},
+		{&tmpls.AdminTeam, "templates/pages/admin_team.html"},
+		{&tmpls.AdminAudit, "templates/pages/admin_audit.html"},
 		{&tmpls.AdminLogin, "templates/pages/admin_login.html"},
 		{&tmpls.AdminSetup, "templates/pages/admin_setup.html"},
 		{&tmpls.StaffSignup, "templates/pages/staff_signup.html"},
@@ -97,6 +116,7 @@ func ParseTemplatesWithDemo(demoMode bool) (*Templates, error) {
 		{&tmpls.PasswordResetRequest, "templates/pages/password_reset_request.html"},
 		{&tmpls.PasswordResetConfirm, "templates/pages/password_reset_confirm.html"},
 		{&tmpls.PasswordChange, "templates/pages/password_change.html"},
+		{&tmpls.EmailConfirm, "templates/pages/email_confirm.html"},
 	}
 
 	for _, page := range pages {
