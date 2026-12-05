@@ -72,6 +72,7 @@ func RegisterPublic(a *app.App, mux *http.ServeMux) {
 	mux.Handle("/account/mfa/setup", customer(demoReadOnly(a, "/account", AccountMFASetup(a))))
 	mux.Handle("/account/mfa/confirm", customer(demoReadOnly(a, "/account", AccountMFAConfirm(a))))
 	mux.Handle("/account/mfa/disable", customer(demoReadOnly(a, "/account", AccountMFADisable(a))))
+	mux.Handle("/account/mfa/recovery-codes", customer(demoReadOnly(a, "/account", AccountMFARecoveryCodes(a))))
 	mux.Handle("/account/tokens", customer(demoReadOnly(a, "/account", AccountTokenCreate(a))))
 	mux.Handle("/account/tokens/{id}/revoke", customer(demoReadOnly(a, "/account", AccountTokenRevoke(a))))
 	mux.Handle("/account/service-bookings", withRole(a, domain.RoleUser, AccountServiceBookings(a)))

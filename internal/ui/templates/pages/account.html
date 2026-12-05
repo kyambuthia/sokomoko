@@ -89,9 +89,27 @@
       <ui-confirm title="Disable two-factor authentication?" message="You will no longer need a code from your authenticator app to sign in. Your recovery codes will stop working." confirm-label="Disable" cancel-label="Keep enabled">
         <form action="/account/mfa/disable" method="POST" data-submit-once>
           {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+          <div class="field">
+            <label class="label" for="mfa-disable-password">Current password</label>
+            <input class="input" id="mfa-disable-password" name="current_password" type="password" autocomplete="current-password" required>
+          </div>
           <button type="submit" class="btn btn-secondary btn-sm">Disable two-factor authentication</button>
         </form>
       </ui-confirm>
+    </div>
+    <div class="card stack-sm">
+      <div>
+        <strong>Recovery codes</strong>
+        <p class="small muted">Generate a fresh set of recovery codes. Your existing codes stop working immediately.</p>
+      </div>
+      <form action="/account/mfa/recovery-codes" method="POST" class="form" data-submit-once>
+        {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+        <div class="field">
+          <label class="label" for="mfa-recovery-password">Current password</label>
+          <input class="input" id="mfa-recovery-password" name="current_password" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="row"><button type="submit" class="btn btn-secondary btn-sm">Regenerate recovery codes</button></div>
+      </form>
     </div>
     {{ else if $totpSetupSecret }}
     <div class="card stack-sm" role="group" aria-labelledby="mfa-setup-title">
