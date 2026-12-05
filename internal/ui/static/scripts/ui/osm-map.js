@@ -64,6 +64,154 @@ export function parseLocationPin(text) {
 }
 
 const BaseElement = globalThis.HTMLElement || class {};
+
+const pickerBindings = new WeakMap();
+
+function query(scope, selector) {
+  return typeof scope?.querySelector === "function" ? scope.querySelector(selector) : null;
+}
+
+function queryAll(scope, selector) {
+  if (typeof scope?.querySelectorAll !== "function") return [];
+  return Array.from(scope.querySelectorAll(selector) || []);
+}
+
+function coordValue(input) {
+  const text = String(input?.value ?? "").trim();
+  if (!text) return null;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
+function isHiddenInput(input) {
+  return String(input?.type || "").toLowerCase() === "hidden" ||
+    input?.hidden === true ||
+    (typeof input?.hasAttribute === "function" && input.hasAttribute("hidden"));
+}
+
+function setInputName(input, name) {
+  if (!isHiddenInput(input)) return;
+  input.name = name;
+  input.setAttribute?.("name", name);
+}
+
+function removeInputName(input) {
+  if (!isHiddenInput(input)) return;
+  if (typeof input.removeAttribute === "function") {
+    input.removeAttribute("name");
+    return;
+  }
+  try {
+    delete input.name;
+  } catch {
+    input.name = "";
+  }
+}
+
+function detailFrom(source) {
+  if (source && typeof source === "object" && "detail" in source) return source.detail;
+  return source;
+}
+
+/**
+ * Binds an <ui-osm-map> to latitude/longitude inputs. The binding works for
+ * plain [data-osm-lat]/[data-osm-lng] fields and for the hidden search fields
+ * inside <ui-service-location>. It is also safe to use alongside the map's own
+ * geolocation control.
+ */
+export class UIOsmPicker {
+  constructor(root, options = {}) {
+    this.root = root || globalThis.document;
+    this.map = options.map || query(this.root, "ui-osm-map");
+    this.latInput = options.latInput || query(this.root, "[data-osm-lat], [data-service-lat]");
+    this.lngInput = options.lngInput || query(this.root, "[data-osm-lng], [data-service-lng]");
+    this.latName = options.latName || "lat";
+    this.lngName = options.lngName || "lng";
+    this.clearButtons = options.clearButtons
+      ? Array.from(options.clearButtons)
+      : options.clearButton
+        ? [options.clearButton]
+        : queryAll(this.root, "[data-osm-clear]");
+    this._listeners = [];
+    this._bound = false;
+  }
+
+  bind() {
+    if (this._bound) return this;
+    if (!this.map || !this.latInput || !this.lngInput) return null;
+    const existing = pickerBindings.get(this.map);
+    if (existing) return existing;
+
+    this._onMapChange = (event) => this.syncFromMap(event);
+    this._onInput = () => this.syncFromInputs();
+    this._listen(this.map, "change", this._onMapChange);
+    this._listen(this.latInput, "input", this._onInput);
+    this._listen(this.latInput, "change", this._onInput);
+    this._listen(this.lngInput, "input", this._onInput);
+    this._listen(this.lngInput, "change", this._onInput);
+    for (const button of this.clearButtons) {
+      this._listen(button, "click", (event) => {
+        event?.preventDefault?.();
+        const removeName = typeof button.hasAttribute === "function" && button.hasAttribute("data-clear-name");
+        this.clear({ removeName });
+      });
+    }
+
+    this._bound = true;
+    pickerBindings.set(this.map, this);
+    return this;
+  }
+
+  syncFromMap(source) {
+    const detail = detailFrom(source) || { lat: this.map?.lat, lng: this.map?.lng };
+    const lat = coordValue({ value: detail?.lat });
+    const lng = coordValue({ value: detail?.lng });
+    if (lat === null || lng === null) return false;
+    this.latInput.value = lat.toFixed(6);
+    this.lngInput.value = lng.toFixed(6);
+    setInputName(this.latInput, this.latName);
+    setInputName(this.lngInput, this.lngName);
+    return true;
+  }
+
+  syncFromInputs() {
+    const lat = coordValue(this.latInput);
+    const lng = coordValue(this.lngInput);
+    if (lat === null || lng === null || typeof this.map?.setPin !== "function") return false;
+    this.map.setPin(lat, lng, true);
+    return true;
+  }
+
+  clear({ removeName = false } = {}) {
+    this.latInput.value = "";
+    this.lngInput.value = "";
+    if (removeName) {
+      removeInputName(this.latInput);
+      removeInputName(this.lngInput);
+    }
+    return this;
+  }
+
+  disconnect() {
+    for (const { target, type, handler } of this._listeners) {
+      target.removeEventListener?.(type, handler);
+    }
+    this._listeners = [];
+    if (this._bound && pickerBindings.get(this.map) === this) pickerBindings.delete(this.map);
+    this._bound = false;
+  }
+
+  _listen(target, type, handler) {
+    if (typeof target?.addEventListener !== "function") return;
+    target.addEventListener(type, handler);
+    this._listeners.push({ target, type, handler });
+  }
+}
+
+export function bindOsmPicker(root, options = {}) {
+  return new UIOsmPicker(root, options).bind();
+}
+
 export class UIOsmMap extends BaseElement {
   connectedCallback() {
     if (this._built) return;
