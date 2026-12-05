@@ -3,14 +3,23 @@ package account
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/mail"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/db"
 	"github.com/kyambuthia/sokomoko/internal/money"
+)
+
+const (
+	emailVerificationTokenBytes = 32
+	emailVerificationTokenTTL   = 24 * time.Hour
 )
 
 type OrderItem struct {
@@ -49,6 +58,7 @@ var (
 	ErrUserNotFound        = errors.New("user not found")
 	ErrInvalidProfile      = errors.New("invalid profile")
 	ErrProfileConflict     = errors.New("username or email already in use")
+	ErrInvalidTOTPCode     = errors.New("invalid TOTP code")
 	usernamePattern        = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$`)
 )
 
@@ -61,10 +71,28 @@ func (e *ValidationError) Error() string { return e.Message }
 func (e *ValidationError) Unwrap() error { return ErrInvalidProfile }
 
 type Profile struct {
-	ID       int
-	Username string
-	Email    string
-	Role     string
+	ID            int
+	Username      string
+	Email         string
+	Role          string
+	EmailVerified bool
+	PendingEmail  string
+	TOTPEnabled   bool
+}
+
+// GetProfile returns the signed-in user's current account settings.
+func (s *Service) GetProfile(ctx context.Context, userID int) (*Profile, error) {
+	if userID <= 0 {
+		return nil, ErrUserNotFound
+	}
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		return nil, ErrUserNotFound
+	}
+	return profileFromUser(user), nil
 }
 
 // UpdateProfile validates and persists a signed-in user's username and email.
@@ -95,7 +123,111 @@ func (s *Service) UpdateProfile(ctx context.Context, userID int, username, email
 		}
 		return nil, err
 	}
-	return &Profile{ID: user.ID, Username: user.Username, Email: user.Email, Role: user.Role}, nil
+	return profileFromUser(user), nil
+}
+
+func profileFromUser(user *db.User) *Profile {
+	return &Profile{
+		ID:            user.ID,
+		Username:      user.Username,
+		Email:         user.Email,
+		Role:          user.Role,
+		EmailVerified: user.EmailVerifiedAt.Valid,
+		PendingEmail:  user.PendingEmail.String,
+		TOTPEnabled:   user.TOTPEnabledAt.Valid,
+	}
+}
+
+// RequestEmailVerification creates a verification token for the user's current
+// address or for a pending email change. Only the token hash is persisted.
+func (s *Service) RequestEmailVerification(ctx context.Context, userID int, targetEmail string) (rawToken string, expiresAt time.Time, err error) {
+	if userID <= 0 {
+		return "", time.Time{}, ErrUserNotFound
+	}
+	cleanEmail := strings.ToLower(strings.TrimSpace(targetEmail))
+	if !isValidEmail(cleanEmail) {
+		return "", time.Time{}, &ValidationError{Message: "Enter a valid email address"}
+	}
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if user == nil {
+		return "", time.Time{}, ErrUserNotFound
+	}
+
+	token := make([]byte, emailVerificationTokenBytes)
+	if _, err := rand.Read(token); err != nil {
+		return "", time.Time{}, err
+	}
+	rawToken = hex.EncodeToString(token)
+	expiresAt = time.Now().UTC().Add(emailVerificationTokenTTL)
+	if err := s.store.CreateEmailVerificationToken(ctx, userID, cleanEmail, hashToken(rawToken), expiresAt, cleanEmail != user.Email); err != nil {
+		return "", time.Time{}, err
+	}
+	return rawToken, expiresAt, nil
+}
+
+// ConfirmEmailVerification consumes a verification token and applies its email.
+// Unknown, expired, or already-consumed tokens return zero values and no error.
+func (s *Service) ConfirmEmailVerification(ctx context.Context, rawToken string) (userID int, verifiedEmail string, err error) {
+	return s.store.ConsumeEmailVerificationToken(ctx, hashToken(rawToken), time.Now().UTC())
+}
+
+// BeginTOTPSetup stores a pending TOTP secret and returns it with a provisioning
+// URI. The secret is not enabled until the first code is confirmed.
+func (s *Service) BeginTOTPSetup(ctx context.Context, userID int, issuer string) (secret string, otpauthURI string, err error) {
+	if userID <= 0 {
+		return "", "", ErrUserNotFound
+	}
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return "", "", err
+	}
+	if user == nil {
+		return "", "", ErrUserNotFound
+	}
+	secret, err = auth.GenerateTOTPSecret()
+	if err != nil {
+		return "", "", err
+	}
+	if err := s.store.SetUserTOTP(ctx, userID, secret, false); err != nil {
+		return "", "", err
+	}
+	return secret, auth.TOTPKeyURI(issuer, user.Username, secret), nil
+}
+
+// ConfirmTOTPSetup verifies the pending secret, enables TOTP, and replaces the
+// user's recovery codes with a fresh set.
+func (s *Service) ConfirmTOTPSetup(ctx context.Context, userID int, code string) (recoveryCodes []string, err error) {
+	secret, _, _, err := s.store.GetUserTOTP(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := auth.VerifyTOTPCode(secret, code, time.Now().UTC(), -1); !ok {
+		return nil, ErrInvalidTOTPCode
+	}
+	if err := s.store.SetUserTOTP(ctx, userID, secret, true); err != nil {
+		return nil, err
+	}
+	plain, hashes, err := auth.GenerateRecoveryCodes(8)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.ReplaceRecoveryCodes(ctx, userID, hashes); err != nil {
+		return nil, err
+	}
+	return plain, nil
+}
+
+// DisableTOTP removes the user's TOTP secret and recovery codes.
+func (s *Service) DisableTOTP(ctx context.Context, userID int) error {
+	return s.store.DisableUserTOTP(ctx, userID)
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 func isValidEmail(email string) bool {
