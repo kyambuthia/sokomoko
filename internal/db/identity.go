@@ -55,6 +55,14 @@ func (s *Store) CreateEmailVerificationToken(ctx context.Context, userID int, em
 // and clears the pending email. Unknown, consumed, expired, or inactive-user
 // tokens return a zero user ID, an empty email, and a nil error.
 func (s *Store) ConsumeEmailVerificationToken(ctx context.Context, tokenHash string, now time.Time) (userID int, email string, err error) {
+	return s.ConsumeEmailVerificationTokenForUser(ctx, 0, tokenHash, now)
+}
+
+// ConsumeEmailVerificationTokenForUser is ConsumeEmailVerificationToken bound to
+// a specific account. When expectedUserID is positive only a token belonging to
+// that user is consumed, which prevents one account from redeeming another
+// account's verification token. A non-positive expectedUserID matches any user.
+func (s *Store) ConsumeEmailVerificationTokenForUser(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (userID int, email string, err error) {
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()
 
@@ -70,12 +78,13 @@ func (s *Store) ConsumeEmailVerificationToken(ctx context.Context, tokenHash str
 			 WHERE tokens.token_hash = $1
 			   AND tokens.consumed_at IS NULL
 			   AND tokens.expires_at > $2
+			   AND ($3 <= 0 OR tokens.user_id = $3)
 			   AND EXISTS (
 			     SELECT 1 FROM users u
 			     WHERE u.id = tokens.user_id AND u.deleted_at IS NULL
 			   )
 			 RETURNING tokens.user_id, tokens.email`,
-			tokenHash, now,
+			tokenHash, now, expectedUserID,
 		).Scan(&userID, &email)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

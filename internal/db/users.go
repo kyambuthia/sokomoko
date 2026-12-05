@@ -165,7 +165,13 @@ func (s *Store) UpdateUser(ctx context.Context, user User) error {
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()
 	_, err := s.DB.ExecContext(ctx,
-		`UPDATE users SET username = $1, email = $2, password_hash = $3, role = $4
+		`UPDATE users
+		 SET username = $1,
+		     email = $2,
+		     password_hash = $3,
+		     role = $4,
+		     email_verified_at = CASE WHEN lower(email) <> lower($2) THEN NULL ELSE email_verified_at END,
+		     pending_email = CASE WHEN lower(email) <> lower($2) THEN NULL ELSE pending_email END
 		 WHERE id = $5 AND deleted_at IS NULL`,
 		strings.TrimSpace(user.Username),
 		strings.ToLower(strings.TrimSpace(user.Email)),
