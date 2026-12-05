@@ -12,12 +12,31 @@ func TestNormalizeMessagingInputs(t *testing.T) {
 	if err != nil || target.Handle != "Some.User" {
 		t.Fatalf("target=%+v err=%v", target, err)
 	}
-	for _, target := range []db.ChatTarget{{PartnerID: 1}, {OrderID: 4, PartnerID: 2}} {
+	for _, target := range []db.ChatTarget{{PartnerID: 1}, {OrderID: 4, PartnerID: 2}, {ServiceBookingID: 1}} {
 		if _, err := normalizeTarget(target); err != nil {
 			t.Fatalf("target %+v: %v", target, err)
 		}
 	}
-	for _, target := range []db.ChatTarget{{}, {Handle: "ab"}, {Handle: "foo@example.com"}, {Handle: "valid", ProductID: 1}, {ServiceID: -1}, {ServiceID: 1, ProductID: 2}, {ServiceID: 1, Handle: "valid"}, {ServiceID: 1, PartnerID: 2}, {ProductID: 1, PartnerID: 2}, {OrderID: -1}, {OrderID: 1, DeliveryOrderID: 2}} {
+	for _, target := range []db.ChatTarget{
+		{},
+		{Handle: "ab"},
+		{Handle: "foo@example.com"},
+		{Handle: "valid", ProductID: 1},
+		{ServiceID: -1},
+		{ServiceID: 1, ProductID: 2},
+		{ServiceID: 1, Handle: "valid"},
+		{ServiceID: 1, PartnerID: 2},
+		{ProductID: 1, PartnerID: 2},
+		{OrderID: -1},
+		{OrderID: 1, DeliveryOrderID: 2},
+		{ServiceBookingID: -1},
+		{ServiceBookingID: 1, Handle: "valid"},
+		{ServiceBookingID: 1, ServiceID: 2},
+		{ServiceBookingID: 1, ProductID: 2},
+		{ServiceBookingID: 1, OrderID: 2},
+		{ServiceBookingID: 1, PartnerID: 2},
+		{ServiceBookingID: 1, DeliveryOrderID: 2},
+	} {
 		if _, err := normalizeTarget(target); err == nil {
 			t.Fatalf("accepted invalid target %+v", target)
 		}
