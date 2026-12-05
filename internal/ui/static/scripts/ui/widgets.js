@@ -1,4 +1,5 @@
 import { icon, toast } from "./core.js";
+import { enhanceLayout } from "./layout.js";
 
 // <ui-countdown deadline="RFC3339" expired-message="…">fallback</ui-countdown>
 // Counts down to a deadline, used for checkout stock holds.
@@ -127,6 +128,9 @@ export class UICategoryNav extends HTMLElement {
         if (category.slug === current) chip.setAttribute("aria-current", "page");
         nav.append(chip);
       }
+      // The server renders only the "All" chip; keep the selected category in
+      // view after the rest arrive on a narrow screen.
+      enhanceLayout(this);
     } catch {
       // The "All" chip remains.
     }

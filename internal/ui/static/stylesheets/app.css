@@ -303,8 +303,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
   margin-inline: calc(var(--s4) * -1);
   padding-inline: var(--s4);
   scroll-padding-inline: var(--s4);
+  --chip-fade-start: 0px;
+  --chip-fade-end: 0px;
 }
 .chips::-webkit-scrollbar { display: none; }
+/* Fade the edge that still has chips behind it. */
+.chips.is-scrollable {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--chip-fade-start), #000 calc(100% - var(--chip-fade-end)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--chip-fade-start), #000 calc(100% - var(--chip-fade-end)), transparent 100%);
+}
+.chips.is-scrollable.can-scroll-start { --chip-fade-start: var(--s6); }
+.chips.is-scrollable.can-scroll-end { --chip-fade-end: var(--s6); }
 
 .chip {
   flex: none;
@@ -528,6 +537,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ws-sheet__links a[aria-current="page"] { font-weight: 700; }
 .ws-sheet .icon { width: 20px; height: 20px; }
 .ws-sheet .inline-form { display: block; }
+/* The modal sheet owns the screen; do not scroll the page behind it. */
+html:has(dialog.ws-sheet[open]),
+body:has(dialog.ws-sheet[open]) { overflow: hidden; }
 
 @media (min-width: 48rem) {
   .bar--ws { display: none; }
@@ -633,7 +645,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .input:hover, .select:hover, .textarea:hover { border-color: var(--fg-2); }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
-.input::placeholder, .textarea::placeholder { color: var(--fg-2); }
+.input::placeholder, .textarea::placeholder { color: var(--fg-2); opacity: 1; }
 .input[aria-invalid="true"] { border-color: var(--fg); border-width: 2px; }
 
 .input-pill { border-radius: var(--pill); padding-inline: var(--s4); }
@@ -642,6 +654,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .form-row { display: grid; gap: var(--s3); }
 @media (min-width: 40rem) { .form-row { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; } }
 @media (min-width: 40rem) { .has-rail .form-row { align-items: start; } }
+/* Provider credentials need room for labels such as "Till number" and for
+   select values such as "CustomerPayBillOnline". */
+@media (min-width: 40rem) {
+  section[id^="provider-"] .form-row:has(> .field ~ .field) {
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  }
+}
 
 .choice {
   display: flex;
@@ -857,29 +876,51 @@ a.list-item:hover { background: var(--fill); }
 .live-status[data-state="paused"]::before { background: transparent; border: 1px solid var(--fg-3); }
 
 /* Tables */
-.table-wrap { max-width: 100%; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: var(--r-md); }
+.table-wrap {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  --table-fade-start: 0px;
+  --table-fade-end: 0px;
+}
 .table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
 .table .select, .table .input { min-width: 9rem; }
-@media (max-width: 47.99rem) {
-  .table th, .table td { padding: var(--s2); }
-}
 .table th, .table td { padding: var(--s2) var(--s3); text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table th { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-2); font-weight: 600; white-space: nowrap; background: var(--fill); }
 .table tr:last-child td { border-bottom: 0; }
 .table td.num, .table th.num { text-align: right; }
 .table .actions { text-align: right; white-space: nowrap; }
+.table .actions .select { min-width: 10.5rem; }
 .has-rail .table tbody tr:hover { background: var(--fill); }
 
 @media (max-width: 47.99rem) {
-  /* Keep the row action visible while the rest of a wide table scrolls. */
-  .table th.actions,
-  .table td.actions {
-    position: sticky;
-    right: 0;
-    background: var(--bg);
-    box-shadow: -1px 0 0 var(--line);
-  }
-  .table th.actions { background: var(--fill); }
+  .table th, .table td { padding: var(--s2); }
+}
+
+/* A scrollable table without a pinned action column fades its live edge so
+   the remaining columns are discoverable rather than looking truncated. */
+.table-wrap.is-scrollable:not(:has(.actions)) {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--table-fade-start), #000 calc(100% - var(--table-fade-end)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--table-fade-start), #000 calc(100% - var(--table-fade-end)), transparent 100%);
+}
+.table-wrap.is-scrollable.can-scroll-start:not(:has(.actions)) { --table-fade-start: var(--s6); }
+.table-wrap.is-scrollable.can-scroll-end:not(:has(.actions)) { --table-fade-end: var(--s6); }
+
+/* Keep the row action visible while the rest of a wide table scrolls. */
+.table th.actions,
+.table td.actions {
+  position: sticky;
+  right: 0;
+  background: var(--bg);
+  box-shadow: -1px 0 0 var(--line);
+}
+.table th.actions { background: var(--fill); }
+
+@media (max-width: 47.99rem) {
   /* The partner catalog keeps the name and actions; details move under the name. */
   #partner-products-table th:nth-child(2), #partner-products-table td:nth-child(2),
   #partner-products-table th:nth-child(3), #partner-products-table td:nth-child(3),
@@ -889,6 +930,36 @@ a.list-item:hover { background: var(--fill); }
   /* Keep the role and action visible on the team list. */
   #admin-team-table th:nth-child(3), #admin-team-table td:nth-child(3),
   #admin-deactivated-table th:nth-child(3), #admin-deactivated-table td:nth-child(3) {
+    display: none;
+  }
+  /* Let long emails break so the role badge and sticky actions fit instead of
+     overlapping each other. */
+  #admin-team-table td:first-child,
+  #admin-deactivated-table td:first-child { overflow-wrap: anywhere; }
+  /* Partner contacts and category product counts are secondary on phones; the
+     edit form carries the full values. Hiding them keeps the sticky actions
+     from covering the columns that identify the row. */
+  .table:has(a[href^="/partners?edit="]) th:nth-child(2),
+  .table:has(a[href^="/partners?edit="]) td:nth-child(2),
+  .table:has(a[href^="/categories?edit="]) th:nth-child(3),
+  .table:has(a[href^="/categories?edit="]) td:nth-child(3) {
+    display: none;
+  }
+  /* The ten-column order list keeps the identifiers, status, and action; the
+     opened order shows the rest. This also stops a half column peeking out
+     from under the pinned action cell. */
+  .table:has(th:nth-child(10)) th:nth-child(2),
+  .table:has(th:nth-child(10)) td:nth-child(2),
+  .table:has(th:nth-child(10)) th:nth-child(4),
+  .table:has(th:nth-child(10)) td:nth-child(4),
+  .table:has(th:nth-child(10)) th:nth-child(5),
+  .table:has(th:nth-child(10)) td:nth-child(5),
+  .table:has(th:nth-child(10)) th:nth-child(7),
+  .table:has(th:nth-child(10)) td:nth-child(7),
+  .table:has(th:nth-child(10)) th:nth-child(8),
+  .table:has(th:nth-child(10)) td:nth-child(8),
+  .table:has(th:nth-child(10)) th:nth-child(9),
+  .table:has(th:nth-child(10)) td:nth-child(9) {
     display: none;
   }
 }
