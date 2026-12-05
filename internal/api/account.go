@@ -18,13 +18,35 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
+		profile, err := h.app.Account.GetProfile(r.Context(), user.ID)
+		switch {
+		case err == nil:
+		case errors.Is(err, accountsvc.ErrUserNotFound):
+			writeError(w, http.StatusNotFound, "user_not_found", "User not found")
+			return
+		default:
+			writeError(w, http.StatusInternalServerError, "profile_unavailable", "Unable to load profile")
+			return
+		}
 		writeData(w, http.StatusOK, struct {
-			ID        int    `json:"id"`
-			Username  string `json:"username"`
-			Email     string `json:"email"`
-			Role      string `json:"role"`
-			CSRFToken string `json:"csrf_token,omitempty"`
-		}{ID: user.ID, Username: user.Username, Email: user.Email, Role: user.Role, CSRFToken: h.app.Auth.CSRFToken(r)})
+			ID            int    `json:"id"`
+			Username      string `json:"username"`
+			Email         string `json:"email"`
+			Role          string `json:"role"`
+			EmailVerified bool   `json:"email_verified"`
+			PendingEmail  string `json:"pending_email,omitempty"`
+			TOTPEnabled   bool   `json:"totp_enabled"`
+			CSRFToken     string `json:"csrf_token,omitempty"`
+		}{
+			ID:            profile.ID,
+			Username:      profile.Username,
+			Email:         profile.Email,
+			Role:          profile.Role,
+			EmailVerified: profile.EmailVerified,
+			PendingEmail:  profile.PendingEmail,
+			TOTPEnabled:   profile.TOTPEnabled,
+			CSRFToken:     h.app.Auth.CSRFToken(r),
+		})
 		return
 	}
 	if r.Method != http.MethodPatch {

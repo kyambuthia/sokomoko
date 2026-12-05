@@ -1,0 +1,198 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	accountsvc "github.com/kyambuthia/sokomoko/internal/service/account"
+)
+
+const totpIssuer = "Sokomoko"
+
+func (h *Handler) meEmailVerify(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	uid, ok := userID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+	var input struct {
+		Email string `json:"email"`
+	}
+	if hasRequestBody(r) {
+		if err := decodeJSON(r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+			return
+		}
+	}
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	if email == "" {
+		profile, err := h.app.Account.GetProfile(r.Context(), uid)
+		switch {
+		case err == nil:
+			email = profile.Email
+		case errors.Is(err, accountsvc.ErrUserNotFound):
+			writeError(w, http.StatusNotFound, "user_not_found", "User not found")
+			return
+		default:
+			writeError(w, http.StatusInternalServerError, "email_verification_failed", "Unable to request email verification")
+			return
+		}
+	}
+
+	_, expiresAt, err := h.app.Account.RequestEmailVerification(r.Context(), uid, email)
+	var validation *accountsvc.ValidationError
+	switch {
+	case err == nil:
+	case errors.As(err, &validation):
+		writeError(w, http.StatusBadRequest, "invalid_email", validation.Message)
+		return
+	case errors.Is(err, accountsvc.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found", "User not found")
+		return
+	default:
+		writeError(w, http.StatusInternalServerError, "email_verification_failed", "Unable to request email verification")
+		return
+	}
+	writeData(w, http.StatusOK, struct {
+		PendingEmail string    `json:"pending_email"`
+		ExpiresAt    time.Time `json:"expires_at"`
+	}{PendingEmail: email, ExpiresAt: expiresAt})
+}
+
+func (h *Handler) meEmailConfirm(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := userID(r); !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+	var input struct {
+		Token string `json:"token"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+	token := strings.TrimSpace(input.Token)
+	if token == "" {
+		writeError(w, http.StatusBadRequest, "invalid_token", "Verification token is required")
+		return
+	}
+
+	_, email, err := h.app.Account.ConfirmEmailVerification(r.Context(), token)
+	switch {
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "email_verification_failed", "Unable to confirm email verification")
+		return
+	case email == "":
+		writeError(w, http.StatusBadRequest, "invalid_token", "The verification token is invalid or expired")
+		return
+	}
+	writeData(w, http.StatusOK, struct {
+		VerifiedEmail string `json:"verified_email"`
+	}{VerifiedEmail: email})
+}
+
+func (h *Handler) meTOTPSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	uid, ok := userID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+	secret, uri, err := h.app.Account.BeginTOTPSetup(r.Context(), uid, totpIssuer)
+	switch {
+	case err == nil:
+	case errors.Is(err, accountsvc.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found", "User not found")
+		return
+	default:
+		writeError(w, http.StatusInternalServerError, "totp_setup_failed", "Unable to start TOTP setup")
+		return
+	}
+	writeData(w, http.StatusOK, struct {
+		Secret     string `json:"secret"`
+		OTPAuthURI string `json:"otpauth_uri"`
+	}{Secret: secret, OTPAuthURI: uri})
+}
+
+func (h *Handler) meTOTPConfirm(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	uid, ok := userID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+	var input struct {
+		Code string `json:"code"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+	code := strings.TrimSpace(input.Code)
+	if code == "" {
+		writeError(w, http.StatusBadRequest, "invalid_totp_code", "Authentication code is required")
+		return
+	}
+
+	recoveryCodes, err := h.app.Account.ConfirmTOTPSetup(r.Context(), uid, code)
+	switch {
+	case err == nil:
+	case errors.Is(err, accountsvc.ErrInvalidTOTPCode):
+		writeError(w, http.StatusBadRequest, "invalid_totp_code", "Invalid authentication code")
+		return
+	case errors.Is(err, accountsvc.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found", "User not found")
+		return
+	default:
+		writeError(w, http.StatusInternalServerError, "totp_setup_failed", "Unable to confirm TOTP setup")
+		return
+	}
+	if recoveryCodes == nil {
+		recoveryCodes = []string{}
+	}
+	writeData(w, http.StatusOK, struct {
+		TOTPEnabled   bool     `json:"totp_enabled"`
+		RecoveryCodes []string `json:"recovery_codes"`
+	}{TOTPEnabled: true, RecoveryCodes: recoveryCodes})
+}
+
+func (h *Handler) meTOTPDisable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	uid, ok := userID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+	err := h.app.Account.DisableTOTP(r.Context(), uid)
+	switch {
+	case err == nil:
+	case errors.Is(err, accountsvc.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found", "User not found")
+		return
+	default:
+		writeError(w, http.StatusInternalServerError, "totp_disable_failed", "Unable to disable TOTP")
+		return
+	}
+	writeData(w, http.StatusOK, struct {
+		TOTPEnabled bool `json:"totp_enabled"`
+	}{TOTPEnabled: false})
+}
