@@ -26,6 +26,10 @@ func (s *stubCatalogPlus) Categories(ctx context.Context) ([]catalogsvc.Category
 func (s *stubCatalogPlus) ActiveStore(ctx context.Context, slug string) (*catalogsvc.Partner, error) {
 	return s.activeStoreFn(ctx, slug)
 }
+func (s *stubCatalogPlus) PartnerCanMessage(ctx context.Context, partnerID int) (bool, error) {
+	return true, nil
+}
+
 func (s *stubCatalogPlus) ActiveStores(ctx context.Context) ([]catalogsvc.Partner, error) {
 	if s.activeStoresFn != nil {
 		return s.activeStoresFn(ctx)

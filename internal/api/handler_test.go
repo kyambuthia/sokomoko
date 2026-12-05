@@ -68,6 +68,10 @@ func (m *mockCatalogService) ProductCount(context.Context, catalogsvc.Filter) (i
 func (m *mockCatalogService) ActiveStore(context.Context, string) (*catalogsvc.Partner, error) {
 	return nil, nil
 }
+func (m *mockCatalogService) PartnerCanMessage(context.Context, int) (bool, error) {
+	return true, nil
+}
+
 func (m *mockCatalogService) ActiveStores(context.Context) ([]catalogsvc.Partner, error) {
 	return nil, nil
 }
