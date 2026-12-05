@@ -1,13 +1,44 @@
 package routes
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
+	"github.com/kyambuthia/sokomoko/internal/domain"
+	directorysvc "github.com/kyambuthia/sokomoko/internal/service/directory"
 )
+
+type discoveryDirectoryStub struct {
+	app.DirectoryService
+	browseFn func(context.Context, directorysvc.ServiceFilter, int) ([]directorysvc.ServiceListing, int, error)
+	publicFn func(context.Context, string) (*directorysvc.ServiceListing, error)
+	editFn   func(context.Context, *directorysvc.Actor, int) (*directorysvc.ServiceListing, error)
+}
+
+func (s *discoveryDirectoryStub) Browse(ctx context.Context, filter directorysvc.ServiceFilter, page int) ([]directorysvc.ServiceListing, int, error) {
+	return s.browseFn(ctx, filter, page)
+}
+
+func (s *discoveryDirectoryStub) Public(ctx context.Context, slug string) (*directorysvc.ServiceListing, error) {
+	return s.publicFn(ctx, slug)
+}
+
+func (s *discoveryDirectoryStub) Edit(ctx context.Context, actor *directorysvc.Actor, id int) (*directorysvc.ServiceListing, error) {
+	return s.editFn(ctx, actor, id)
+}
+
+func discoveryTestListing() *directorysvc.ServiceListing {
+	return &directorysvc.ServiceListing{
+		ID: 7, Slug: "haircut", Title: "Haircut", PartnerName: "Salon", Category: "hair",
+		DurationMinutes: 30, PriceMode: "fixed", PriceCents: 50000, Currency: "KES",
+		PublicArea: "Westlands", DeliveryMode: "premises", State: "published",
+		Timezone: "Africa/Nairobi", Version: 2,
+	}
+}
 
 func TestRobotsTxt(t *testing.T) {
 	a := app.New(app.Dependencies{PublicBaseURL: "https://asiliano.online"})
@@ -74,6 +105,129 @@ func TestDiscoveryMethodNotAllowed(t *testing.T) {
 		tc.h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, tc.path, nil))
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("%s POST status = %d, want 405", tc.path, rec.Code)
+		}
+	}
+}
+
+func TestServiceDetailRendersOpenStreetMapForCoordinates(t *testing.T) {
+	lat, lng := -1.286389, 36.817223
+	listing := discoveryTestListing()
+	listing.PublicLat = &lat
+	listing.PublicLng = &lng
+	a := &app.App{
+		Directory: &discoveryDirectoryStub{publicFn: func(context.Context, string) (*directorysvc.ServiceListing, error) {
+			return listing, nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	req := httptest.NewRequest(http.MethodGet, "/services/haircut", nil)
+	req.SetPathValue("slug", "haircut")
+	rec := httptest.NewRecorder()
+	ServiceDetail(a).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<ui-osm-map lat="-1.286389" lng="36.817223" zoom="15" readonly>`,
+		`Open in OpenStreetMap`,
+		`https://www.openstreetmap.org/?mlat=-1.286389`,
+		`mlon=36.817223`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("service detail missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestServiceDetailOmitsOpenStreetMapWithoutCoordinates(t *testing.T) {
+	listing := discoveryTestListing()
+	a := &app.App{
+		Directory: &discoveryDirectoryStub{publicFn: func(context.Context, string) (*directorysvc.ServiceListing, error) {
+			return listing, nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	req := httptest.NewRequest(http.MethodGet, "/services/haircut", nil)
+	req.SetPathValue("slug", "haircut")
+	rec := httptest.NewRecorder()
+	ServiceDetail(a).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	if body := rec.Body.String(); strings.Contains(body, "<ui-osm-map") {
+		t.Fatalf("service detail without coordinates should not render a map:\n%s", body)
+	}
+}
+
+func TestServicesRendersSearchAreaMap(t *testing.T) {
+	listing := discoveryTestListing()
+	a := &app.App{
+		Directory: &discoveryDirectoryStub{browseFn: func(context.Context, directorysvc.ServiceFilter, int) ([]directorysvc.ServiceListing, int, error) {
+			return []directorysvc.ServiceListing{*listing}, 1, nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	req := httptest.NewRequest(http.MethodGet, "/services?lat=-1.286389&lng=36.817223&radius_km=10", nil)
+	rec := httptest.NewRecorder()
+	Services(a, false).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<ui-osm-map lat="-1.286389" lng="36.817223" zoom="12">`,
+		`Pick search area on map`,
+		`Clear map pin`,
+		`data-service-lat`,
+		`data-service-lng`,
+		`data-osm-clear`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("services page missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestPartnerServiceEditRendersCoordinatePicker(t *testing.T) {
+	lat, lng := -1.286389, 36.817223
+	listing := discoveryTestListing()
+	listing.PublicLat = &lat
+	listing.PublicLng = &lng
+	a := &app.App{
+		Directory: &discoveryDirectoryStub{editFn: func(context.Context, *directorysvc.Actor, int) (*directorysvc.ServiceListing, error) {
+			return listing, nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	req := serviceResourceTestUser(httptest.NewRequest(http.MethodGet, "/services/7/edit", nil), domain.RolePartner)
+	req.SetPathValue("id", "7")
+	rec := httptest.NewRecorder()
+	PartnerServiceEdit(a).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<ui-osm-picker`,
+		`data-osm-lat`,
+		`data-osm-lng`,
+		`<ui-osm-map lat="-1.286389" lng="36.817223" zoom="15">`,
+		`data-osm-clear`,
+		`Clear pin`,
+		`value="-1.286389"`,
+		`value="36.817223"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("partner service edit missing %q:\n%s", want, body)
 		}
 	}
 }

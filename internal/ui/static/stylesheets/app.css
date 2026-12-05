@@ -1224,6 +1224,25 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
   gap: var(--s2);
   font-size: var(--t-sm);
 }
+.service-map {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s3);
+  background: var(--fill);
+}
+.service-map summary {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+}
+.service-map__body {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+.service-map .osm-map { height: 240px; }
 
 .service-grid {
   display: grid;
@@ -1390,6 +1409,9 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
 .service-aside__price {
   padding-bottom: var(--s3);
   border-bottom: 1px solid var(--line);
+}
+.service-location .osm-map {
+  margin-top: var(--s3);
 }
 
 .slot-chips {
@@ -1750,6 +1772,14 @@ ui-encrypted-chat { display: block; }
 ui-encrypted-chat [data-devices] { padding-top: 1rem; }
 ui-encrypted-chat [data-roster] { overflow-wrap: anywhere; }
 ui-encrypted-chat .device-fingerprint { font-size: .75rem; overflow-wrap: anywhere; }
+
+ui-service-location, ui-osm-picker { display: block; }
+ui-osm-picker {
+  display: grid;
+  gap: var(--s2);
+  margin-block: var(--s2);
+}
+ui-osm-picker .osm-map { height: 280px; }
 
 /* OpenStreetMap pin picker and chat location cards ------------------------ */
 

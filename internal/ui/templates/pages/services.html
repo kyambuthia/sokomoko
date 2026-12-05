@@ -37,6 +37,14 @@
       </div>
       <div class="row"><button class="btn btn-secondary btn-sm" type="submit">Apply filters</button><button class="btn btn-plain btn-sm" type="button" data-use-location hidden>{{ icon "map-pin" }}Use my location</button><a href="/services" class="btn btn-plain btn-sm">Clear all</a><span class="small muted" data-location-status role="status"></span></div>
     </details>
+    <details class="service-map"{{ if and .Filter.Lat .Filter.Lng }} open{{ end }}>
+      <summary class="btn btn-plain btn-sm">{{ icon "map-pin" }}Pick search area on map</summary>
+      <div class="service-map__body">
+        <p class="tiny muted">Tap or click the map to set a search centre, then choose a distance radius.</p>
+        <ui-osm-map lat="{{ if .Filter.Lat }}{{ formatCoord .Filter.Lat }}{{ else }}-1.286389{{ end }}" lng="{{ if .Filter.Lng }}{{ formatCoord .Filter.Lng }}{{ else }}36.817223{{ end }}" zoom="12"></ui-osm-map>
+        <div class="row"><button class="btn btn-secondary btn-sm" type="button" data-osm-clear>{{ icon "x" }}Clear map pin</button><span class="tiny muted" data-map-status role="status"></span></div>
+      </div>
+    </details>
   </form>
   </ui-service-location>
 
