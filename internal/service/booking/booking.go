@@ -27,6 +27,9 @@ var (
 	ErrVersionConflict         = errors.New("appointment request changed; reload before updating")
 	ErrResponseExpired         = errors.New("provider response deadline has passed")
 	ErrAvailabilityUnavailable = errors.New("service availability is unavailable")
+	ErrLastActiveResource      = errors.New("listing must keep at least one active resource")
+
+	errResourceStoreUnavailable = errors.New("service resource store is unavailable")
 )
 
 type Actor struct {
@@ -41,6 +44,22 @@ type store interface {
 	ServiceBookingsForCustomer(context.Context, int, int, int) ([]db.ServiceBooking, int, error)
 	ServiceBookingsForPartner(context.Context, int, int, int) ([]db.ServiceBooking, int, error)
 	TransitionServiceBooking(context.Context, int, int, string, string, int64) error
+}
+
+type resourceLister interface {
+	ListServiceResources(context.Context, int, bool) ([]db.ServiceResource, error)
+}
+
+type resourceCreator interface {
+	CreateServiceResource(context.Context, int, int, string) (db.ServiceResource, error)
+}
+
+type resourceUpdater interface {
+	UpdateServiceResource(context.Context, int, int, int64, string, bool) (db.ServiceResource, error)
+}
+
+type partnerIDResolver interface {
+	PartnerIDForUser(context.Context, int) (int, error)
 }
 
 type Service struct{ store store }
@@ -64,6 +83,14 @@ type Availability struct {
 
 type availabilityStore interface {
 	ServiceBookingIntervals(context.Context, int, time.Time, time.Time) ([]db.ServiceBookingInterval, error)
+}
+
+type resourceAvailabilityStore interface {
+	ServiceBookingIntervalsForResource(context.Context, int, int64, time.Time, time.Time) ([]db.ServiceBookingInterval, error)
+}
+
+type resourceRequestStore interface {
+	RequestServiceBookingForResource(context.Context, int, int64, int, int, time.Time, string, []byte) (*db.ServiceBooking, error)
 }
 
 const localMinuteLayout = "2006-01-02T15:04"
@@ -103,7 +130,16 @@ func parseLocalStart(value string, loc *time.Location) (time.Time, bool) {
 // Availability suggests starts on a 15-minute cadence from the listing's
 // opening time. It is advisory; Request rechecks schedule and capacity in SQL.
 func (s *Service) Availability(ctx context.Context, listingSlug, localDate string) (Availability, error) {
+	return s.AvailabilityForResource(ctx, listingSlug, localDate, 0)
+}
+
+// AvailabilityForResource suggests starts for one resource. A non-positive
+// resource ID follows the listing's first active resource.
+func (s *Service) AvailabilityForResource(ctx context.Context, listingSlug, localDate string, resourceID int64) (Availability, error) {
 	if !slug.ValidWithMaxLength(listingSlug, 160) {
+		return Availability{}, ErrInvalid
+	}
+	if resourceID < 0 {
 		return Availability{}, ErrInvalid
 	}
 	date, err := time.Parse("2006-01-02", localDate)
@@ -155,11 +191,20 @@ func (s *Service) Availability(ctx context.Context, listingSlug, localDate strin
 	wallStart := wallDay.Add(time.Duration(openMinute) * time.Minute)
 	wallEnd := wallDay.Add(time.Duration(closeMinute) * time.Minute)
 
-	store, ok := s.store.(availabilityStore)
-	if !ok {
-		return Availability{}, ErrAvailabilityUnavailable
+	var busy []db.ServiceBookingInterval
+	switch store := s.store.(type) {
+	case resourceAvailabilityStore:
+		busy, err = store.ServiceBookingIntervalsForResource(ctx, listing.ID, resourceID, dayStart, dayEnd)
+	default:
+		if resourceID > 0 {
+			return Availability{}, ErrAvailabilityUnavailable
+		}
+		legacy, ok := s.store.(availabilityStore)
+		if !ok {
+			return Availability{}, ErrAvailabilityUnavailable
+		}
+		busy, err = legacy.ServiceBookingIntervals(ctx, listing.ID, dayStart, dayEnd)
 	}
-	busy, err := store.ServiceBookingIntervals(ctx, listing.ID, dayStart, dayEnd)
 	if err != nil {
 		return Availability{}, err
 	}
@@ -207,17 +252,37 @@ func validActor(actor *Actor) bool {
 // Request creates an idempotent request using the listing version the customer
 // saw. The database rechecks opening hours, capacity and current price.
 func (s *Service) Request(ctx context.Context, actor *Actor, listingSlug, startsAtLocal string, expectedListingVersion int, idempotencyKey string) (*db.ServiceBooking, error) {
+	return s.requestForResource(ctx, actor, listingSlug, expectedListingVersion, 0, startsAtLocal, idempotencyKey)
+}
+
+// RequestForResource creates an idempotent request for a selected resource. A
+// non-positive resource ID follows the listing's first active resource.
+func (s *Service) RequestForResource(ctx context.Context, actor *Actor, listingSlug string, expectedListingVersion int, resourceID int64, localStart, idempotencyKey string) (ServiceBooking, error) {
+	booking, err := s.requestForResource(ctx, actor, listingSlug, expectedListingVersion, resourceID, localStart, idempotencyKey)
+	if err != nil {
+		return ServiceBooking{}, err
+	}
+	if booking == nil {
+		return ServiceBooking{}, nil
+	}
+	return *booking, nil
+}
+
+func (s *Service) requestForResource(ctx context.Context, actor *Actor, listingSlug string, expectedListingVersion int, resourceID int64, startsAtLocal, idempotencyKey string) (*db.ServiceBooking, error) {
 	if !validActor(actor) {
 		return nil, ErrForbidden
 	}
 	key := strings.TrimSpace(idempotencyKey)
 	if !slug.ValidWithMaxLength(listingSlug, 160) || expectedListingVersion <= 0 ||
-		key != idempotencyKey || len(key) < 16 || len(key) > 128 {
+		resourceID < 0 || key != idempotencyKey || len(key) < 16 || len(key) > 128 {
 		return nil, ErrInvalid
 	}
 
-	payload := fmt.Sprintf("service-booking-v1\x00%s\x00%d\x00%s",
-		listingSlug, expectedListingVersion, startsAtLocal)
+	payload := fmt.Sprintf("service-booking-v1\x00%s\x00%d\x00%s", listingSlug, expectedListingVersion, startsAtLocal)
+	if resourceID > 0 {
+		payload = fmt.Sprintf("service-booking-v1\x00%s\x00%d\x00%d\x00%s",
+			listingSlug, expectedListingVersion, resourceID, startsAtLocal)
+	}
 	hash := sha256.Sum256([]byte(payload))
 	existing, err := s.store.ServiceBookingByIdempotency(ctx, actor.ID, key, hash[:])
 	if errors.Is(err, db.ErrServiceBookingIdempotencyConflict) {
@@ -249,9 +314,18 @@ func (s *Service) Request(ctx context.Context, actor *Actor, listingSlug, starts
 		return nil, ErrInvalid
 	}
 
-	booking, err := s.store.RequestServiceBooking(
-		ctx, actor.ID, listing.ID, listing.Version, startsAtUTC, key, hash[:],
-	)
+	var booking *db.ServiceBooking
+	if resourceStore, ok := s.store.(resourceRequestStore); ok {
+		booking, err = resourceStore.RequestServiceBookingForResource(
+			ctx, listing.ID, resourceID, actor.ID, listing.Version, startsAtUTC, key, hash[:],
+		)
+	} else if resourceID > 0 {
+		return nil, ErrUnavailable
+	} else {
+		booking, err = s.store.RequestServiceBooking(
+			ctx, actor.ID, listing.ID, listing.Version, startsAtUTC, key, hash[:],
+		)
+	}
 	switch {
 	case errors.Is(err, db.ErrServiceBookingConflict):
 		return nil, ErrTimeConflict
@@ -267,6 +341,97 @@ func (s *Service) Request(ctx context.Context, actor *Actor, listingSlug, starts
 		return nil, ErrListingChanged
 	}
 	return booking, err
+}
+
+// ListResources returns a listing's bookable resources.
+func (s *Service) ListResources(ctx context.Context, listingID int, includeInactive bool) ([]ServiceResource, error) {
+	resources, ok := s.store.(resourceLister)
+	if !ok {
+		return nil, errResourceStoreUnavailable
+	}
+	items, err := resources.ListServiceResources(ctx, listingID, includeInactive)
+	if errors.Is(err, db.ErrServiceResourceInvalid) {
+		return nil, ErrInvalid
+	}
+	return items, err
+}
+
+// CreateResource adds a bookable resource to a partner-owned listing. Admins
+// and staff are trusted internal callers and are not scoped to one partner.
+func (s *Service) CreateResource(ctx context.Context, actor *Actor, listingID int, name string) (ServiceResource, error) {
+	if !validResourceActor(actor) {
+		return ServiceResource{}, ErrForbidden
+	}
+	if listingID <= 0 {
+		return ServiceResource{}, ErrInvalid
+	}
+	resources, ok := s.store.(resourceCreator)
+	if !ok {
+		return ServiceResource{}, errResourceStoreUnavailable
+	}
+	partnerID, err := s.resourcePartnerID(ctx, actor)
+	if err != nil {
+		return ServiceResource{}, err
+	}
+	resource, err := resources.CreateServiceResource(ctx, partnerID, listingID, name)
+	return resource, mapResourceWriteError(err)
+}
+
+// UpdateResource renames or toggles a resource for a partner-owned listing.
+func (s *Service) UpdateResource(ctx context.Context, actor *Actor, listingID int, resourceID int64, name string, active bool) (ServiceResource, error) {
+	if !validResourceActor(actor) {
+		return ServiceResource{}, ErrForbidden
+	}
+	if listingID <= 0 || resourceID <= 0 {
+		return ServiceResource{}, ErrInvalid
+	}
+	resources, ok := s.store.(resourceUpdater)
+	if !ok {
+		return ServiceResource{}, errResourceStoreUnavailable
+	}
+	partnerID, err := s.resourcePartnerID(ctx, actor)
+	if err != nil {
+		return ServiceResource{}, err
+	}
+	resource, err := resources.UpdateServiceResource(ctx, partnerID, listingID, resourceID, name, active)
+	return resource, mapResourceWriteError(err)
+}
+
+func validResourceActor(actor *Actor) bool {
+	return actor != nil && actor.ID > 0 &&
+		(actor.Role == domain.RolePartner || actor.Role == domain.RoleAdmin || actor.Role == domain.RoleStaff)
+}
+
+func (s *Service) resourcePartnerID(ctx context.Context, actor *Actor) (int, error) {
+	if actor.Role != domain.RolePartner {
+		return 0, nil
+	}
+	// The database scopes partner writes by partner ID rather than user ID.
+	resolver, ok := s.store.(partnerIDResolver)
+	if !ok {
+		return actor.ID, nil
+	}
+	partnerID, err := resolver.PartnerIDForUser(ctx, actor.ID)
+	if err != nil {
+		return 0, err
+	}
+	if partnerID <= 0 {
+		return 0, ErrForbidden
+	}
+	return partnerID, nil
+}
+
+func mapResourceWriteError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, db.ErrLastActiveResource):
+		return ErrLastActiveResource
+	case errors.Is(err, db.ErrServiceResourceInvalid):
+		return ErrInvalid
+	default:
+		return err
+	}
 }
 
 // ForCustomer returns a customer's own appointment requests.

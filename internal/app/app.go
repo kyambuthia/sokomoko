@@ -60,11 +60,16 @@ type DirectoryService interface {
 
 type BookingService interface {
 	Availability(context.Context, string, string) (bookingsvc.Availability, error)
+	AvailabilityForResource(context.Context, string, string, int64) (bookingsvc.Availability, error)
 	Request(context.Context, *bookingsvc.Actor, string, string, int, string) (*bookingsvc.ServiceBooking, error)
+	RequestForResource(context.Context, *bookingsvc.Actor, string, int, int64, string, string) (bookingsvc.ServiceBooking, error)
 	ForCustomer(context.Context, *bookingsvc.Actor, int, int) ([]bookingsvc.ServiceBooking, int, error)
 	ForPartner(context.Context, *bookingsvc.Actor, int, int) ([]bookingsvc.ServiceBooking, int, error)
 	Cancel(context.Context, *bookingsvc.Actor, int, int64) error
 	Respond(context.Context, *bookingsvc.Actor, int, int64, string) error
+	ListResources(context.Context, int, bool) ([]bookingsvc.ServiceResource, error)
+	CreateResource(context.Context, *bookingsvc.Actor, int, string) (bookingsvc.ServiceResource, error)
+	UpdateResource(context.Context, *bookingsvc.Actor, int, int64, string, bool) (bookingsvc.ServiceResource, error)
 }
 
 type AccountService interface {
