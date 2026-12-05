@@ -163,6 +163,10 @@ type PartnerService interface {
 	ProductForEdit(ctx context.Context, actor *partnersvc.Actor, id string) (int, partnersvc.ProductInput, error)
 	UpdateProductForActor(ctx context.Context, actor *partnersvc.Actor, id string, input partnersvc.ProductInput) error
 	DeleteProductForActor(ctx context.Context, actor *partnersvc.Actor, id string) error
+	ListProductImages(ctx context.Context, actor *partnersvc.Actor, productID int) ([]db.ProductImage, error)
+	AddProductImage(ctx context.Context, actor *partnersvc.Actor, productID int, upload partnersvc.ProductImageUpload) (db.ProductImage, error)
+	DeleteProductImage(ctx context.Context, actor *partnersvc.Actor, productID, imageID int) error
+	ReorderProductImages(ctx context.Context, actor *partnersvc.Actor, productID int, imageIDs []int) error
 	DashboardForActor(context.Context, *partnersvc.Actor) (partnersvc.DashboardData, error)
 	OrdersForActor(ctx context.Context, actor *partnersvc.Actor, filter string) (partnersvc.OrdersData, error)
 	OrdersPageForActor(context.Context, *partnersvc.Actor, string, int, int) (partnersvc.OrdersData, int, error)

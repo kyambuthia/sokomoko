@@ -14,6 +14,10 @@ type store interface {
 	GetProductByID(ctx context.Context, id int) (*db.Product, error)
 	UpdateProductForActor(ctx context.Context, product db.Product, actorID int, actorRole string) error
 	DeleteProductForActor(context.Context, int, int, string) error
+	ListProductImages(context.Context, int) ([]db.ProductImage, error)
+	AddProductImage(context.Context, int, db.ProductImage) (db.ProductImage, error)
+	DeleteProductImage(context.Context, int, int) error
+	ReorderProductImages(context.Context, int, []int) error
 	GetAllCategories(ctx context.Context) ([]db.Category, error)
 	GetPartnerOrderSummary(ctx context.Context) (db.PartnerOrderSummary, error)
 	GetStoreSettings(ctx context.Context) (*db.StoreSettings, error)
