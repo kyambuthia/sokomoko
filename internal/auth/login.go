@@ -22,6 +22,7 @@ type LoginPageData struct {
 
 type AdminLoginPageData struct {
 	Title                string
+	Tag                  string
 	Username             string
 	Error                string
 	Next                 string
@@ -54,22 +55,22 @@ func (s *Service) Login(tmpl TemplateRenderer) http.HandlerFunc {
 // AdminLogin handles admin and staff authentication on the admin host. When no
 // admin exists yet it redirects to the first-run /setup flow.
 func (s *Service) AdminLogin(tmpl TemplateRenderer) http.HandlerFunc {
-	return s.workspaceLogin(tmpl, "/setup", "Admin Login", "login:admin", []string{domain.RoleAdmin, domain.RoleStaff})
+	return s.workspaceLogin(tmpl, "/setup", "Admin Login", "login:admin", "admin", []string{domain.RoleAdmin, domain.RoleStaff})
 }
 
 // WorkspaceLogin serves the partner host. Before an admin exists it explains
 // that setup must be completed on the admin host instead of redirecting into a loop.
 func (s *Service) WorkspaceLogin(tmpl TemplateRenderer) http.HandlerFunc {
-	return s.workspaceLogin(tmpl, "", "Partner Login", "login:workspace", []string{domain.RoleAdmin, domain.RoleStaff, domain.RolePartner})
+	return s.workspaceLogin(tmpl, "", "Partner Login", "login:workspace", "partner", []string{domain.RoleAdmin, domain.RoleStaff, domain.RolePartner})
 }
 
 // CourierLogin accepts courier accounts only, even when a platform account
 // shares the same browser session cookie domain.
 func (s *Service) CourierLogin(tmpl TemplateRenderer) http.HandlerFunc {
-	return s.workspaceLogin(tmpl, "", "Courier Login", "login:courier", []string{domain.RoleCourier})
+	return s.workspaceLogin(tmpl, "", "Courier Login", "login:courier", "courier", []string{domain.RoleCourier})
 }
 
-func (s *Service) workspaceLogin(tmpl TemplateRenderer, setupPath, title, abuseScope string, allowedRoles []string) http.HandlerFunc {
+func (s *Service) workspaceLogin(tmpl TemplateRenderer, setupPath, title, abuseScope, tag string, allowedRoles []string) http.HandlerFunc {
 	cfg := loginConfig{title: title, abuseScope: abuseScope, allowedRoles: allowedRoles, tmpl: tmpl}
 	return func(w http.ResponseWriter, r *http.Request) {
 		hasAdmin, err := s.store.HasAdminUser(r.Context())
@@ -84,13 +85,14 @@ func (s *Service) workspaceLogin(tmpl TemplateRenderer, setupPath, title, abuseS
 			}
 			renderWithStatus(w, tmpl, http.StatusServiceUnavailable, AdminLoginPageData{
 				Title:         cfg.title,
+				Tag:           tag,
 				SetupRequired: true,
 				Error:         "Platform setup is not complete. Create the first admin account on the admin host, then sign in here.",
 			})
 			return
 		}
 		s.handleLogin(w, r, cfg, func(username string) any {
-			return AdminLoginPageData{Title: cfg.title, Username: username, CSRFToken: s.CSRFTokenForSession(r), Next: safeNextPath(r.FormValue("next")), PasswordResetEnabled: !s.passwordResetDisabled && cfg.abuseScope != "login:courier"}
+			return AdminLoginPageData{Title: cfg.title, Tag: tag, Username: username, CSRFToken: s.CSRFTokenForSession(r), Next: safeNextPath(r.FormValue("next")), PasswordResetEnabled: !s.passwordResetDisabled && cfg.abuseScope != "login:courier"}
 		}, func(data any, msg string) any {
 			d := data.(AdminLoginPageData)
 			d.Error = msg

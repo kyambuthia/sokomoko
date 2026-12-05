@@ -21,6 +21,7 @@ type StaffCredential struct {
 
 type AdminSetupPageData struct {
 	Title            string
+	Tag              string
 	Role             string
 	Message          string
 	Error            string
@@ -107,6 +108,7 @@ func (s *Service) AdminSetup(tmpl TemplateRenderer) http.HandlerFunc {
 
 		data := AdminSetupPageData{
 			Title:            "Initial Admin Setup",
+			Tag:              "admin",
 			Role:             "admin",
 			RecommendedStaff: recommendedStaff,
 			StaffRationale:   rationale,

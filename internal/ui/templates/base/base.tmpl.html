@@ -84,7 +84,9 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   {{ template "demo-site-notice" . }}
-  {{ template "workspace-header" dict "Tag" "workspace" "Page" . }}
+  {{ $tag := "workspace" }}
+  {{ if field . "Tag" }}{{ $tag = field . "Tag" }}{{ end }}
+  {{ template "workspace-header" dict "Tag" $tag "Page" . }}
   <main id="main" class="container main" tabindex="-1">
     {{ template "main-area" . }}
   </main>
