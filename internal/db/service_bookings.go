@@ -23,9 +23,13 @@ var (
 
 type ServiceBooking = domain.ServiceBooking
 
-const serviceBookingColumns = `id,service_listing_id,resource_id,customer_id,service_title,service_area,
+const serviceBookingBaseColumns = `id,service_listing_id,resource_id,customer_id,service_title,service_area,
 	delivery_mode,duration_minutes,price_mode,price_cents,currency,timezone,starts_at,ends_at,status,
 	response_deadline,version,created_at,updated_at,request_hash`
+
+const serviceBookingColumns = `b.id,b.service_listing_id,b.resource_id,b.customer_id,b.service_title,b.service_area,
+	b.delivery_mode,b.duration_minutes,b.price_mode,b.price_cents,b.currency,b.timezone,b.starts_at,b.ends_at,b.status,
+	b.response_deadline,b.version,b.created_at,b.updated_at,b.request_hash,r.name`
 
 func scanServiceBooking(row interface{ Scan(...any) error }) (*ServiceBooking, error) {
 	booking := &ServiceBooking{}
@@ -34,7 +38,7 @@ func scanServiceBooking(row interface{ Scan(...any) error }) (*ServiceBooking, e
 		&booking.ServiceTitle, &booking.ServiceArea, &booking.DeliveryMode, &booking.DurationMinutes,
 		&booking.PriceMode, &booking.PriceCents, &booking.Currency, &booking.Timezone,
 		&booking.StartsAt, &booking.EndsAt, &booking.Status, &booking.ResponseDeadline,
-		&booking.Version, &booking.CreatedAt, &booking.UpdatedAt, &booking.RequestHash,
+		&booking.Version, &booking.CreatedAt, &booking.UpdatedAt, &booking.RequestHash, &booking.ResourceName,
 	)
 	if err != nil {
 		return nil, err
@@ -44,7 +48,9 @@ func scanServiceBooking(row interface{ Scan(...any) error }) (*ServiceBooking, e
 
 func serviceBookingByKeyTx(ctx context.Context, tx *sql.Tx, customerID int, key string) (*ServiceBooking, error) {
 	return scanServiceBooking(tx.QueryRowContext(ctx,
-		`SELECT `+serviceBookingColumns+` FROM service_bookings WHERE customer_id=$1 AND idempotency_key=$2`,
+		`SELECT `+serviceBookingColumns+`
+		 FROM service_bookings b JOIN service_resources r ON r.id=b.resource_id
+		 WHERE b.customer_id=$1 AND b.idempotency_key=$2`,
 		customerID, key,
 	))
 }
@@ -52,6 +58,12 @@ func serviceBookingByKeyTx(ctx context.Context, tx *sql.Tx, customerID int, key 
 // RequestServiceBooking reserves one resource for a local-time slot. Listing
 // schedule and price snapshots are read while the listing is locked.
 func (s *Store) RequestServiceBooking(ctx context.Context, customerID, listingID, expectedListingVersion int, startsAtUTC time.Time, idempotencyKey string, requestHash []byte) (*ServiceBooking, error) {
+	return s.RequestServiceBookingForResource(ctx, listingID, 0, customerID, expectedListingVersion, startsAtUTC, idempotencyKey, requestHash)
+}
+
+// RequestServiceBookingForResource reserves a selected resource, or the first
+// active resource when resourceID is non-positive.
+func (s *Store) RequestServiceBookingForResource(ctx context.Context, listingID int, resourceID int64, customerID, expectedListingVersion int, startsAtUTC time.Time, idempotencyKey string, requestHash []byte) (*ServiceBooking, error) {
 	key := strings.TrimSpace(idempotencyKey)
 	if customerID <= 0 || listingID <= 0 || expectedListingVersion <= 0 ||
 		key != idempotencyKey || len(key) < 16 || len(key) > 128 ||
@@ -127,12 +139,19 @@ func (s *Store) RequestServiceBooking(ctx context.Context, customerID, listingID
 			return ErrServiceConflict
 		}
 
-		var resourceID int64
-		err = tx.QueryRowContext(ctx,
-			`SELECT id FROM service_resources
-			 WHERE service_listing_id=$1 AND active ORDER BY id LIMIT 1 FOR SHARE`,
-			listingID,
-		).Scan(&resourceID)
+		if resourceID > 0 {
+			err = tx.QueryRowContext(ctx,
+				`SELECT id FROM service_resources
+				 WHERE id=$1 AND service_listing_id=$2 AND active FOR SHARE`,
+				resourceID, listingID,
+			).Scan(&resourceID)
+		} else {
+			err = tx.QueryRowContext(ctx,
+				`SELECT id FROM service_resources
+				 WHERE service_listing_id=$1 AND active ORDER BY id LIMIT 1 FOR SHARE`,
+				listingID,
+			).Scan(&resourceID)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrServiceBookingUnavailable
 		}
@@ -217,17 +236,21 @@ func (s *Store) RequestServiceBooking(ctx context.Context, customerID, listingID
 		}
 
 		booking, err = scanServiceBooking(tx.QueryRowContext(ctx,
-			`INSERT INTO service_bookings(
-			     service_listing_id,resource_id,customer_id,service_title,service_area,delivery_mode,
-			     duration_minutes,price_mode,price_cents,currency,timezone,starts_at,ends_at,
-			     response_deadline,idempotency_key,request_hash
+			`WITH inserted AS (
+			     INSERT INTO service_bookings(
+			         service_listing_id,resource_id,customer_id,service_title,service_area,delivery_mode,
+			         duration_minutes,price_mode,price_cents,currency,timezone,starts_at,ends_at,
+			         response_deadline,idempotency_key,request_hash
+			     )
+			     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+			            $12::timestamptz + $7::integer * interval '1 minute',
+			            LEAST(statement_timestamp()+interval '24 hours',$12::timestamptz),$13,$14
+			     WHERE $12::timestamptz > statement_timestamp()
+			     ON CONFLICT (customer_id,idempotency_key) DO NOTHING
+			     RETURNING `+serviceBookingBaseColumns+`
 			 )
-			 SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
-			        $12::timestamptz + $7::integer * interval '1 minute',
-			        LEAST(statement_timestamp()+interval '24 hours',$12::timestamptz),$13,$14
-			 WHERE $12::timestamptz > statement_timestamp()
-			 ON CONFLICT (customer_id,idempotency_key) DO NOTHING
-			 RETURNING `+serviceBookingColumns,
+			 SELECT `+serviceBookingColumns+`
+			 FROM inserted b JOIN service_resources r ON r.id=b.resource_id`,
 			listingID, resourceID, customerID, listing.title, listing.area, listing.deliveryMode,
 			listing.durationMinutes, listing.priceMode, listing.priceCents, listing.currency,
 			listing.timezone, startsAtUTC, key, requestHash,

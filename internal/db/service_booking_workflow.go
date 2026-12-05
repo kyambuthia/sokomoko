@@ -13,9 +13,7 @@ var (
 	ErrServiceBookingResponseExpired = errors.New("provider response deadline has passed")
 )
 
-const serviceBookingQualifiedColumns = `b.id,b.service_listing_id,b.resource_id,b.customer_id,b.service_title,b.service_area,
-	b.delivery_mode,b.duration_minutes,b.price_mode,b.price_cents,b.currency,b.timezone,b.starts_at,b.ends_at,b.status,
-	b.response_deadline,b.version,b.created_at,b.updated_at,b.request_hash`
+const serviceBookingQualifiedColumns = serviceBookingColumns
 
 func validBookingPage(userID, limit, offset int) bool {
 	return userID > 0 && limit >= 1 && limit <= 50 && offset >= 0 && offset <= 50000
@@ -55,8 +53,9 @@ func (s *Store) ServiceBookingsForCustomer(ctx context.Context, customerID, limi
 	}
 	rows, err := tx.QueryContext(ctx,
 		`SELECT `+serviceBookingColumns+`
-		 FROM service_bookings WHERE customer_id=$1
-		 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,
+		 FROM service_bookings b JOIN service_resources r ON r.id=b.resource_id
+		 WHERE b.customer_id=$1
+		 ORDER BY b.created_at DESC,b.id DESC LIMIT $2 OFFSET $3`,
 		customerID, limit, offset,
 	)
 	if err != nil {
@@ -115,6 +114,7 @@ func (s *Store) ServiceBookingsForPartner(ctx context.Context, partnerUserID, li
 	}
 
 	scope := `FROM service_bookings b
+		JOIN service_resources r ON r.id=b.resource_id
 		JOIN service_listings s ON s.id=b.service_listing_id
 		JOIN partners p ON p.id=s.partner_id
 		JOIN partner_users pu ON pu.partner_id=p.id
