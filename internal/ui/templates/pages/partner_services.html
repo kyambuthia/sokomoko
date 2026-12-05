@@ -2,8 +2,13 @@
 {{ define "layout" }}{{ template "partner-layout" . }}{{ end }}
 {{ define "main-area" }}
 <div class="stack">
-  <div class="page-head"><h1>Services</h1><a href="/services/new" class="btn btn-sm">{{ icon "plus" }}Add service</a></div>
-  <p class="muted">Create offerings for your shop. Drafts stay private; published services appear in the directory. Archive a listing to hide it.</p>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Services</h1>
+      <p class="page-head__sub">Drafts stay private; published services appear in the directory. Archive a listing to hide it.</p>
+    </div>
+    <a href="/services/new" class="btn btn-sm">{{ icon "plus" }}Add service</a>
+  </div>
   {{ if demoMode }}<p class="notice">Demo services only. No real appointments, sales or payments.</p>{{ end }}
   <form action="/services" method="GET" class="row">
     <label class="label" for="service-state">Publication state</label>

@@ -26,10 +26,10 @@ func adminActorFromContext(r *http.Request) *adminsvc.Actor {
 	}
 }
 
-func newAdminPage(metrics adminsvc.Metrics, role, title, message string) AdminPageData {
+func newAdminPage(metrics adminsvc.Metrics, role, title, description string) AdminPageData {
 	return AdminPageData{
 		Title:        title,
-		Message:      message,
+		Description:  description,
 		Role:         role,
 		ProductCount: metrics.ProductCount,
 		SessionCount: metrics.SessionCount,

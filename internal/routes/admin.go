@@ -19,6 +19,7 @@ const (
 
 type AdminPageData struct {
 	Title           string
+	Description     string
 	CSRFToken       string
 	Message         string
 	Role            string

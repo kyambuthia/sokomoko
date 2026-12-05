@@ -3,7 +3,12 @@
 
 {{ define "main-area" }}
 <div class="stack narrow">
-  <h1>Add staff</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Add staff</h1>
+      <p class="page-head__sub">Create a staff account with a temporary password. They can change it after signing in.</p>
+    </div>
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
   {{ if .ShowForm }}

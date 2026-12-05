@@ -5,30 +5,62 @@
 <div class="stack">
 
 {{ if eq .Title "Admin Dashboard" }}
-  <h1>Overview</h1>
-  <dl class="stats">
-    <div class="stat"><dt>Products</dt><dd>{{ .ProductCount }}</dd></div>
-    <div class="stat"><dt>Customers</dt><dd>{{ .UserCount }}</dd></div>
-    <div class="stat"><dt>Staff</dt><dd>{{ .StaffCount }}</dd></div>
-    <div class="stat"><dt>Admins</dt><dd>{{ .AdminCount }}</dd></div>
-    <div class="stat"><dt>Sessions</dt><dd>{{ .SessionCount }}</dd></div>
-  </dl>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Overview</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" href="/storefront">{{ icon "external" }}View storefront</a>
+  </div>
   {{ if .PaymentAttention }}
   <a class="notice" href="/payments">{{ icon "info" }}<p>{{ .PaymentAttention }} payment {{ if eq .PaymentAttention 1 }}exception needs{{ else }}exceptions need{{ end }} a refund decision.</p></a>
   {{ end }}
   {{ if and (eq .Role "admin") (not .OnlinePayments) }}
   <a class="notice" href="/payments">{{ icon "info" }}<p>Only cash on delivery is on. Set up M-Pesa or Paystack.</p></a>
   {{ end }}
-  <nav class="list" aria-label="Shortcuts">
-    <a class="list-item" href="/orders">{{ icon "orders" }}<span>Orders</span>{{ icon "chevron-right" }}</a>
-    <a class="list-item" href="/deliveries">{{ icon "truck" }}<span>Deliveries</span>{{ icon "chevron-right" }}</a>
-    <a class="list-item" href="/reports">{{ icon "chart" }}<span>Reports</span>{{ icon "chevron-right" }}</a>
-  </nav>
+  <section class="stack-sm" aria-labelledby="overview-stats">
+    <h2 class="section-title" id="overview-stats">At a glance</h2>
+    <dl class="stats">
+      <div class="stat"><dt>{{ icon "box" }} Products</dt><dd>{{ .ProductCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "user" }} Customers</dt><dd>{{ .UserCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "users" }} Staff</dt><dd>{{ .StaffCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "lock" }} Admins</dt><dd>{{ .AdminCount }}</dd></div>
+      <div class="stat"><dt>{{ icon "clock" }} Sessions</dt><dd>{{ .SessionCount }}</dd></div>
+    </dl>
+  </section>
+  <section class="stack-sm" aria-labelledby="overview-shortcuts">
+    <h2 class="section-title" id="overview-shortcuts">Jump to</h2>
+    <nav class="ws-quick" aria-label="Shortcuts">
+      <a class="ws-quick__item" href="/orders">
+        <span class="ws-quick__icon">{{ icon "orders" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Orders</span><span class="ws-quick__desc">Review order state and customer notices</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+      <a class="ws-quick__item" href="/deliveries">
+        <span class="ws-quick__icon">{{ icon "truck" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Deliveries</span><span class="ws-quick__desc">Assign couriers and follow open deliveries</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+      <a class="ws-quick__item" href="/products">
+        <span class="ws-quick__icon">{{ icon "box" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Products</span><span class="ws-quick__desc">Check catalog quality and stock</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+      <a class="ws-quick__item" href="/reports">
+        <span class="ws-quick__icon">{{ icon "chart" }}</span>
+        <span class="ws-quick__body"><span class="ws-quick__title">Reports</span><span class="ws-quick__desc">See revenue and order totals</span></span>
+        <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+      </a>
+    </nav>
+  </section>
 {{ end }}
 
 {{ if eq .Title "Product Management" }}
   <div class="page-head">
-    <h1>Products</h1>
+    <div class="page-head__title">
+      <h1>Products</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
     <div class="row">
       <a class="btn btn-secondary btn-sm" href="/catalog">{{ icon "pencil" }}Edit</a>
       <a class="btn btn-sm" href="/catalog/new">{{ icon "plus" }}Add</a>
@@ -59,7 +91,12 @@
 {{ end }}
 
 {{ if eq .Title "Order Management" }}
-  <h1>Orders</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Orders</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .OrderMessage }}
   {{ template "notice" dict "Kind" "danger" "Text" .OrderError }}
   {{ if .Orders }}
@@ -124,32 +161,42 @@
 {{ end }}
 
 {{ if eq .Title "Sales Reports" }}
-  <h1>Reports</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Reports</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+  </div>
   <dl class="stats">
-    <div class="stat"><dt>Revenue</dt><dd>{{ money .RevenueTotal }}</dd></div>
-    <div class="stat"><dt>Orders</dt><dd>{{ .OrderCount }}</dd></div>
-    <div class="stat"><dt>Open</dt><dd>{{ .PendingCount }}</dd></div>
-    <div class="stat"><dt>Shipped</dt><dd>{{ .ShippedCount }}</dd></div>
-    <div class="stat"><dt>Delivered</dt><dd>{{ .DeliveredCount }}</dd></div>
-    <div class="stat"><dt>Cancelled</dt><dd>{{ .CancelledCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "wallet" }} Revenue</dt><dd>{{ money .RevenueTotal }}</dd></div>
+    <div class="stat"><dt>{{ icon "orders" }} Orders</dt><dd>{{ .OrderCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "clock" }} Open</dt><dd>{{ .PendingCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "truck" }} Shipped</dt><dd>{{ .ShippedCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "check" }} Delivered</dt><dd>{{ .DeliveredCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "x" }} Cancelled</dt><dd>{{ .CancelledCount }}</dd></div>
   </dl>
   <p class="tiny muted">Revenue counts captured online payments plus cash-on-delivery orders that are not cancelled.</p>
 {{ end }}
 
 {{ if eq .Title "Delivery Management" }}
-  <h1>Deliveries</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Deliveries</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
   {{ template "notice" dict "Kind" "danger" "Text" .DispatchError }}
   <dl class="stats">
-    <div class="stat"><dt>Queued</dt><dd>{{ .Deliveries.QueuedCount }}</dd></div>
-    <div class="stat"><dt>Processing</dt><dd>{{ .Deliveries.ProcessingCount }}</dd></div>
-    <div class="stat"><dt>Shipped</dt><dd>{{ .Deliveries.ShippedCount }}</dd></div>
-    <div class="stat"><dt>Delivered</dt><dd>{{ .Deliveries.DeliveredCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "clock" }} Queued</dt><dd>{{ .Deliveries.QueuedCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "settings" }} Processing</dt><dd>{{ .Deliveries.ProcessingCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "truck" }} Shipped</dt><dd>{{ .Deliveries.ShippedCount }}</dd></div>
+    <div class="stat"><dt>{{ icon "check" }} Delivered</dt><dd>{{ .Deliveries.DeliveredCount }}</dd></div>
   </dl>
 
   <section class="stack">
     <div class="row row-between">
-      <div><h2>Courier dispatch</h2><p class="tiny muted">Assign only after the partner marks an order as shipped. Couriers see only their assigned orders. Courier counts show active jobs and failed attempts awaiting dispatch; completed and cancelled orders are excluded.</p></div>
+      <div class="page-head__title"><h2>Courier dispatch</h2><p class="page-head__sub">Assign only after the partner marks an order as shipped. Couriers see only their assigned orders. Courier counts show active jobs and failed attempts awaiting dispatch; completed and cancelled orders are excluded.</p></div>
       <div class="row">{{ if eq .Role "admin" }}<a class="btn btn-secondary" href="/couriers/new">{{ icon "user-plus" }}Add courier</a>{{ end }}<a class="btn btn-secondary" href="{{ .CourierHostURL }}" rel="noreferrer">Courier sign in</a></div>
     </div>
     {{ if .Dispatch.Orders }}
@@ -191,6 +238,8 @@
     {{ end }}
   </section>
 
+  <section class="stack">
+    <div class="page-head__title"><h2>Open deliveries</h2><p class="page-head__sub">Orders still moving through the delivery pipeline, oldest first.</p></div>
   {{ if .Deliveries.Pending }}
   <ui-table-filter for="admin-deliveries-table" placeholder="Filter deliveries"></ui-table-filter>
   <div class="table-wrap">
@@ -214,10 +263,17 @@
   {{ template "empty" dict "Icon" "truck" "Text" "Nothing awaiting delivery." }}
   {{ end }}
   {{ template "pager" .DeliveriesPager }}
+  </section>
 {{ end }}
 
 {{ if eq .Title "Categories" }}
-  <h1>Categories</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Categories</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    {{ if not .EditCategoryID }}<a class="btn btn-secondary btn-sm" href="#new-category">{{ icon "plus" }}New category</a>{{ end }}
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .FormMessage }}
   {{ template "notice" dict "Kind" "danger" "Text" .FormError }}
   {{ if .Categories }}
@@ -284,7 +340,13 @@
 {{ end }}
 
 {{ if eq .Title "Partners" }}
-  <h1>Partners</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Partners</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    {{ if not .EditPartnerID }}<a class="btn btn-secondary btn-sm" href="#new-partner">{{ icon "plus" }}Add partner</a>{{ end }}
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .FormMessage }}
   {{ template "notice" dict "Kind" "danger" "Text" .FormError }}
   {{ if .Partners }}
@@ -403,7 +465,12 @@
 {{ end }}
 
 {{ if eq .Title "Payments" }}
-  <h1>Payments</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Payments</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .FormMessage }}
   {{ template "notice" dict "Kind" "danger" "Text" .FormError }}
   {{ if not .SecretsConfigured }}
@@ -567,7 +634,10 @@
 
 {{ if eq .Title "Team Management" }}
   <div class="page-head">
-    <h1>Team</h1>
+    <div class="page-head__title">
+      <h1>Team</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
     <a class="btn btn-sm" href="/staff/signup">{{ icon "user-plus" }}Add staff</a>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .TeamMessage }}
@@ -628,7 +698,12 @@
 {{ end }}
 
 {{ if eq .Title "Audit Log" }}
-  <h1>Audit</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Audit</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+  </div>
   {{ if .AuditLogs }}
   <ui-table-filter for="admin-audit-table" placeholder="Filter events"></ui-table-filter>
   <div class="table-wrap">

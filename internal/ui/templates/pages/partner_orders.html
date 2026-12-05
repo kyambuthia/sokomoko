@@ -3,7 +3,12 @@
 
 {{ define "main-area" }}
 <div class="stack">
-  <h1>Orders</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Orders</h1>
+      <p class="page-head__sub">Fulfil orders, update their status, and keep customers informed.</p>
+    </div>
+  </div>
   {{ if gt .OverdueCount 0 }}
   <div class="notice notice-error" role="alert">{{ icon "warning" }}<p>{{ .OverdueCount }} order{{ if ne .OverdueCount 1 }}s{{ end }} waiting over 2 hours</p></div>
   {{ end }}

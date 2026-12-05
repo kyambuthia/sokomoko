@@ -3,8 +3,12 @@
 
 {{ define "main-area" }}
 <div class="stack narrow">
-  <h1>Add courier</h1>
-  <p class="muted">Couriers use a username and password. No email is collected or sent. The rider can change this password after signing in at the courier workspace.</p>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Add courier</h1>
+      <p class="page-head__sub">Couriers sign in with a username and password. No email is collected or sent. Riders can change this password after signing in at the courier workspace.</p>
+    </div>
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
   <form action="/couriers/new" method="POST" class="form" data-submit-once>

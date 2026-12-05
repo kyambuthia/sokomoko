@@ -2,7 +2,12 @@
 {{ define "layout" }}{{ template "partner-layout" . }}{{ end }}
 {{ define "main-area" }}
 <div class="stack narrow">
-<h1>{{ if .EditID }}Edit{{ else }}Add{{ end }} service</h1>
+<div class="page-head">
+  <div class="page-head__title">
+    <h1>{{ if .EditID }}Edit{{ else }}Add{{ end }} service</h1>
+    <p class="page-head__sub">Set the description, price, availability, and location customers see.</p>
+  </div>
+</div>
 {{ if .EditID }}<a href="/services/{{ .EditID }}/preview" target="_blank" rel="noopener">Preview saved listing in a new tab</a>{{ end }}
 {{ if .ValidationFields }}
 <section class="notice notice-danger stack" role="alert" aria-labelledby="service-errors-title">

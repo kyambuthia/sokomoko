@@ -10,7 +10,12 @@
 
 {{ define "main-area" }}
 <div class="stack">
-  <h1>My deliveries</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>My deliveries</h1>
+      <p class="page-head__sub">Assigned jobs, delivery updates, and messages to buyers.</p>
+    </div>
+  </div>
   <nav class="row" aria-label="Delivery views">
     <a class="btn btn-secondary btn-sm" href="/deliveries?view=active"{{ if eq .View "active" }} aria-current="page"{{ end }}>Active jobs</a>
     <a class="btn btn-secondary btn-sm" href="/deliveries?view=completed"{{ if eq .View "completed" }} aria-current="page"{{ end }}>Completed</a>

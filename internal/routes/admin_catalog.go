@@ -208,7 +208,7 @@ func AdminPayments(a *app.App) http.HandlerFunc {
 			serverError(w, r)
 			return
 		}
-		page := newAdminPage(metrics, adminRoleFromContext(r), "Payments", "")
+		page := newAdminPage(metrics, adminRoleFromContext(r), "Payments", "Store currency, pricing, and payment providers")
 		status := http.StatusOK
 		user := requestUserFromContext(r)
 		actor := &paymentsvc.Actor{ID: user.ID, Role: user.Role}

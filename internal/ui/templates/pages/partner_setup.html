@@ -3,7 +3,12 @@
 
 {{ define "main-area" }}
 <div class="stack narrow">
-  <h1>Store</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Store</h1>
+      <p class="page-head__sub">Store name, slug, and contact details customers see.</p>
+    </div>
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
   {{ if .CanEdit }}

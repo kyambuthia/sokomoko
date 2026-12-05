@@ -1,7 +1,13 @@
 {{ define "title" }}Message reports · admin · sokomoko{{ end }}
 {{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
 {{ define "main-area" }}
-<div class="stack-lg"><h1>Message reports</h1><p class="muted">Review the messages users chose to report. Only the reported message is shown.</p>
+<div class="stack-lg">
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>Message reports</h1>
+      <p class="page-head__sub">Review the messages users chose to report. Only the reported message is shown.</p>
+    </div>
+  </div>
 {{ template "notice" dict "Kind" .Flash.Kind "Text" .Flash.Message }}
 {{ range .Reports }}<article class="card stack">
   <div class="row-between"><h2>Report #{{ .ID }}</h2><span class="badge">{{ .Reason }}</span></div>

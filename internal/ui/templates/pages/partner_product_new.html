@@ -3,7 +3,12 @@
 
 {{ define "main-area" }}
 <div class="stack narrow">
-  <h1>{{ if .EditID }}Edit product{{ else }}Add product{{ end }}</h1>
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>{{ if .EditID }}Edit product{{ else }}Add product{{ end }}</h1>
+      <p class="page-head__sub">{{ if .EditID }}Update the listing, price, stock, and images customers see.{{ else }}Create a listing for your storefront.{{ end }}</p>
+    </div>
+  </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
   <form action="{{ if .EditID }}/products/{{ .EditID }}/edit{{ else }}/products/new{{ end }}" method="POST" enctype="multipart/form-data" class="form" data-submit-once>
