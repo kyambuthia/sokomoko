@@ -37,6 +37,16 @@
         <li>{{ icon (serviceModeIcon .DeliveryMode) }}<span><span class="tiny muted">Location</span>{{ if eq .DeliveryMode "remote" }}Remote service{{ else }}{{ serviceMode .DeliveryMode }}{{ end }}</span></li>
       </ul>
 
+      {{ if and .PublicLat .PublicLng (or (eq .DeliveryMode "premises") (eq .DeliveryMode "both")) }}
+      <section class="section service-location" aria-labelledby="service-map">
+        <div class="row-between">
+          <h2 class="section-title" id="service-map">Location</h2>
+          <a class="small" href="https://www.openstreetmap.org/?mlat={{ formatCoord .PublicLat }}&amp;mlon={{ formatCoord .PublicLng }}#map=15/{{ formatCoord .PublicLat }}/{{ formatCoord .PublicLng }}" target="_blank" rel="noopener noreferrer" aria-label="Open in OpenStreetMap (opens in a new tab)">{{ icon "map-pin" }}Open in OpenStreetMap</a>
+        </div>
+        <ui-osm-map lat="{{ formatCoord .PublicLat }}" lng="{{ formatCoord .PublicLng }}" zoom="15" readonly></ui-osm-map>
+      </section>
+      {{ end }}
+
       {{ if .Description }}
       <section class="section" aria-labelledby="service-about">
         <h2 class="section-title" id="service-about">About</h2>

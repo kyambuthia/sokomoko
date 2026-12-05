@@ -47,8 +47,11 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
   are not collected.
 - Locality search supports seller-entered neighbourhood/town text, built-in
   locality centroid geocoding, radius filtering (`radius_km`), and optional
-  opt-in coordinates for distance sorting/display. There is no visual map
-  display or live background location tracking.
+  opt-in coordinates for distance sorting/display. Service pages and the
+  directory search show OpenStreetMap maps, and the partner editor lets sellers
+  type coordinates or pick a point on the map. Customers can also set a search
+  area from the directory map. Live background location tracking is not
+  implemented.
 - Professional qualifications are not verified. The directory does not collect
   clinical details, and a dental category is not an endorsement.
 - Service enquiries use the existing encrypted shop messaging flow. Listing
