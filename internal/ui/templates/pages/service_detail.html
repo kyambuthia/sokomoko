@@ -1,4 +1,5 @@
 {{ define "layout" }}{{ if .Preview }}{{ template "partner-layout" . }}{{ else }}{{ template "storefront-layout" . }}{{ end }}{{ end }}
+{{ if not .Preview }}{{ define "tabbar-area" }}{{ template "tabbar" dict "Tab" "services" "Page" . }}{{ end }}{{ end }}
 {{ define "title" }}{{ if .Preview }}Preview: {{ end }}{{ .Title }} · services · sokomoko{{ end }}
 {{ define "service-price" }}{{ if eq .PriceMode "quote" }}Ask for a quote{{ else }}{{ if eq .PriceMode "from" }}From {{ end }}{{ moneyInCurrency .PriceCents .Currency }}{{ end }}{{ end }}
 {{ define "main-area" }}

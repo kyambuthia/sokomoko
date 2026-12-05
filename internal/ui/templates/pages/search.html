@@ -17,6 +17,7 @@
   {{ template "pager" .Pager }}
   {{ end }}
   {{ else }}
+  <div class="page-head"><h1>Search</h1></div>
   {{ template "empty" dict "Icon" "search" "Text" "Search by name or description." }}
   {{ end }}
 </div>

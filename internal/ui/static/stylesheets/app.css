@@ -1755,6 +1755,7 @@ ui-messages [hidden] { display: none !important; }
 /* Custom elements render as blocks until upgraded */
 ui-quantity, ui-copy, ui-countdown, ui-relative-time, ui-confirm, ui-add-to-cart, ui-order-form, ui-live-region, ui-rail-toggle { display: contents; }
 ui-search, ui-table-filter, ui-order-progress, ui-category-nav, ui-password, ui-cart-line, ui-payment-status { display: block; }
+ui-category-nav { min-width: 0; }
 ui-booking-availability { display: grid; gap: var(--s2); }
 ui-cart-badge, ui-theme-toggle { display: contents; }
 

@@ -29,11 +29,11 @@
   <a class="skip" href="#main">Skip to content</a>
   {{ template "demo-site-notice" . }}
   {{ template "storefront-header" . }}
+  {{ block "tabbar-area" . }}{{ template "tabbar" dict "Tab" "" "Page" . }}{{ end }}
   <main id="main" class="container main" tabindex="-1">
     {{ template "main-area" . }}
   </main>
   {{ template "storefront-footer" . }}
-  {{ block "tabbar-area" . }}{{ template "tabbar" dict "Tab" "" "Page" . }}{{ end }}
 </body>
 {{ end }}
 
