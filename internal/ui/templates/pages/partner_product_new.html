@@ -37,6 +37,12 @@
         </select>
       </div>
       {{ if not .EditID }}
+      {{ if eq $.Role "partner" }}
+      <div class="field">
+        <span class="label">Store</span>
+        <p class="small">{{ .StoreName }}</p>
+      </div>
+      {{ else }}
       <div class="field">
         <label class="label" for="partner_id">Partner</label>
         <select class="select" id="partner_id" name="partner_id">
@@ -44,6 +50,7 @@
           {{ range .Partners }}<option value="{{ .ID }}"{{ if eq (printf "%d" .ID) $.Form.PartnerID }} selected{{ end }}>{{ .Name }}</option>{{ end }}
         </select>
       </div>
+      {{ end }}
       {{ end }}
     </div>
     {{ if .Form.ImageURL }}

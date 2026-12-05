@@ -538,3 +538,25 @@ func TestListAdminOrdersPageFilters(t *testing.T) {
 		})
 	}
 }
+
+func TestAllowedPartnerStatuses(t *testing.T) {
+	for current, want := range map[string][]string{
+		"new":        {"new", "accepted", "cancelled"},
+		"accepted":   {"accepted", "packing", "cancelled"},
+		"packing":    {"packing", "dispatched", "cancelled"},
+		"dispatched": {"dispatched"},
+		"completed":  {"completed"},
+		"cancelled":  {"cancelled"},
+		"unknown":    nil,
+	} {
+		got := AllowedPartnerStatuses(current)
+		if len(got) != len(want) {
+			t.Fatalf("AllowedPartnerStatuses(%q) = %v, want %v", current, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("AllowedPartnerStatuses(%q) = %v, want %v", current, got, want)
+			}
+		}
+	}
+}

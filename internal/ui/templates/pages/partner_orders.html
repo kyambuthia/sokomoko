@@ -32,28 +32,35 @@
         <span class="strong">{{ money .TotalAmount }}</span>
       </div>
       <div class="row">
-        <span class="badge badge-solid" data-badge="partner_status">{{ .PartnerStatus }}</span>
-        <span class="badge" data-badge="delivery_status">{{ .DeliveryStatus }}</span>
+        <span class="badge badge-solid" data-badge="partner_status"><span class="sr-only">Partner status: </span>{{ statusLabel .PartnerStatus }}</span>
+        <span class="badge" data-badge="delivery_status"><span class="sr-only">Delivery status: </span>{{ statusLabel .DeliveryStatus }}</span>
       </div>
       <ul class="small">{{ range .Items }}<li>{{ .ProductName }} × {{ .Quantity }} - {{ money .LineTotal }}</li>{{ end }}</ul>
+      <dl class="kv small">
+        <div><dt>Subtotal</dt><dd>{{ money .Subtotal }}</dd></div>
+        <div><dt>Shipping</dt><dd>{{ money .ShippingFee }}</dd></div>
+        <div><dt>Tax</dt><dd>{{ money .TaxAmount }}</dd></div>
+        <div class="total"><dt>Total</dt><dd>{{ money .TotalAmount }}</dd></div>
+      </dl>
       <p class="tiny muted">{{ icon "map-pin" }} {{ .DeliveryAddress }}</p>
-      {{ if eq $.Role "partner" }}<div><a class="btn btn-secondary btn-sm" href="/messages/new?order_id={{ .ID }}">Message buyer</a></div>{{ end }}
+      {{ if eq $.Role "partner" }}<div><a class="btn btn-secondary btn-sm" href="/messages/new?order_id={{ .ID }}" aria-label="Message buyer about order #{{ .ID }}">Message buyer</a></div>{{ end }}
       <details>
-        <summary class="btn btn-secondary btn-sm">Update</summary>
+        <summary class="btn btn-secondary btn-sm" aria-label="Update order #{{ .ID }}">Update</summary>
         <ui-order-form scope="partner" order-id="{{ .ID }}">
           <form action="/orders" method="POST" class="form">
             {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
             <input type="hidden" name="order_id" value="{{ .ID }}">
+            <input type="hidden" name="delivery_status" value="{{ .DeliveryStatus }}">
             <div class="form-row">
               <div class="field">
                 <label class="label" for="partner_status_{{ .ID }}">Partner</label>
                 <select class="select" id="partner_status_{{ .ID }}" name="partner_status" required>
-                  {{ $p := .PartnerStatus }}{{ range $v := list "new" "accepted" "packing" "dispatched" "cancelled" }}<option value="{{ $v }}" {{ if eq $p $v }}selected{{ end }}>{{ $v }}</option>{{ end }}
+                  {{ $p := .PartnerStatus }}{{ range $v := .AllowedPartnerStatuses }}<option value="{{ $v }}" {{ if eq $p $v }}selected{{ end }}>{{ statusLabel $v }}</option>{{ end }}
                 </select>
               </div>
               <div class="field">
                 <span class="label">Delivery</span>
-                <p class="small">{{ .DeliveryStatus }} · courier updates this after partner dispatch</p>
+                <p class="small">{{ statusLabel .DeliveryStatus }} · courier updates this after partner dispatch</p>
               </div>
             </div>
             <div class="field">

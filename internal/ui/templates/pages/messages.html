@@ -1,4 +1,4 @@
-{{ define "title" }}Messages · sokomoko{{ end }}
+{{ define "title" }}Messages{{ if ne .Workspace "storefront" }} · {{ .Workspace }}{{ end }} · sokomoko{{ end }}
 {{ define "layout" }}{{ if eq .Workspace "partner" }}{{ template "partner-layout" . }}{{ else if eq .Workspace "courier" }}{{ template "courier-layout" . }}{{ else }}{{ template "storefront-layout" . }}{{ end }}{{ end }}
 {{ define "tabbar-area" }}{{ template "tabbar" dict "Tab" "messages" "Page" . }}{{ end }}
 

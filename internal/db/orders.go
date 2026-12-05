@@ -50,6 +50,19 @@ var (
 func isAllowedPartnerTransition(from, to string) bool  { return allowedPartnerTransitions[from][to] }
 func isAllowedDeliveryTransition(from, to string) bool { return allowedDeliveryTransitions[from][to] }
 
+// AllowedPartnerStatuses lists the statuses a partner may select from the
+// current state, in workflow order. The current status is always included.
+func AllowedPartnerStatuses(current string) []string {
+	allowed := allowedPartnerTransitions[current]
+	out := make([]string, 0, len(allowed))
+	for _, status := range []string{"new", "accepted", "packing", "dispatched", "completed", "cancelled"} {
+		if allowed[status] {
+			out = append(out, status)
+		}
+	}
+	return out
+}
+
 // orderLine is a priced line ready to be written to order_items.
 type orderLine struct {
 	ProductID   int

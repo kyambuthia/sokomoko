@@ -28,6 +28,7 @@ type PartnerProductsData struct {
 type PartnerProductNewData struct {
 	Role           string
 	Title          string
+	StoreName      string
 	Message        string
 	Error          string
 	Categories     []partnersvc.Category
@@ -100,6 +101,7 @@ func PartnerProductNew(a *app.App) http.HandlerFunc {
 		data := partnerProductNewPage(view.Categories, a.Auth.CSRFToken(r))
 		data.Role, _ = partnerIdentity(r)
 		data.Partners = view.Partners
+		data.StoreName = view.Settings.StoreName
 
 		if r.Method == http.MethodGet {
 			a.Render(w, a.Templates.PartnerProductNew, data)

@@ -29,17 +29,21 @@ type OrderItem struct {
 }
 
 type Order struct {
-	ID              int
-	Currency        string
-	CustomerName    string
-	Status          string
-	PartnerStatus   string
-	DeliveryStatus  string
-	DeliveryNotice  string
-	DeliveryAddress string
-	TotalAmount     money.Cents
-	CreatedAt       time.Time
-	Items           []OrderItem
+	ID                     int
+	Currency               string
+	CustomerName           string
+	Status                 string
+	PartnerStatus          string
+	DeliveryStatus         string
+	DeliveryNotice         string
+	DeliveryAddress        string
+	Subtotal               money.Cents
+	ShippingFee            money.Cents
+	TaxAmount              money.Cents
+	TotalAmount            money.Cents
+	AllowedPartnerStatuses []string
+	CreatedAt              time.Time
+	Items                  []OrderItem
 }
 
 type OrdersData struct {
@@ -164,17 +168,21 @@ func mapOrder(order db.Order) Order {
 		items = append(items, OrderItem{ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity, LineTotal: item.LineTotal})
 	}
 	return Order{
-		ID:              order.ID,
-		Currency:        order.Currency,
-		CustomerName:    order.CustomerName,
-		Status:          order.Status,
-		PartnerStatus:   order.PartnerStatus,
-		DeliveryStatus:  order.DeliveryStatus,
-		DeliveryNotice:  order.DeliveryNotice,
-		DeliveryAddress: order.DeliveryAddress,
-		TotalAmount:     order.TotalAmount,
-		CreatedAt:       order.CreatedAt,
-		Items:           items,
+		ID:                     order.ID,
+		Currency:               order.Currency,
+		CustomerName:           order.CustomerName,
+		Status:                 order.Status,
+		PartnerStatus:          order.PartnerStatus,
+		DeliveryStatus:         order.DeliveryStatus,
+		DeliveryNotice:         order.DeliveryNotice,
+		DeliveryAddress:        order.DeliveryAddress,
+		Subtotal:               order.Subtotal,
+		ShippingFee:            order.ShippingFee,
+		TaxAmount:              order.TaxAmount,
+		TotalAmount:            order.TotalAmount,
+		AllowedPartnerStatuses: db.AllowedPartnerStatuses(order.PartnerStatus),
+		CreatedAt:              order.CreatedAt,
+		Items:                  items,
 	}
 }
 

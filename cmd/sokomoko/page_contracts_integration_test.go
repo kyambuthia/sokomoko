@@ -54,6 +54,7 @@ func TestIntegration_PageContracts(t *testing.T) {
 		{"partner.localhost", "/products", "24.50", admin},
 		{"partner.localhost", "/products/new", "csrf_token", admin},
 		{"partner.localhost", "/orders", "Page Contract Lamp", admin},
+		{"partner.localhost", "/orders", "name=\"delivery_status\"", admin},
 	} {
 		t.Run(tc.host+tc.path, func(t *testing.T) {
 			var cookies []*http.Cookie

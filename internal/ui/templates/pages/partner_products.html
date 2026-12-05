@@ -29,7 +29,7 @@
             <ui-confirm title="Delete {{ .Name }}?" message="This removes it from the storefront and active carts, and cancels affected open checkouts. Past orders stay unchanged." confirm-label="Delete">
               <form method="POST" action="/products/{{ .ID }}/delete" class="inline-form" data-submit-once>
                 {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
-                <button type="submit" class="btn btn-secondary btn-sm">{{ icon "trash" }}Delete</button>
+                <button type="submit" class="btn btn-secondary btn-sm" aria-label="Delete {{ .Name }}">{{ icon "trash" }}Delete</button>
               </form>
             </ui-confirm>
           </td>
