@@ -56,6 +56,10 @@ type DirectoryService interface {
 	OwnByState(context.Context, *directorysvc.Actor, string, int, int) ([]directorysvc.ServiceListing, int, error)
 	Edit(context.Context, *directorysvc.Actor, int) (*directorysvc.ServiceListing, error)
 	Save(context.Context, *directorysvc.Actor, int, directorysvc.Input) (*directorysvc.ServiceListing, error)
+	SaveImage(context.Context, *directorysvc.Actor, int, string, []byte) error
+	DeleteImage(context.Context, *directorysvc.Actor, int) error
+	PublicImage(context.Context, string) (string, []byte, time.Time, error)
+	OwnerImage(context.Context, *directorysvc.Actor, int) (string, []byte, time.Time, error)
 }
 
 type BookingService interface {

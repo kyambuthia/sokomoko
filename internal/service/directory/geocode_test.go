@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/kyambuthia/sokomoko/internal/db"
 	"github.com/kyambuthia/sokomoko/internal/domain"
@@ -60,6 +61,18 @@ func (c *captureBrowseStore) OwnServicesByState(context.Context, int, string, in
 }
 func (c *captureBrowseStore) SaveService(context.Context, int, db.ServiceListing) (*db.ServiceListing, error) {
 	return &db.ServiceListing{ID: 1}, nil
+}
+func (c *captureBrowseStore) SaveServiceImage(context.Context, int, int, string, []byte) error {
+	return nil
+}
+func (c *captureBrowseStore) DeleteServiceImage(context.Context, int, int) error {
+	return nil
+}
+func (c *captureBrowseStore) GetServiceImageBySlug(context.Context, string) (string, []byte, time.Time, error) {
+	return "", nil, time.Time{}, nil
+}
+func (c *captureBrowseStore) GetServiceImageForOwner(context.Context, int, int) (string, []byte, time.Time, error) {
+	return "", nil, time.Time{}, nil
 }
 
 func TestBrowseResolvesAreaCentroidWhenRadiusRequested(t *testing.T) {
