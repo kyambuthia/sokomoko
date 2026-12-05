@@ -1,9 +1,11 @@
 package db
 
 import (
+	"fmt"
 	"github.com/kyambuthia/sokomoko/internal/db/dbtest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEncryptedServiceEnquiriesRespectVisibilityAndOwnership(t *testing.T) {
@@ -158,5 +160,131 @@ func TestServiceConversationMigrationPreservesExistingThreads(t *testing.T) {
 	chatMust(t, err)
 	if len(general) != 1 || general[0].ConversationID != generalID {
 		t.Fatal("new service context shadowed general conversation")
+	}
+}
+
+func TestEncryptedServiceBookingConversationCustomerAndPartner(t *testing.T) {
+	s := newTestStore(t)
+	partner, owner, _ := chatShop(t, s)
+	_, otherOwner, _ := chatShop(t, s)
+	buyer := mustCreateUser(t, s, RoleUser)
+	outsider := mustCreateUser(t, s, RoleUser)
+	listing := mustPublishedBookableService(t, s, owner, "appointment-conversation")
+	slot := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Hour)
+	booking, err := s.RequestServiceBooking(t.Context(), buyer, listing.ID, listing.Version, slot, "appointment-chat-idem-0001", testBookingHash("appointment-chat-1"))
+	chatMust(t, err)
+	target := ChatTarget{ServiceBookingID: booking.ID}
+	contextText := fmt.Sprintf("Appointment #%d · %s", booking.ID, booking.ServiceTitle)
+
+	for _, actor := range []int{buyer, owner} {
+		contacts, err := s.ChatContacts(t.Context(), actor, target)
+		chatMust(t, err)
+		if len(contacts) != 1 || !contacts[0].Shared || contacts[0].Context != contextText || contacts[0].Target.ServiceBookingID != booking.ID {
+			t.Fatalf("actor=%d contacts=%+v", actor, contacts)
+		}
+	}
+	outsiderDevice := newEncryptedTestDevice(t, s, outsider, 420)
+	otherOwnerDevice := newEncryptedTestDevice(t, s, otherOwner, 421)
+	for _, mismatch := range []struct {
+		actor  int
+		device *encryptedTestDevice
+	}{
+		{outsider, outsiderDevice},
+		{otherOwner, otherOwnerDevice},
+	} {
+		_, err = s.ChatContacts(t.Context(), mismatch.actor, target)
+		chatWantError(t, err, ErrChatNotFound)
+		_, err = mismatch.device.call(t, s, "start", map[string]any{"target": target})
+		chatWantError(t, err, ErrChatNotFound)
+	}
+
+	customerDevice := newEncryptedTestDevice(t, s, buyer, 422)
+	partnerDevice := newEncryptedTestDevice(t, s, owner, 423)
+	id := encryptedStart(t, s, customerDevice, target)
+	if again := encryptedStart(t, s, partnerDevice, target); again != id {
+		t.Fatal("appointment conversation was not shared with the listing partner")
+	}
+	for _, actor := range []int{buyer, owner} {
+		contacts, err := s.ChatContacts(t.Context(), actor, target)
+		chatMust(t, err)
+		if len(contacts) != 1 || contacts[0].ConversationID != id {
+			t.Fatalf("actor=%d contacts=%+v", actor, contacts)
+		}
+		thread, err := s.ChatThread(t.Context(), actor, id, 0, 0)
+		chatMust(t, err)
+		if !thread.Conversation.CanSend || !thread.Conversation.Shared || thread.Conversation.ServiceBookingID != booking.ID || thread.Conversation.Context != contextText {
+			t.Fatalf("actor=%d conversation=%+v", actor, thread.Conversation)
+		}
+	}
+	_, err = s.ChatThread(t.Context(), outsider, id, 0, 0)
+	chatWantError(t, err, ErrChatNotFound)
+	_, err = s.ChatThread(t.Context(), otherOwner, id, 0, 0)
+	chatWantError(t, err, ErrChatNotFound)
+
+	// Blocks are keyed by the customer/shop pair, so they also cover a new
+	// general service enquiry between the same two parties.
+	chatMust(t, s.ChatAction(t.Context(), buyer, id, "block", 0, ""))
+	_, err = partnerDevice.call(t, s, "start", map[string]any{"target": target})
+	chatWantError(t, err, ErrChatBlocked)
+	_, err = customerDevice.call(t, s, "start", map[string]any{"target": ChatTarget{ServiceID: listing.ID}})
+	chatWantError(t, err, ErrChatBlocked)
+	chatMust(t, s.ChatAction(t.Context(), buyer, id, "unblock", 0, ""))
+	if again := encryptedStart(t, s, partnerDevice, target); again != id {
+		t.Fatal("unblocking changed the appointment conversation")
+	}
+	chatMust(t, s.ChatAction(t.Context(), owner, id, "block", 0, ""))
+	_, err = customerDevice.call(t, s, "start", map[string]any{"target": target})
+	chatWantError(t, err, ErrChatBlocked)
+	chatMust(t, s.ChatAction(t.Context(), owner, id, "unblock", 0, ""))
+
+	// Suspending the shop revokes partner access but keeps the customer thread.
+	_, err = s.DB.ExecContext(t.Context(), "UPDATE partners SET status='suspended' WHERE id=$1", partner)
+	chatMust(t, err)
+	_, err = s.ChatThread(t.Context(), owner, id, 0, 0)
+	chatWantError(t, err, ErrChatNotFound)
+	thread, err := s.ChatThread(t.Context(), buyer, id, 0, 0)
+	chatMust(t, err)
+	if thread.Conversation.CanSend || !thread.Conversation.Closed {
+		t.Fatal("suspended shop left appointment conversation open")
+	}
+}
+
+func TestEncryptedServiceBookingConversationsStayDistinct(t *testing.T) {
+	s := newTestStore(t)
+	_, owner, _ := chatShop(t, s)
+	buyer := mustCreateUser(t, s, RoleUser)
+	listing := mustPublishedBookableService(t, s, owner, "distinct-appointment-conversations")
+	slot := time.Now().UTC().Add(72 * time.Hour).Truncate(time.Hour)
+	first, err := s.RequestServiceBooking(t.Context(), buyer, listing.ID, listing.Version, slot, "appointment-chat-idem-0002", testBookingHash("appointment-chat-2"))
+	chatMust(t, err)
+	second, err := s.RequestServiceBooking(t.Context(), buyer, listing.ID, listing.Version, slot.Add(24*time.Hour), "appointment-chat-idem-0003", testBookingHash("appointment-chat-3"))
+	chatMust(t, err)
+	device := newEncryptedTestDevice(t, s, buyer, 430)
+	firstID := encryptedStart(t, s, device, ChatTarget{ServiceBookingID: first.ID})
+	secondID := encryptedStart(t, s, device, ChatTarget{ServiceBookingID: second.ID})
+	if firstID == secondID {
+		t.Fatal("two bookings shared one appointment conversation")
+	}
+	generalID := encryptedStart(t, s, device, ChatTarget{ServiceID: listing.ID})
+	if generalID == firstID || generalID == secondID {
+		t.Fatal("appointment conversation merged into a general service enquiry")
+	}
+	for _, check := range []struct {
+		bookingID int64
+		wantID    int
+	}{
+		{first.ID, firstID},
+		{second.ID, secondID},
+	} {
+		contacts, err := s.ChatContacts(t.Context(), buyer, ChatTarget{ServiceBookingID: check.bookingID})
+		chatMust(t, err)
+		if len(contacts) != 1 || contacts[0].ConversationID != check.wantID {
+			t.Fatalf("booking=%d contacts=%+v", check.bookingID, contacts)
+		}
+	}
+	contacts, err := s.ChatContacts(t.Context(), buyer, ChatTarget{ServiceID: listing.ID})
+	chatMust(t, err)
+	if len(contacts) != 1 || contacts[0].ConversationID != generalID {
+		t.Fatalf("general contacts=%+v", contacts)
 	}
 }

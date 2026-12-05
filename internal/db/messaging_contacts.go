@@ -150,6 +150,20 @@ func resolveChatTarget(ctx context.Context, tx *sql.Tx, actorID int, t ChatTarge
    AND EXISTS (SELECT 1 FROM partner_users pu JOIN users u ON u.id=pu.user_id
     WHERE pu.partner_id=p.id AND u.role='partner' AND u.deleted_at IS NULL)
 `, t.ServiceID).Scan(&c.PartnerID, &c.PartnerName, &c.ServiceName)
+	case t.ServiceBookingID > 0:
+		c.Kind, c.ServiceBookingID = "seller", t.ServiceBookingID
+		err = tx.QueryRowContext(ctx, `SELECT b.customer_id,cu.username,p.id,p.name,b.service_title
+          FROM service_bookings b
+          JOIN service_listings svc ON svc.id=b.service_listing_id
+          JOIN users cu ON cu.id=b.customer_id AND cu.role='user' AND cu.deleted_at IS NULL
+          JOIN partners p ON p.id=svc.partner_id AND p.status='active'
+          WHERE b.id=$1
+          AND EXISTS (SELECT 1 FROM partner_users pu JOIN users u ON u.id=pu.user_id
+             WHERE pu.partner_id=p.id AND u.role='partner' AND u.deleted_at IS NULL)
+          AND (($3='user' AND b.customer_id=$2) OR ($3='partner' AND EXISTS
+             (SELECT 1 FROM partner_users pu JOIN users u ON u.id=pu.user_id
+              WHERE pu.partner_id=p.id AND pu.user_id=$2 AND u.role='partner' AND u.deleted_at IS NULL)))`,
+			t.ServiceBookingID, actorID, role).Scan(&c.CustomerID, &c.CustomerName, &c.PartnerID, &c.PartnerName, &c.ServiceName)
 	case t.ProductID > 0:
 		if role != RoleUser {
 			return c, ErrChatNotFound
@@ -214,8 +228,9 @@ func findChat(ctx context.Context, tx *sql.Tx, c chatRecord) (int, error) {
 	var id int
 	err := tx.QueryRowContext(ctx, `SELECT id FROM chat_conversations WHERE kind=$1 AND customer_user_id=$2
       AND COALESCE(other_user_id,0)=$3 AND COALESCE(partner_id,0)=$4 AND COALESCE(product_id,0)=$5
-      AND COALESCE(order_id,0)=$6 AND COALESCE(assignment_event_id,0)=$7 AND COALESCE(service_id,0)=$8`,
-		c.Kind, c.CustomerID, c.OtherID, c.PartnerID, c.ProductID, c.OrderID, c.AssignmentID, c.ServiceID).Scan(&id)
+      AND COALESCE(order_id,0)=$6 AND COALESCE(assignment_event_id,0)=$7 AND COALESCE(service_id,0)=$8
+      AND COALESCE(service_booking_id,0)=$9`,
+		c.Kind, c.CustomerID, c.OtherID, c.PartnerID, c.ProductID, c.OrderID, c.AssignmentID, c.ServiceID, c.ServiceBookingID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -243,6 +258,9 @@ func (s *Store) StartChat(ctx context.Context, actorID int, target ChatTarget, b
 		if err := lockChatServiceTx(ctx, tx, c.ServiceID); err != nil {
 			return err
 		}
+		if err := lockChatServiceBookingTx(ctx, tx, c.ServiceBookingID); err != nil {
+			return err
+		}
 		if err := lockChatProductTx(ctx, tx, c.ProductID); err != nil {
 			return err
 		}
@@ -267,9 +285,9 @@ func (s *Store) StartChat(ctx context.Context, actorID int, target ChatTarget, b
 				return err
 			}
 			err = tx.QueryRowContext(ctx, `INSERT INTO chat_conversations(kind,customer_user_id,other_user_id,partner_id,
-              product_id,order_id,delivery_id,assignment_event_id,requester_user_id,state,service_id)
-              VALUES($1,$2,NULLIF($3,0),NULLIF($4,0),NULLIF($5,0),NULLIF($6,0),NULLIF($7,0),NULLIF($8,0),$9,$10,NULLIF($11,0)) RETURNING id`,
-				c.Kind, c.CustomerID, c.OtherID, c.PartnerID, c.ProductID, c.OrderID, c.DeliveryID, c.AssignmentID, actorID, c.State, c.ServiceID).Scan(&existing)
+              product_id,order_id,delivery_id,assignment_event_id,requester_user_id,state,service_id,service_booking_id)
+              VALUES($1,$2,NULLIF($3,0),NULLIF($4,0),NULLIF($5,0),NULLIF($6,0),NULLIF($7,0),NULLIF($8,0),$9,$10,NULLIF($11,0),NULLIF($12,0)) RETURNING id`,
+				c.Kind, c.CustomerID, c.OtherID, c.PartnerID, c.ProductID, c.OrderID, c.DeliveryID, c.AssignmentID, actorID, c.State, c.ServiceID, c.ServiceBookingID).Scan(&existing)
 			if err != nil {
 				return err
 			}
