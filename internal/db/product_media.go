@@ -10,6 +10,10 @@ import (
 	"github.com/kyambuthia/sokomoko/internal/blob"
 )
 
+const MaxProductImages = 6
+
+var ErrTooManyProductImages = errors.New("product image limit reached")
+
 func hasUploadedProductImage(images []ProductImage) bool {
 	for _, image := range images {
 		if len(image.Data) > 0 {
@@ -133,16 +137,22 @@ func (s *Store) deleteUploadedProductImagesTx(ctx context.Context, q querier, pr
 }
 
 func (s *Store) insertProductImageTx(ctx context.Context, q querier, productID int64, image ProductImage, position int) error {
+	_, err := s.insertProductImageReturningIDTx(ctx, q, productID, image, position)
+	return err
+}
+
+func (s *Store) insertProductImageReturningIDTx(ctx context.Context, q querier, productID int64, image ProductImage, position int) (int64, error) {
 	if len(image.Data) == 0 {
-		_, err := q.ExecContext(ctx,
-			"INSERT INTO product_images (product_id, url, alt_text, position) VALUES ($1, $2, $3, $4)",
+		var imageID int64
+		err := q.QueryRowContext(ctx,
+			"INSERT INTO product_images (product_id, url, alt_text, position) VALUES ($1, $2, $3, $4) RETURNING id",
 			productID, strings.TrimSpace(image.URL), strings.TrimSpace(image.AltText), position,
-		)
-		return err
+		).Scan(&imageID)
+		return imageID, err
 	}
 
 	if len(image.Data) > MaxProductImageBytes || (image.ContentType != "image/jpeg" && image.ContentType != "image/png") {
-		return ErrInvalidProductImage
+		return 0, ErrInvalidProductImage
 	}
 	var imageID int64
 	if err := q.QueryRowContext(ctx,
@@ -150,33 +160,267 @@ func (s *Store) insertProductImageTx(ctx context.Context, q querier, productID i
 		 VALUES ($1, '/media/product-images/pending', $2, $3) RETURNING id`,
 		productID, strings.TrimSpace(image.AltText), position,
 	).Scan(&imageID); err != nil {
-		return err
+		return 0, err
 	}
 	if s.blobs != nil {
 		blobKey := fmt.Sprintf("products/%d/images/%d", productID, imageID)
 		if err := s.blobs.Put(ctx, blobKey, image.ContentType, image.Data); err != nil {
-			return err
+			return 0, err
 		}
 		if _, err := q.ExecContext(ctx,
 			"INSERT INTO product_image_blobs (product_image_id, content_type, blob_key, data) VALUES ($1, $2, $3, NULL)",
 			imageID, image.ContentType, blobKey,
 		); err != nil {
 			_ = s.blobs.Delete(ctx, blobKey)
-			return err
+			return 0, err
 		}
 	} else {
 		if _, err := q.ExecContext(ctx,
 			"INSERT INTO product_image_blobs (product_image_id, content_type, data) VALUES ($1, $2, $3)",
 			imageID, image.ContentType, image.Data,
 		); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	_, err := q.ExecContext(ctx,
 		"UPDATE product_images SET url = $1 WHERE id = $2",
 		fmt.Sprintf("/media/product-images/%d", imageID), imageID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return imageID, nil
+}
+
+// lockProductGalleryTx serializes gallery mutations for one live product.
+func lockProductGalleryTx(ctx context.Context, tx *sql.Tx, productID int) error {
+	var id int
+	err := tx.QueryRowContext(ctx,
+		"SELECT id FROM products WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+		productID,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrProductNotFound
+	}
 	return err
+}
+
+// ListProductImages returns a product's gallery in display order.
+func (s *Store) ListProductImages(ctx context.Context, productID int) ([]ProductImage, error) {
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT id, product_id, url, alt_text, position, created_at
+		 FROM product_images
+		 WHERE product_id = $1
+		 ORDER BY position ASC, id ASC`,
+		productID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	images := []ProductImage{}
+	for rows.Next() {
+		image := ProductImage{}
+		if err := rows.Scan(&image.ID, &image.ProductID, &image.URL, &image.AltText, &image.DisplayOrder, &image.CreatedAt); err != nil {
+			return nil, err
+		}
+		images = append(images, image)
+	}
+	return images, rows.Err()
+}
+
+// AddProductImage appends an image to a product gallery, enforcing the six
+// image limit and assigning the next display position atomically.
+func (s *Store) AddProductImage(ctx context.Context, productID int, image ProductImage) (ProductImage, error) {
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+
+	var added ProductImage
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := lockProductGalleryTx(ctx, tx, productID); err != nil {
+			return err
+		}
+
+		var count, position int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*), COALESCE(MAX(position) + 1, 0)
+			 FROM product_images
+			 WHERE product_id = $1`,
+			productID,
+		).Scan(&count, &position); err != nil {
+			return err
+		}
+		if count >= MaxProductImages {
+			return ErrTooManyProductImages
+		}
+
+		imageID, err := s.insertProductImageReturningIDTx(ctx, tx, int64(productID), image, position)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx,
+			`SELECT id, product_id, url, alt_text, position, created_at
+			 FROM product_images
+			 WHERE id = $1`,
+			imageID,
+		).Scan(&added.ID, &added.ProductID, &added.URL, &added.AltText, &added.DisplayOrder, &added.CreatedAt); err != nil {
+			return err
+		}
+		added.ContentType = image.ContentType
+		added.Data = image.Data
+		return nil
+	})
+	if err != nil {
+		return ProductImage{}, err
+	}
+	return added, nil
+}
+
+// compactProductImagePositionsTx rewrites a product gallery to positions
+// 0..N-1 while preserving the current display order.
+func compactProductImagePositionsTx(ctx context.Context, tx *sql.Tx, productID int) error {
+	_, err := tx.ExecContext(ctx,
+		`WITH ordered AS (
+		     SELECT id, (row_number() OVER (ORDER BY position, id) - 1)::INTEGER AS new_position
+		     FROM product_images
+		     WHERE product_id = $1
+		 )
+		 UPDATE product_images AS image
+		 SET position = ordered.new_position
+		 FROM ordered
+		 WHERE image.id = ordered.id AND image.position <> ordered.new_position`,
+		productID,
+	)
+	return err
+}
+
+// DeleteProductImage removes an image owned by the product, deletes its stored
+// blob when present, and closes any gaps in the remaining display positions.
+func (s *Store) DeleteProductImage(ctx context.Context, productID, imageID int) error {
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+
+	var blobKey string
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		blobKey = ""
+		if err := lockProductGalleryTx(ctx, tx, productID); err != nil {
+			return err
+		}
+		err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(blob.blob_key, '')
+			 FROM product_images AS image
+			 LEFT JOIN product_image_blobs AS blob ON blob.product_image_id = image.id
+			 WHERE image.id = $1 AND image.product_id = $2`,
+			imageID, productID,
+		).Scan(&blobKey)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrProductNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		result, err := tx.ExecContext(ctx,
+			"DELETE FROM product_images WHERE id = $1 AND product_id = $2",
+			imageID, productID,
+		)
+		if err != nil {
+			return err
+		}
+		deleted, err := rowsAffected(result)
+		if err != nil {
+			return err
+		}
+		if deleted == 0 {
+			return ErrProductNotFound
+		}
+		return compactProductImagePositionsTx(ctx, tx, productID)
+	})
+	if err != nil {
+		return err
+	}
+	if blobKey != "" && s.blobs != nil {
+		_ = s.blobs.Delete(ctx, blobKey)
+	}
+	return nil
+}
+
+// ReorderProductImages sets display positions from imageIDs. The ids must be
+// exactly the product's current images with no duplicates or omissions.
+func (s *Store) ReorderProductImages(ctx context.Context, productID int, imageIDs []int) error {
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := lockProductGalleryTx(ctx, tx, productID); err != nil {
+			return err
+		}
+
+		rows, err := tx.QueryContext(ctx,
+			`SELECT id FROM product_images WHERE product_id = $1 ORDER BY position, id`,
+			productID,
+		)
+		if err != nil {
+			return err
+		}
+		current := []int{}
+		for rows.Next() {
+			var id int
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			current = append(current, id)
+		}
+		err = rows.Err()
+		if closeErr := rows.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return err
+		}
+
+		if len(imageIDs) != len(current) {
+			return ErrProductNotFound
+		}
+		wanted := make(map[int]struct{}, len(imageIDs))
+		for _, id := range imageIDs {
+			if id <= 0 {
+				return ErrProductNotFound
+			}
+			if _, duplicate := wanted[id]; duplicate {
+				return ErrProductNotFound
+			}
+			wanted[id] = struct{}{}
+		}
+		for _, id := range current {
+			if _, ok := wanted[id]; !ok {
+				return ErrProductNotFound
+			}
+		}
+
+		for position, id := range imageIDs {
+			result, err := tx.ExecContext(ctx,
+				"UPDATE product_images SET position = $1 WHERE id = $2 AND product_id = $3",
+				position, id, productID,
+			)
+			if err != nil {
+				return err
+			}
+			updated, err := rowsAffected(result)
+			if err != nil {
+				return err
+			}
+			if updated != 1 {
+				return ErrProductNotFound
+			}
+		}
+		return nil
+	})
 }
 
 // GetPublicProductImageByID returns image bytes only for an active public product.

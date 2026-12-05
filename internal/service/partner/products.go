@@ -462,6 +462,89 @@ func (s *Service) DeleteProductForActor(ctx context.Context, actor *Actor, idRaw
 	return nil
 }
 
+func (s *Service) productForActorID(ctx context.Context, actor *Actor, productID int) (*db.Product, error) {
+	if productID <= 0 {
+		return nil, ErrProductNotFound
+	}
+	return s.productForActor(ctx, actor, strconv.Itoa(productID))
+}
+
+// ListProductImages returns a product's gallery to a workspace actor that owns
+// the product. Administrators and staff may read any product.
+func (s *Service) ListProductImages(ctx context.Context, actor *Actor, productID int) ([]db.ProductImage, error) {
+	product, err := s.productForActorID(ctx, actor, productID)
+	if err != nil {
+		return nil, err
+	}
+	images, err := s.store.ListProductImages(ctx, product.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list product images: %w", err)
+	}
+	return images, nil
+}
+
+// AddProductImage appends an uploaded image to a product gallery.
+func (s *Service) AddProductImage(ctx context.Context, actor *Actor, productID int, upload ProductImageUpload) (db.ProductImage, error) {
+	product, err := s.productForActorID(ctx, actor, productID)
+	if err != nil {
+		return db.ProductImage{}, err
+	}
+	if err := validateProductImage(&upload); err != nil {
+		return db.ProductImage{}, err
+	}
+	image, err := s.store.AddProductImage(ctx, product.ID, db.ProductImage{
+		AltText:     product.Name,
+		ContentType: upload.ContentType,
+		Data:        upload.Data,
+	})
+	if err != nil {
+		if errors.Is(err, db.ErrProductNotFound) {
+			return db.ProductImage{}, ErrProductNotFound
+		}
+		if errors.Is(err, db.ErrTooManyProductImages) {
+			return db.ProductImage{}, err
+		}
+		return db.ProductImage{}, fmt.Errorf("add product image: %w", err)
+	}
+	return image, nil
+}
+
+// DeleteProductImage removes an image from a product gallery and compacts the
+// remaining display positions.
+func (s *Service) DeleteProductImage(ctx context.Context, actor *Actor, productID, imageID int) error {
+	product, err := s.productForActorID(ctx, actor, productID)
+	if err != nil {
+		return err
+	}
+	if imageID <= 0 {
+		return ErrProductNotFound
+	}
+	ctx = db.WithAudit(ctx, actor.ID, "product.image.delete", "product", product.ID, fmt.Sprintf("image %d", imageID))
+	if err := s.store.DeleteProductImage(ctx, product.ID, imageID); err != nil {
+		if errors.Is(err, db.ErrProductNotFound) {
+			return ErrProductNotFound
+		}
+		return fmt.Errorf("delete product image: %w", err)
+	}
+	return nil
+}
+
+// ReorderProductImages rewrites gallery positions from the supplied image ids.
+func (s *Service) ReorderProductImages(ctx context.Context, actor *Actor, productID int, imageIDs []int) error {
+	product, err := s.productForActorID(ctx, actor, productID)
+	if err != nil {
+		return err
+	}
+	ctx = db.WithAudit(ctx, actor.ID, "product.image.reorder", "product", product.ID, fmt.Sprintf("%v", imageIDs))
+	if err := s.store.ReorderProductImages(ctx, product.ID, imageIDs); err != nil {
+		if errors.Is(err, db.ErrProductNotFound) {
+			return ErrProductNotFound
+		}
+		return fmt.Errorf("reorder product images: %w", err)
+	}
+	return nil
+}
+
 func parseOptionalID(raw string) sql.NullInt64 {
 	id, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil || id <= 0 {
