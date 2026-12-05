@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const userColumns = "id, username, email, password_hash, role, created_at, updated_at, deleted_at"
+const userColumns = "id, username, email, password_hash, role, email_verified_at, pending_email, totp_enabled_at, created_at, updated_at, deleted_at"
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	user := &User{}
@@ -18,6 +18,9 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 		&user.Email,
 		&user.PasswordHash,
 		&user.Role,
+		&user.EmailVerifiedAt,
+		&user.PendingEmail,
+		&user.TOTPEnabledAt,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 		&user.DeletedAt,
