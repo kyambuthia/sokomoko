@@ -43,9 +43,15 @@ func runServe(cfg config.Config, seedOnServe bool) error {
 	if cfg.IsProduction() && seedOnServe {
 		return wrapCommandError(commandServe, "prepare store", fmt.Errorf("demo seeding is disabled in production"))
 	}
-	resetEmailSender, err := buildPasswordResetEmailSender(cfg)
+	smtpSender, err := buildSMTPSender(cfg)
 	if err != nil {
-		return wrapCommandError(commandServe, "configure password reset email", err)
+		return wrapCommandError(commandServe, "configure SMTP email", err)
+	}
+	var resetEmailSender auth.PasswordResetEmailSender
+	var emailVerificationSender app.EmailVerificationSender
+	if smtpSender != nil {
+		resetEmailSender = smtpSender.SendPasswordResetEmail
+		emailVerificationSender = smtpSender
 	}
 
 	templates, err := ui.ParseTemplatesWithDemo(cfg.DemoMode)
@@ -86,14 +92,15 @@ func runServe(cfg config.Config, seedOnServe bool) error {
 	}
 
 	application := app.Compose(app.ComposeOptions{
-		Store:                 store,
-		Templates:             templates,
-		StaticFS:              ui.StaticFS,
-		Secrets:               secrets,
-		PublicBaseURL:         cfg.PublicBaseURL,
-		Production:            cfg.IsProduction(),
-		PasswordResetDisabled: cfg.PasswordResetDisabled,
-		DemoMode:              cfg.DemoMode,
+		Store:                   store,
+		Templates:               templates,
+		StaticFS:                ui.StaticFS,
+		Secrets:                 secrets,
+		PublicBaseURL:           cfg.PublicBaseURL,
+		Production:              cfg.IsProduction(),
+		PasswordResetDisabled:   cfg.PasswordResetDisabled,
+		DemoMode:                cfg.DemoMode,
+		EmailVerificationSender: emailVerificationSender,
 		Auth: auth.Config{
 			Environment:              cfg.Environment,
 			AdminSetupToken:          cfg.AdminSetupToken,
@@ -206,8 +213,7 @@ func buildBlobStore(cfg config.Config) (blob.Store, error) {
 	}
 }
 
-func buildPasswordResetEmailSender(cfg config.Config) (auth.PasswordResetEmailSender, error) {
-	var resetEmailSender auth.PasswordResetEmailSender
+func buildSMTPSender(cfg config.Config) (*notify.SMTPSender, error) {
 	if cfg.SMTPHost == "" && cfg.SMTPFrom == "" {
 		return nil, nil
 	}
@@ -225,8 +231,16 @@ func buildPasswordResetEmailSender(cfg config.Config) (auth.PasswordResetEmailSe
 		return nil, fmt.Errorf("invalid SMTP configuration: %w", err)
 	}
 
-	resetEmailSender = emailSender.SendPasswordResetEmail
-	slog.Info("[startup] password reset email enabled", "host", cfg.SMTPHost, "port", cfg.SMTPPort, "from", cfg.SMTPFrom)
+	slog.Info("[startup] SMTP email enabled", "host", cfg.SMTPHost, "port", cfg.SMTPPort, "from", cfg.SMTPFrom)
+	return emailSender, nil
+}
+
+func buildPasswordResetEmailSender(cfg config.Config) (auth.PasswordResetEmailSender, error) {
+	emailSender, err := buildSMTPSender(cfg)
+	if err != nil || emailSender == nil {
+		return nil, err
+	}
+	resetEmailSender := emailSender.SendPasswordResetEmail
 	return resetEmailSender, nil
 }
 

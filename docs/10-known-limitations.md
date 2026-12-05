@@ -68,10 +68,13 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
   can sign in and use the account. Changing the email through
   `PATCH /api/v1/me` clears `email_verified_at` and pending-verification state,
   so the account must verify the new address.
-- The verification API creates and consumes hashed, 24-hour tokens, but no
-  email-delivery path is wired to it yet and the API response does not include
-  the raw token. A caller therefore needs the token delivered out of band
-  before `POST /api/v1/me/email/confirm` is usable.
+- Email verification creates and consumes hashed, 24-hour tokens. When SMTP is
+  configured, the account page and `POST /api/v1/me/email/verify` send the
+  confirmation link to the requested address. The API response and web flash
+  never include the raw token. Delivery is synchronous and best effort: an SMTP
+  failure returns `502 email_delivery_failed` from the API or a danger flash on
+  the account page. Without SMTP, development shows the link on the account
+  page, while production reports that delivery is not configured.
 - Confirmation is scoped to the signed-in account:
   `POST /api/v1/me/email/confirm` only redeems a token that belongs to that
   user, so a leaked token cannot verify or change another account from a

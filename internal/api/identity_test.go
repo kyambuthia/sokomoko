@@ -99,13 +99,42 @@ func (s *identityAuthService) CSRFToken(*http.Request) string {
 	return "csrf-identity"
 }
 
-func identityMux(user *auth.User, account app.AccountService, demo bool) *http.ServeMux {
-	mux := http.NewServeMux()
-	Register(app.New(app.Dependencies{
+type fakeEmailVerificationSender struct {
+	sendFn func(context.Context, string, string) error
+}
+
+func (s *fakeEmailVerificationSender) SendEmailVerification(ctx context.Context, toEmail, confirmURL string) error {
+	if s.sendFn != nil {
+		return s.sendFn(ctx, toEmail, confirmURL)
+	}
+	return nil
+}
+
+type identityMuxOption func(*app.Dependencies)
+
+func withEmailVerificationSender(sender app.EmailVerificationSender) identityMuxOption {
+	return func(deps *app.Dependencies) {
+		deps.EmailVerificationSender = sender
+	}
+}
+
+func withPublicBaseURL(baseURL string) identityMuxOption {
+	return func(deps *app.Dependencies) {
+		deps.PublicBaseURL = baseURL
+	}
+}
+
+func identityMux(user *auth.User, account app.AccountService, demo bool, opts ...identityMuxOption) *http.ServeMux {
+	deps := app.Dependencies{
 		Auth:     &identityAuthService{stubAuthService: stubAuthService{user: user}},
 		Account:  account,
 		DemoMode: demo,
-	}), mux)
+	}
+	for _, opt := range opts {
+		opt(&deps)
+	}
+	mux := http.NewServeMux()
+	Register(app.New(deps), mux)
 	return mux
 }
 
@@ -286,6 +315,77 @@ func TestEmailVerificationEndpoints(t *testing.T) {
 		identityMux(user, &identityAccountService{}, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, apiPrefix+"/me/email/verify", nil))
 		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != http.MethodPost {
 			t.Fatalf("status=%d allow=%q, want 405 POST", rec.Code, rec.Header().Get("Allow"))
+		}
+	})
+}
+
+func TestEmailVerificationDelivery(t *testing.T) {
+	user := &auth.User{ID: 7, Username: "alice", Email: "alice@example.com", Role: domain.RoleUser}
+	expiresAt := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	rawToken := "raw/token?value"
+
+	t.Run("sends the confirmation link without exposing the token", func(t *testing.T) {
+		var gotEmail, gotConfirmURL string
+		sender := &fakeEmailVerificationSender{
+			sendFn: func(_ context.Context, email, confirmURL string) error {
+				gotEmail, gotConfirmURL = email, confirmURL
+				return nil
+			},
+		}
+		account := &identityAccountService{
+			requestEmailVerificationFn: func(_ context.Context, userID int, email string) (string, time.Time, error) {
+				if userID != 7 {
+					t.Fatalf("RequestEmailVerification userID = %d, want 7", userID)
+				}
+				return rawToken, expiresAt, nil
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/email/verify", strings.NewReader(`{"email":"New@Example.com"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		identityMux(user, account, false, withEmailVerificationSender(sender), withPublicBaseURL("https://shop.example.com")).
+			ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		if gotEmail != "new@example.com" {
+			t.Fatalf("verification email = %q, want new@example.com", gotEmail)
+		}
+		wantURL := "https://shop.example.com/account/email/confirm?token=raw%2Ftoken%3Fvalue"
+		if gotConfirmURL != wantURL {
+			t.Fatalf("confirmation URL = %q, want %q", gotConfirmURL, wantURL)
+		}
+		if strings.Contains(rec.Body.String(), rawToken) {
+			t.Fatalf("response leaked the raw token: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("returns a bad gateway when delivery fails", func(t *testing.T) {
+		sender := &fakeEmailVerificationSender{
+			sendFn: func(context.Context, string, string) error {
+				return errors.New("smtp unavailable")
+			},
+		}
+		account := &identityAccountService{
+			requestEmailVerificationFn: func(context.Context, int, string) (string, time.Time, error) {
+				return rawToken, expiresAt, nil
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/email/verify", strings.NewReader(`{"email":"alice@example.com"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		identityMux(user, account, false, withEmailVerificationSender(sender), withPublicBaseURL("https://shop.example.com")).
+			ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadGateway {
+			t.Fatalf("status = %d, want 502; body=%s", rec.Code, rec.Body.String())
+		}
+		if got := decodeErrEnvelope(t, rec).Code; got != "email_delivery_failed" {
+			t.Fatalf("error code = %q, want email_delivery_failed", got)
+		}
+		if strings.Contains(rec.Body.String(), rawToken) {
+			t.Fatalf("response leaked the raw token: %s", rec.Body.String())
 		}
 	})
 }

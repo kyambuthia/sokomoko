@@ -23,8 +23,12 @@ Most of this lives in `internal/auth`. HTTP hardening is in
 - `POST /api/v1/me/email/verify` optionally takes `{email}` (defaulting to the
   signed-in address). It generates a 32-byte random token valid for 24 hours,
   stores only its SHA-256 digest (`email_verification_tokens.token_hash`), and
-  records a different address as `pending_email`. The endpoint returns
-  `{pending_email, expires_at}` and never returns the raw token.
+  records a different address as `pending_email`. When SMTP is configured, it
+  emails a confirmation link containing the token to the requested address and
+  returns `{pending_email, expires_at}`; the endpoint never returns the raw
+  token. SMTP delivery failures return `502 email_delivery_failed`. Without SMTP,
+  development shows the link on the account page, while production reports that
+  delivery is not configured.
 - Changing the address through `PATCH /api/v1/me` clears `email_verified_at`
   and any pending verification state, so a verified account does not stay
   verified after moving to a new address (`db.Store.UpdateUser`).
@@ -53,8 +57,8 @@ Most of this lives in `internal/auth`. HTTP hardening is in
   code at either challenge. Email verification is advisory: verified state is
   reported but is not required for sign-in or profile changes.
 
-No verification-email delivery path is wired to the verification-token store.
-See [Known limitations](10-known-limitations.md#identity).
+Verification-email delivery uses the same SMTP settings and STARTTLS policy as
+password-reset email. See [Known limitations](10-known-limitations.md#identity).
 
 ## Sessions
 

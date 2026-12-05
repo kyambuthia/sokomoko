@@ -406,12 +406,21 @@ func AccountEmailVerify(a *app.App) http.HandlerFunc {
 
 		link := emailVerificationLink(a, r, token)
 		slog.InfoContext(r.Context(), "email verification requested", "email", targetEmail, "expires_at", expiresAt)
+		if a.EmailVerificationSender != nil {
+			if err := a.EmailVerificationSender.SendEmailVerification(r.Context(), targetEmail, link); err != nil {
+				slog.ErrorContext(r.Context(), "send email verification", "error", err)
+				redirectWithFlash(w, r, "/account", "danger", "Unable to send the verification email. Please try again.")
+				return
+			}
+			redirectWithFlash(w, r, "/account", "success", "Verification email sent. Check your inbox to confirm the address.")
+			return
+		}
 		if a.Production {
-			redirectWithFlash(w, r, "/account", "success", "Verification email sent to "+targetEmail+". Check your inbox to confirm the address.")
+			redirectWithFlash(w, r, "/account", "danger", "Email verification delivery is not configured. Contact support.")
 			return
 		}
 		slog.InfoContext(r.Context(), "email verification link", "email", targetEmail, "link", link)
-		redirectWithFlash(w, r, "/account", "success", "Verification link for "+targetEmail+" (development): "+link)
+		redirectWithFlash(w, r, "/account", "success", "Verification link (development): "+link)
 	}
 }
 
