@@ -49,6 +49,26 @@ func ServiceModeIcon(mode string) string {
 	}
 }
 
+// StatusLabel turns a stored status value into a sentence-case label.
+func StatusLabel(status string) string {
+	labels := map[string]string{
+		"assigned":         "Assigned",
+		"picked_up":        "Picked up",
+		"out_for_delivery": "Out for delivery",
+		"delivery_failed":  "Delivery failed",
+		"delivered":        "Delivered",
+		"pending":          "Pending",
+		"processing":       "Processing",
+		"shipped":          "Shipped",
+		"cancelled":        "Cancelled",
+		"queued":           "Queued",
+	}
+	if label, ok := labels[status]; ok {
+		return label
+	}
+	return strings.ReplaceAll(status, "_", " ")
+}
+
 // Initials returns up to two uppercase letters for a monochrome avatar:
 // the first letter of the first two words, ignoring a leading "@".
 func Initials(name string) string {

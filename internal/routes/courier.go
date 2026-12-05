@@ -2,6 +2,7 @@ package routes
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/domain"
 	logisticsvc "github.com/kyambuthia/sokomoko/internal/service/logistics"
+	"github.com/kyambuthia/sokomoko/internal/ui"
 )
 
 type CourierDashboardData struct {
@@ -100,7 +102,7 @@ func CourierDeliveryUpdate(a *app.App) http.HandlerFunc {
 		err := a.Logistics.Update(r.Context(), logisticsActorFromContext(r), id, r.FormValue("status"), r.FormValue("note"))
 		switch {
 		case err == nil:
-			redirectWithFlash(w, r, destination, "success", "Delivery status updated")
+			redirectWithFlash(w, r, destination, "success", fmt.Sprintf("Order #%s · %s", id, ui.StatusLabel(r.FormValue("status"))))
 		case errors.Is(err, logisticsvc.ErrForbidden):
 			http.Error(w, "Forbidden", http.StatusForbidden)
 		case errors.Is(err, logisticsvc.ErrDeliveryNotFound):
