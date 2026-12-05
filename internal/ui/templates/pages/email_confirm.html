@@ -1,0 +1,25 @@
+{{ define "title" }}{{ .Title }} · sokomoko{{ end }}
+{{ define "layout" }}{{ template "auth-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="auth stack">
+  <div class="stack-sm">
+    <h1>{{ .Title }}</h1>
+    <p class="muted small">Confirm the email address on your sokomoko account.</p>
+  </div>
+  {{ template "notice" dict "Kind" .Flash.Kind "Text" .Flash.Message }}
+  {{ template "notice" dict "Kind" "success" "Text" .Message }}
+  {{ template "notice" dict "Kind" "danger" "Text" .Error }}
+  {{ if .ShowForm }}
+  <form action="/account/email/confirm" method="POST" class="form">
+    {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+    <div class="field">
+      <label class="label" for="email-token">Verification token</label>
+      <input class="input" id="email-token" name="token" type="text" value="{{ .Token }}" required autocomplete="off" autocapitalize="none" spellcheck="false">
+    </div>
+    <button type="submit" class="btn btn-block">Confirm email</button>
+  </form>
+  {{ end }}
+  <p class="small"><a href="/account">Back to account</a></p>
+</div>
+{{ end }}
