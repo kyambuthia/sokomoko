@@ -36,7 +36,7 @@ components) and `internal/ui/static/scripts/ui/` (behaviour).
 | `--fill` | `#f4f4f4` | `#111` | Grouped surfaces, image wells, hover |
 | `--fill-2` | `#e8e8e8` | `#222` | Pressed, empty progress |
 | `--line` | 12% ink | 16% ink | Separators |
-| `--line-strong` | 28% ink | 34% ink | Input and outline borders |
+| `--line-strong` | 45% ink | 38% ink | Input and outline borders (3:1 or better) |
 
 Dark mode is the same palette inverted. It follows the system setting; the
 moon/sun button stores an explicit choice under `sokomoko-theme`.

@@ -23,7 +23,7 @@
   --fill: #f4f4f4;      /* grouped surfaces */
   --fill-2: #e8e8e8;    /* pressed and hover */
   --line: rgba(0, 0, 0, 0.12);
-  --line-strong: rgba(0, 0, 0, 0.28);
+  --line-strong: rgba(0, 0, 0, 0.45);
   --inverse-bg: #000000;
   --inverse-fg: #ffffff;
   --shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
@@ -66,7 +66,7 @@
   --fill: #111111;
   --fill-2: #222222;
   --line: rgba(255, 255, 255, 0.16);
-  --line-strong: rgba(255, 255, 255, 0.34);
+  --line-strong: rgba(255, 255, 255, 0.38);
   --inverse-bg: #ffffff;
   --inverse-fg: #000000;
   --shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
@@ -82,7 +82,7 @@
     --fill: #111111;
     --fill-2: #222222;
     --line: rgba(255, 255, 255, 0.16);
-    --line-strong: rgba(255, 255, 255, 0.34);
+    --line-strong: rgba(255, 255, 255, 0.38);
     --inverse-bg: #ffffff;
     --inverse-fg: #000000;
     --shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
@@ -577,7 +577,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
     color: var(--fg);
   }
   .ws-nav__link .icon { width: 24px; height: 24px; }
-  .ws-nav__link[aria-current="page"] { background: var(--fill); color: var(--fg); font-weight: 700; }
+  .ws-nav__link[aria-current="page"] { background: var(--fill); color: var(--fg); font-weight: 700; box-shadow: inset 0 0 0 2px var(--fg); }
   .ws-nav__link[aria-current="page"]:hover { background: var(--fill); }
   .ws-nav__link--quiet { color: var(--fg-2); }
   .ws-nav__toggle:not([hidden]) { display: inline-flex; }
@@ -614,6 +614,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
     justify-content: flex-start;
     padding: 0 var(--s3);
   }
+  html.ws-rail-open .ws-nav__link[aria-current="page"] { box-shadow: none; }
   html.ws-rail-open .ws-nav__flyout {
     position: static;
     opacity: 1;
