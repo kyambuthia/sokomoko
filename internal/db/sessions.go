@@ -88,6 +88,7 @@ func (s *Store) GetActiveUserForSession(ctx context.Context, id string) (*User, 
 	var expiresAt time.Time
 	err := s.DB.QueryRowContext(ctx,
 		`SELECT u.id, u.username, u.email, u.password_hash, u.role,
+		        u.email_verified_at, u.pending_email, u.totp_enabled_at,
 		        u.created_at, u.updated_at, u.deleted_at, ss.expires_at
 		 FROM sessions ss
 		 JOIN users u ON u.id = ss.user_id
@@ -99,6 +100,9 @@ func (s *Store) GetActiveUserForSession(ctx context.Context, id string) (*User, 
 		&user.Email,
 		&user.PasswordHash,
 		&user.Role,
+		&user.EmailVerifiedAt,
+		&user.PendingEmail,
+		&user.TOTPEnabledAt,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 		&user.DeletedAt,

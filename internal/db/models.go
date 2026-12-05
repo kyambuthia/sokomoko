@@ -19,14 +19,17 @@ const (
 // User represents an account in the system. Passwords are bcrypt hashes; the
 // bcrypt format embeds its own salt.
 type User struct {
-	ID           int
-	Username     string
-	Email        string
-	PasswordHash string
-	Role         string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	DeletedAt    sql.NullTime
+	ID              int
+	Username        string
+	Email           string
+	PasswordHash    string
+	Role            string
+	EmailVerifiedAt sql.NullTime
+	PendingEmail    sql.NullString
+	TOTPEnabledAt   sql.NullTime
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       sql.NullTime
 }
 
 type Partner = domain.Partner

@@ -117,6 +117,7 @@ func (s *Store) LookupActiveAPITokenUser(ctx context.Context, rawToken string) (
 	tok := &APIToken{}
 	err := s.DB.QueryRowContext(ctx,
 		`SELECT u.id, u.username, u.email, u.password_hash, u.role,
+		        u.email_verified_at, u.pending_email, u.totp_enabled_at,
 		        u.created_at, u.updated_at, u.deleted_at,
 		        t.id, t.user_id, t.name, t.token_prefix, t.client_type,
 		        t.last_used_at, t.expires_at, t.revoked_at, t.created_at
@@ -142,6 +143,9 @@ func (s *Store) LookupActiveAPITokenUser(ctx context.Context, rawToken string) (
 		&user.Email,
 		&user.PasswordHash,
 		&user.Role,
+		&user.EmailVerifiedAt,
+		&user.PendingEmail,
+		&user.TOTPEnabledAt,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 		&user.DeletedAt,
