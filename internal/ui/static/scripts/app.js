@@ -13,6 +13,7 @@ import { UISplatViewer } from "./ui/splat-viewer.js";
 import { UIThemeToggle } from "./ui/theme-toggle.js";
 import { UIEncryptedChat } from "./ui/encrypted-chat.js";
 import { UIMessages } from "./ui/messages.js";
+import { UILiveRegion } from "./ui/live.js";
 import { UICategoryNav, UICharCounter, UICopy, UICountdown, UIRelativeTime, UITableFilter } from "./ui/widgets.js";
 
 const components = {
@@ -28,6 +29,7 @@ const components = {
   "ui-order-form": UIOrderForm,
   "ui-messages": UIMessages,
  "ui-encrypted-chat": UIEncryptedChat,
+  "ui-live-region": UILiveRegion,
   "ui-order-progress": UIOrderProgress,
   "ui-password": UIPassword,
   "ui-payment-status": UIPaymentStatus,

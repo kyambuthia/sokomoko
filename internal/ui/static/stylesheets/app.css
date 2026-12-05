@@ -894,6 +894,32 @@ a.list-item:hover { background: var(--fill); }
 .notice-error { background: var(--fg); color: var(--bg); }
 .notice-error a { color: inherit; }
 
+/* Live page refresh: a status link doubles as a manual refresh control. */
+.live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  color: var(--fg-2);
+  font-size: var(--t-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.live-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fg);
+}
+.live-status:hover { background: var(--fill); color: var(--fg); text-decoration: none; }
+.live-status[data-state="stale"]::before { background: var(--fg-3); }
+.live-status[data-state="paused"]::before { background: transparent; border: 1px solid var(--fg-3); }
+
 /* Tables */
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
 .table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
@@ -1679,7 +1705,7 @@ ui-messages [hidden] { display: none !important; }
 }
 
 /* Custom elements render as blocks until upgraded */
-ui-quantity, ui-copy, ui-countdown, ui-relative-time, ui-confirm, ui-add-to-cart, ui-order-form { display: contents; }
+ui-quantity, ui-copy, ui-countdown, ui-relative-time, ui-confirm, ui-add-to-cart, ui-order-form, ui-live-region { display: contents; }
 ui-search, ui-table-filter, ui-order-progress, ui-category-nav, ui-password, ui-cart-line, ui-payment-status { display: block; }
 ui-booking-availability { display: grid; gap: var(--s2); }
 ui-cart-badge, ui-theme-toggle { display: contents; }

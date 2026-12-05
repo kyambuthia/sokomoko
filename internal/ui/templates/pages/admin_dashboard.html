@@ -8,7 +8,10 @@
       <h1>Overview</h1>
       <p class="page-head__sub">{{ .Description }}</p>
     </div>
-    <a class="btn btn-secondary btn-sm" href="/storefront">{{ icon "external" }}View storefront</a>
+    <div class="row">
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+      <a class="btn btn-secondary btn-sm" href="/storefront">{{ icon "external" }}View storefront</a>
+    </div>
   </div>
   {{ if .PaymentAttention }}
   <a class="notice" href="/payments">{{ icon "info" }}<p>{{ .PaymentAttention }} payment {{ if eq .PaymentAttention 1 }}exception needs{{ else }}exceptions need{{ end }} a refund decision.</p></a>
@@ -16,7 +19,7 @@
   {{ if and (eq .Role "admin") (not .OnlinePayments) }}
   <a class="notice" href="/payments">{{ icon "info" }}<p>Only cash on delivery is on. Set up M-Pesa or Paystack.</p></a>
   {{ end }}
-  <section class="stack-sm" aria-labelledby="overview-stats">
+  <section class="stack-sm" data-live="overview-stats" aria-labelledby="overview-stats">
     <h2 class="section-title" id="overview-stats">At a glance</h2>
     <dl class="stats">
       <div class="stat"><dt>{{ icon "box" }} Products</dt><dd>{{ .ProductCount }}</dd></div>

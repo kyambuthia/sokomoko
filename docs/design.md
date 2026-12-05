@@ -105,7 +105,8 @@ Breakpoints: 40rem (wider grids), 48rem (tablet: desktop header, no tab bar),
 - Pages open with an `h1`, a short description, and at most one primary action
   on the right.
 - The dashboard groups its numbers in `.stats` and its shortcuts in
-  `.ws-quick` cards.
+  `.ws-quick` cards. Admin pages that show live operations include a
+  `ui-live-region` status link and mark the changing sections `data-live`.
 
 **Auth** (sign in, sign up, reset, first-run setup): brand and theme only, one
 24rem column.
@@ -172,6 +173,7 @@ events, toasts, icons, money formatting).
 | `ui-password` | password input | Show/hide button inside the field. |
 | `ui-table-filter` | (empty) | Search field that filters a table's rows. |
 | `ui-relative-time` | absolute time | "3 hours ago", full time as tooltip. |
+| `ui-live-region` | page header + `[data-live]` regions | Re-fetches the page every 20s and swaps changed regions; pauses while a form is being edited. |
 | `ui-copy` | button | Copies text and confirms with a toast. |
 | `ui-char-counter` | (empty) | Live count for a textarea's `maxlength`. |
 | `toast()` (in `core.js`) | – | Ink capsule above the tab bar, announced politely, auto-dismissed. |

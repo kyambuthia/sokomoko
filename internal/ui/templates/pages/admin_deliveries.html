@@ -8,16 +8,20 @@
       <h1>Deliveries</h1>
       <p class="page-head__sub">{{ .Description }}</p>
     </div>
+    <div class="row">
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+    </div>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
   {{ template "notice" dict "Kind" "danger" "Text" .DispatchError }}
-  <dl class="stats">
+  <dl class="stats" data-live="delivery-stats">
     <div class="stat"><dt>{{ icon "clock" }} Queued</dt><dd>{{ .Deliveries.QueuedCount }}</dd></div>
     <div class="stat"><dt>{{ icon "settings" }} Processing</dt><dd>{{ .Deliveries.ProcessingCount }}</dd></div>
     <div class="stat"><dt>{{ icon "truck" }} Shipped</dt><dd>{{ .Deliveries.ShippedCount }}</dd></div>
     <div class="stat"><dt>{{ icon "check" }} Delivered</dt><dd>{{ .Deliveries.DeliveredCount }}</dd></div>
   </dl>
 
+  <div class="stack" data-live="delivery-board">
   <section class="stack">
     <div class="row row-between">
       <div class="page-head__title"><h2>Courier dispatch</h2><p class="page-head__sub">Assign only after the partner marks an order as shipped. Couriers see only their assigned orders. Courier counts show active jobs and failed attempts awaiting dispatch; completed and cancelled orders are excluded.</p></div>
@@ -88,5 +92,6 @@
   {{ end }}
   {{ template "pager" .DeliveriesPager }}
   </section>
+  </div>
 </div>
 {{ end }}
