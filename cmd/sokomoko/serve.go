@@ -235,15 +235,6 @@ func buildSMTPSender(cfg config.Config) (*notify.SMTPSender, error) {
 	return emailSender, nil
 }
 
-func buildPasswordResetEmailSender(cfg config.Config) (auth.PasswordResetEmailSender, error) {
-	emailSender, err := buildSMTPSender(cfg)
-	if err != nil || emailSender == nil {
-		return nil, err
-	}
-	resetEmailSender := emailSender.SendPasswordResetEmail
-	return resetEmailSender, nil
-}
-
 func buildServer(cfg config.Config, application *app.App, traffic *app.TrafficCollector) (*httpServer, map[string]struct{}) {
 	readiness := &lifecycle.Readiness{Check: application.Readiness.PingContext}
 	application.Readiness = readiness
