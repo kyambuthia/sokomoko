@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bindOsmPicker, formatLocationPin, parseLocationPin } from "../../internal/ui/static/scripts/ui/osm-map.js";
+
+class FakeHTMLElement {}
+globalThis.HTMLElement = FakeHTMLElement;
+
+const { bindOsmPicker, formatLocationPin, parseLocationPin, UIOsmPickerElement } =
+  await import("../../internal/ui/static/scripts/ui/osm-map.js");
 
 class FakeInput {
   constructor(type = "text") {
@@ -200,4 +205,41 @@ test("the clear button keeps hidden input names unless data-clear-name is set", 
 test("a picker needs both a map and coordinate inputs", () => {
   const root = new FakeRoot({ latInput: new FakeInput(), lngInput: new FakeInput() });
   assert.equal(bindOsmPicker(root), null);
+});
+
+test("UIOsmPickerElement is a custom element that binds on connect and unbinds on disconnect", () => {
+  assert.ok(UIOsmPickerElement.prototype instanceof FakeHTMLElement);
+
+  const map = new FakeMap();
+  const latInput = new FakeInput("hidden");
+  const lngInput = new FakeInput("hidden");
+  const root = new FakeRoot({ map, latInput, lngInput });
+  const element = new UIOsmPickerElement();
+  element.querySelector = (selector) => root.querySelector(selector);
+  element.querySelectorAll = (selector) => root.querySelectorAll(selector);
+
+  element.connectedCallback();
+  assert.ok(element._picker);
+
+  map.emitChange({ lat: -1.25, lng: 36.75 });
+  assert.equal(latInput.value, "-1.250000");
+  assert.equal(lngInput.value, "36.750000");
+  assert.equal(latInput.name, "lat");
+  assert.equal(lngInput.name, "lng");
+
+  latInput.value = "-1.5";
+  lngInput.value = "36.25";
+  latInput.dispatch("change");
+  assert.deepEqual(map.pinCalls, [{ lat: -1.5, lng: 36.25, recenter: true }]);
+
+  element.disconnectedCallback();
+  assert.equal(element._picker, null);
+
+  map.emitChange({ lat: 0, lng: 0 });
+  assert.equal(latInput.value, "-1.500000");
+  assert.equal(lngInput.value, "36.250000");
+
+  lngInput.value = "35";
+  lngInput.dispatch("input");
+  assert.deepEqual(map.pinCalls, [{ lat: -1.5, lng: 36.25, recenter: true }]);
 });
