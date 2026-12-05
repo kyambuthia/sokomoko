@@ -7,6 +7,7 @@ import (
 	"github.com/kyambuthia/sokomoko/internal/money"
 	"html/template"
 	"reflect"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,7 @@ func templateFuncs(demoMode bool) template.FuncMap {
 		"paymentMethod":       PaymentMethodLabel,
 		"initials":            Initials,
 		"field":               field,
+		"hasPrefix":           strings.HasPrefix,
 		"signedIn":            signedIn,
 		"dict":                dict,
 		"json":                toJSON,
