@@ -23,14 +23,14 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
 
 ## Catalog and vendor management
 
-- **Limited product media management.** The partner workspace accepts one
-  optional JPEG or PNG image (up to 900 KB before normalization to 256 KB) and
-  one MP4 or WebM video (up to 10 MiB), stored in PostgreSQL. New uploads
-  replace the previous uploaded file of that type; leaving a file input empty
-  keeps the current upload. Sellers can remove uploaded media. Images cannot
-  be reordered and videos are served as uploaded, without transcoding. Products
-  without an image show a bundled fallback. Deleting a product removes its
-  image and video bytes; past orders retain product records.
+- **Limited product media management.** Products keep up to six JPEG or PNG
+  gallery images (each up to 900 KB before normalization to 256 KB) and one
+  MP4 or WebM video (up to 10 MiB), stored in PostgreSQL. Sellers can list,
+  reorder, and remove gallery images individually through the partner JSON API;
+  removing an image compacts the remaining positions. Videos are served as
+  uploaded, without transcoding. Products without an image show a bundled
+  fallback. Deleting a product removes its image and video bytes; past orders
+  retain product records.
 - **A product's partner cannot be changed after creation.**
 
 ## Services and local discovery
