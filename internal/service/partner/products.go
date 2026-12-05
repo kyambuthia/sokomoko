@@ -57,6 +57,7 @@ type ProductsData struct {
 type ProductImageUpload struct {
 	ContentType string
 	Data        []byte
+	AltText     string
 }
 
 type ProductVideoUpload struct {
@@ -492,8 +493,12 @@ func (s *Service) AddProductImage(ctx context.Context, actor *Actor, productID i
 	if err := validateProductImage(&upload); err != nil {
 		return db.ProductImage{}, err
 	}
+	altText := strings.TrimSpace(upload.AltText)
+	if altText == "" {
+		altText = product.Name
+	}
 	image, err := s.store.AddProductImage(ctx, product.ID, db.ProductImage{
-		AltText:     product.Name,
+		AltText:     altText,
 		ContentType: upload.ContentType,
 		Data:        upload.Data,
 	})

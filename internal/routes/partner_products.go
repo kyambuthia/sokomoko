@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
+	"github.com/kyambuthia/sokomoko/internal/db"
 	partnersvc "github.com/kyambuthia/sokomoko/internal/service/partner"
 	"github.com/kyambuthia/sokomoko/internal/ui"
 )
@@ -36,7 +37,8 @@ type PartnerProductNewData struct {
 	Form           partnersvc.CreateProductInput
 	DefaultName    string
 	CSRFToken      string
-	EditID         int  // set when the form edits an existing product
+	EditID         int // set when the form edits an existing product
+	GalleryImages  []db.ProductImage
 	CanRemoveImage bool // current primary image is a stored upload
 	RemoveImage    bool // redisplay the explicit remove checkbox after a rejected save
 	CanRemoveVideo bool // current product video is stored
@@ -187,11 +189,22 @@ func PartnerProductEdit(a *app.App) http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
+		gallery, err := svc.ListProductImages(r.Context(), actor, id)
+		switch {
+		case errors.Is(err, partnersvc.ErrProductNotFound):
+			http.NotFound(w, r)
+			return
+		case err != nil:
+			slog.ErrorContext(r.Context(), "partner load product gallery", "product_id", id, "error", err)
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
 
 		data := partnerProductNewPage(view.Categories, a.Auth.CSRFToken(r))
 		data.Role, _ = partnerIdentity(r)
 		data.Title = "Edit Product"
 		data.EditID = id
+		data.GalleryImages = gallery
 		imageURL := ui.ProductImageURL(current.ImageURL, current.Name, current.Name, "")
 		data.CanRemoveImage = strings.HasPrefix(current.ImageURL, "/media/product-images/")
 		data.CanRemoveVideo = current.VideoURL != ""
@@ -199,6 +212,13 @@ func PartnerProductEdit(a *app.App) http.HandlerFunc {
 			Price: current.Price, Stock: current.Stock, CategoryID: current.CategoryID, ImageURL: imageURL,
 			VideoURL: current.VideoURL}
 		data.DefaultName = current.Name
+		if flash := popFlash(w, r); flash.Message != "" {
+			if flash.Kind == "danger" {
+				data.Error = flash.Message
+			} else {
+				data.Message = flash.Message
+			}
+		}
 
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			a.Render(w, a.Templates.PartnerProductNew, data)

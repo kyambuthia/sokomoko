@@ -37,6 +37,7 @@ type Product struct {
 	CanMessageSeller bool
 	ImageURL         string
 	ImageAlt         string
+	Images           []db.ProductImage
 	VideoURL         string
 }
 
@@ -286,6 +287,17 @@ func mapProduct(product db.Product) Product {
 	if len(product.Images) > 0 && strings.TrimSpace(product.Images[0].AltText) != "" {
 		alt = product.Images[0].AltText
 	}
+	images := make([]db.ProductImage, 0, len(product.Images))
+	for _, image := range product.Images {
+		if strings.TrimSpace(image.URL) == "" {
+			continue
+		}
+		image.URL = ui.ProductImageURL(image.URL, product.Slug, product.Name, product.Category)
+		if strings.TrimSpace(image.AltText) == "" {
+			image.AltText = product.Name
+		}
+		images = append(images, image)
+	}
 	return Product{
 		ID:            product.ID,
 		Name:          product.Name,
@@ -300,6 +312,7 @@ func mapProduct(product db.Product) Product {
 		PartnerSlug:   product.PartnerSlug,
 		ImageURL:      ui.ProductImageURL(product.PrimaryImage(), product.Slug, product.Name, product.Category),
 		ImageAlt:      alt,
+		Images:        images,
 		VideoURL:      product.VideoURL,
 	}
 }

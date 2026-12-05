@@ -105,5 +105,57 @@
       {{ end }}
     </div>
   </form>
+  {{ if .EditID }}
+  <section class="card stack product-gallery-card" aria-labelledby="product-gallery-title">
+    <div class="stack-sm">
+      <h2 class="section-title" id="product-gallery-title">Product image gallery</h2>
+      <p class="small muted">These images appear in this order. You can add up to 6 gallery images. The primary product image above stays first in the storefront.</p>
+    </div>
+    {{ if .GalleryImages }}
+    <ul class="product-gallery">
+      {{ range $index, $image := .GalleryImages }}
+      <li class="product-gallery__item">
+        <figure class="product-gallery__preview">
+          <img src="{{ $image.URL }}" alt="{{ if $image.AltText }}{{ $image.AltText }}{{ else }}{{ $.DefaultName }}{{ end }}" width="96" height="96" loading="lazy">
+        </figure>
+        <div class="product-gallery__body">
+          <p class="product-gallery__label">{{ if $image.AltText }}{{ $image.AltText }}{{ else }}Gallery image{{ end }}</p>
+          <form action="/products/{{ $.EditID }}/images/reorder" method="POST" class="row product-gallery__actions">
+            <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+            <input type="hidden" name="image_id" value="{{ $image.ID }}">
+            <button class="btn btn-secondary btn-sm" type="submit" name="direction" value="up"{{ if eq $index 0 }} disabled{{ end }} aria-label="Move {{ if $image.AltText }}{{ $image.AltText }}{{ else }}gallery image{{ end }} earlier">Move earlier</button>
+            <button class="btn btn-secondary btn-sm" type="submit" name="direction" value="down" aria-label="Move {{ if $image.AltText }}{{ $image.AltText }}{{ else }}gallery image{{ end }} later">Move later</button>
+          </form>
+          <form action="/products/{{ $.EditID }}/images/{{ $image.ID }}/delete" method="POST" class="inline-form" data-submit-once>
+            <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+            <button class="btn btn-secondary btn-sm" type="submit" aria-label="Remove {{ if $image.AltText }}{{ $image.AltText }}{{ else }}gallery image{{ end }}">{{ icon "trash" }}Remove</button>
+          </form>
+        </div>
+      </li>
+      {{ end }}
+    </ul>
+    {{ else }}
+    <p class="small muted">No gallery images yet.</p>
+    {{ end }}
+    {{ if lt (len .GalleryImages) 6 }}
+    <form action="/products/{{ .EditID }}/images" method="POST" enctype="multipart/form-data" class="form" data-submit-once>
+      <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+      <div class="field">
+        <label class="label" for="gallery-image">Gallery image (JPEG or PNG)</label>
+        <input class="input" type="file" id="gallery-image" name="image" accept="image/jpeg,image/png" required>
+        <p class="hint">Optional. Up to 900 KB before optimization.</p>
+      </div>
+      <div class="field">
+        <label class="label" for="gallery-alt-text">Image description</label>
+        <input class="input" type="text" id="gallery-alt-text" name="alt_text" maxlength="200" placeholder="e.g. Side view of the product">
+        <p class="hint">Optional. Describe the image for customers using screen readers.</p>
+      </div>
+      <div><button class="btn btn-secondary btn-sm" type="submit">{{ icon "plus" }}Add gallery image</button></div>
+    </form>
+    {{ else }}
+    <p class="small muted">This gallery is full. Remove an image before adding another.</p>
+    {{ end }}
+  </section>
+  {{ end }}
 </div>
 {{ end }}
