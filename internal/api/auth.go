@@ -1,29 +1,14 @@
 package api
 
 import (
-	"net"
+	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/auth"
-	"github.com/kyambuthia/sokomoko/internal/domain"
 )
 
 func loginScopeForHost(r *http.Request) (string, []string) {
-	host := strings.ToLower(r.Host)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	switch {
-	case strings.HasPrefix(host, "admin."):
-		return "login:workspace", []string{domain.RoleAdmin, domain.RoleStaff}
-	case strings.HasPrefix(host, "partner."):
-		return "login:workspace", []string{domain.RoleAdmin, domain.RoleStaff, domain.RolePartner}
-	case strings.HasPrefix(host, "courier."):
-		return "login:courier", []string{domain.RoleCourier}
-	default:
-		return "login:user", []string{domain.RoleUser}
-	}
+	return auth.LoginScopeForHost(r.Host)
 }
 
 func (h *Handler) authLogin(w http.ResponseWriter, r *http.Request) {
@@ -32,17 +17,29 @@ func (h *Handler) authLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
+		Username     string `json:"username"`
+		Password     string `json:"password"`
+		MFAToken     string `json:"mfa_token"`
+		TOTPCode     string `json:"totp_code"`
+		RecoveryCode string `json:"recovery_code"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
 		return
 	}
-	scope, roles := loginScopeForHost(r)
-	user, csrfToken, status, errCode, errMsg := h.app.Auth.LoginAPI(r.Context(), w, r, input.Username, input.Password, scope, roles)
-	if errCode != "" {
-		writeError(w, status, errCode, errMsg)
+	user, csrfToken, err := h.app.Auth.LoginAPIWithMFA(w, r, input.Username, input.Password, input.MFAToken, input.TOTPCode, input.RecoveryCode)
+	if err != nil {
+		var mfaErr *auth.MFAChallengeError
+		if errors.As(err, &mfaErr) {
+			writeMFARequired(w, mfaErr.Token)
+			return
+		}
+		var apiErr *auth.LoginAPIError
+		if errors.As(err, &apiErr) {
+			writeError(w, apiErr.Status, apiErr.Code, apiErr.Message)
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "login_failed", "Unable to sign in")
 		return
 	}
 	writeData(w, http.StatusOK, authUserDTO{

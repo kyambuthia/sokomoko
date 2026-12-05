@@ -77,9 +77,10 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
   to the token's user and only then returns that user's address, so a leaked
   token can verify or change another account even when submitted from a
   different signed-in session.
-- TOTP protects the HTML sign-in flows, including one-time recovery codes, but
-  `POST /api/v1/auth/login` still issues a session after a correct password
-  without checking TOTP (`auth.LoginAPI`). API password sign-in can bypass MFA.
+- TOTP protects the HTML sign-in flows and `POST /api/v1/auth/login`, including
+  one-time recovery codes. API password sign-in returns a short-lived
+  `mfa_token` challenge and does not create a session until a TOTP or recovery
+  code is verified.
 - TOTP setup and disable require only an authenticated session or API token.
   They do not ask for the current password or a current TOTP code, so a stolen
   session can change the second factor. There is no endpoint to list or

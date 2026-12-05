@@ -42,6 +42,21 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, errorEnvelope{Error: errorBody{Code: code, Message: message}})
 }
 
+type mfaRequiredEnvelope struct {
+	Error    errorBody `json:"error"`
+	MFAToken string    `json:"mfa_token"`
+}
+
+func writeMFARequired(w http.ResponseWriter, token string) {
+	writeJSON(w, http.StatusUnauthorized, mfaRequiredEnvelope{
+		Error: errorBody{
+			Code:    "mfa_required",
+			Message: "Multi-factor authentication code required",
+		},
+		MFAToken: token,
+	})
+}
+
 func methodNotAllowed(w http.ResponseWriter, allowed ...string) {
 	w.Header().Set("Allow", strings.Join(allowed, ", "))
 	writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")

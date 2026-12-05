@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -199,6 +200,204 @@ func TestLogin_RejectsInvalidAndExpiredMFAToken(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoginAPIWithMFA_TOTPChallengeDoesNotCreateSession(t *testing.T) {
+	clearAuthTables()
+	user := createTestUser("apitotp", "apitotp@example.com", "password123", domain.RoleUser)
+	enableTestTOTP(t, user)
+	svc := newTestService(Config{})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	req.RemoteAddr = "198.51.100.40:1234"
+	rr := httptest.NewRecorder()
+	gotUser, csrfToken, err := svc.LoginAPIWithMFA(rr, req, user.Username, "password123", "", "", "")
+	if !errors.Is(err, ErrMFARequired) {
+		t.Fatalf("LoginAPIWithMFA error = %v, want ErrMFARequired", err)
+	}
+	var challenge *MFAChallengeError
+	if !errors.As(err, &challenge) || challenge.Token == "" {
+		t.Fatalf("LoginAPIWithMFA error = %v, want a non-empty MFA challenge", err)
+	}
+	if gotUser != nil || csrfToken != "" {
+		t.Fatalf("LoginAPIWithMFA returned user=%+v csrf=%q before MFA", gotUser, csrfToken)
+	}
+	if sessionCookieFromRecorder(rr) != nil {
+		t.Fatal("password step must not issue a session cookie before MFA")
+	}
+	if got := countUserSessions(t, user.ID); got != 0 {
+		t.Fatalf("sessions=%d, want 0 before MFA", got)
+	}
+
+	legacyReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	legacyReq.RemoteAddr = "198.51.100.41:1234"
+	legacyRR := httptest.NewRecorder()
+	_, _, status, code, _ := svc.LoginAPI(t.Context(), legacyRR, legacyReq, user.Username, "password123", "login:user", []string{domain.RoleUser})
+	if status != http.StatusUnauthorized || code != "mfa_required" {
+		t.Fatalf("LoginAPI status=%d code=%q, want 401 mfa_required", status, code)
+	}
+	if sessionCookieFromRecorder(legacyRR) != nil {
+		t.Fatal("legacy LoginAPI must not bypass MFA")
+	}
+	if got := countUserSessions(t, user.ID); got != 0 {
+		t.Fatalf("sessions after legacy LoginAPI=%d, want 0", got)
+	}
+}
+
+func TestLoginAPIWithMFA_TOTPCodeCompletesLoginAndRejectsReplay(t *testing.T) {
+	clearAuthTables()
+	user := createTestUser("apitotpstep2", "apitotpstep2@example.com", "password123", domain.RoleUser)
+	secret := enableTestTOTP(t, user)
+	svc := newTestService(Config{})
+
+	challenge := loginAPIChallenge(t, svc, user.Username, "password123")
+	code, err := GenerateTOTPCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("GenerateTOTPCode: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	req.RemoteAddr = "198.51.100.42:1234"
+	rr := httptest.NewRecorder()
+	gotUser, csrfToken, err := svc.LoginAPIWithMFA(rr, req, "", "", challenge, code, "")
+	if err != nil {
+		t.Fatalf("LoginAPIWithMFA second step: %v", err)
+	}
+	if gotUser == nil || gotUser.ID != user.ID || csrfToken == "" {
+		t.Fatalf("second step returned user=%+v csrf=%q", gotUser, csrfToken)
+	}
+	if sessionCookieFromRecorder(rr) == nil {
+		t.Fatal("expected a session cookie after a valid TOTP code")
+	}
+	if got := countUserSessions(t, user.ID); got != 1 {
+		t.Fatalf("sessions=%d, want 1", got)
+	}
+
+	replayReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	replayReq.RemoteAddr = "198.51.100.43:1234"
+	replayRR := httptest.NewRecorder()
+	if _, _, err := svc.LoginAPIWithMFA(replayRR, replayReq, "", "", challenge, code, ""); err == nil {
+		t.Fatal("replayed TOTP code unexpectedly succeeded")
+	}
+	if sessionCookieFromRecorder(replayRR) != nil {
+		t.Fatal("replayed TOTP code must not issue another session cookie")
+	}
+	if got := countUserSessions(t, user.ID); got != 1 {
+		t.Fatalf("sessions after replay=%d, want 1", got)
+	}
+}
+
+func TestLoginAPIWithMFA_RecoveryCodeIsSingleUse(t *testing.T) {
+	clearAuthTables()
+	user := createTestUser("apirecovery", "apirecovery@example.com", "password123", domain.RoleUser)
+	enableTestTOTP(t, user)
+	plain, hashes, err := GenerateRecoveryCodes(1)
+	if err != nil {
+		t.Fatalf("GenerateRecoveryCodes: %v", err)
+	}
+	if err := testStore.ReplaceRecoveryCodes(t.Context(), user.ID, hashes); err != nil {
+		t.Fatalf("ReplaceRecoveryCodes: %v", err)
+	}
+	svc := newTestService(Config{})
+
+	challenge := loginAPIChallenge(t, svc, user.Username, "password123")
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	req.RemoteAddr = "198.51.100.44:1234"
+	rr := httptest.NewRecorder()
+	if _, csrfToken, err := svc.LoginAPIWithMFA(rr, req, "", "", challenge, "", plain[0]); err != nil || csrfToken == "" {
+		t.Fatalf("recovery login: csrf=%q err=%v", csrfToken, err)
+	}
+	if sessionCookieFromRecorder(rr) == nil {
+		t.Fatal("expected a session cookie after a valid recovery code")
+	}
+	if got := countUserSessions(t, user.ID); got != 1 {
+		t.Fatalf("sessions=%d, want 1", got)
+	}
+
+	replayReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	replayReq.RemoteAddr = "198.51.100.45:1234"
+	replayRR := httptest.NewRecorder()
+	if _, _, err := svc.LoginAPIWithMFA(replayRR, replayReq, "", "", challenge, "", plain[0]); err == nil {
+		t.Fatal("replayed recovery code unexpectedly succeeded")
+	}
+	if sessionCookieFromRecorder(replayRR) != nil {
+		t.Fatal("replayed recovery code must not issue another session cookie")
+	}
+	if got := countUserSessions(t, user.ID); got != 1 {
+		t.Fatalf("sessions after recovery replay=%d, want 1", got)
+	}
+}
+
+func TestLoginAPIWithMFA_RejectsInvalidCodeWithoutSession(t *testing.T) {
+	clearAuthTables()
+	user := createTestUser("apiinvalidmfa", "apiinvalidmfa@example.com", "password123", domain.RoleUser)
+	enableTestTOTP(t, user)
+	svc := newTestService(Config{})
+
+	for _, tc := range []struct {
+		name         string
+		mfaToken     string
+		totpCode     string
+		recoveryCode string
+	}{
+		{name: "invalid code with password", totpCode: "not-a-code"},
+		{name: "invalid second-step code", mfaToken: "not-a-token", totpCode: "not-a-code"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+			req.RemoteAddr = "198.51.100.46:1234"
+			rr := httptest.NewRecorder()
+			username, password := user.Username, "password123"
+			if tc.mfaToken != "" {
+				username, password = "", ""
+			}
+			if _, _, err := svc.LoginAPIWithMFA(rr, req, username, password, tc.mfaToken, tc.totpCode, tc.recoveryCode); err == nil {
+				t.Fatal("invalid MFA code unexpectedly succeeded")
+			}
+			if sessionCookieFromRecorder(rr) != nil {
+				t.Fatal("invalid MFA code must not issue a session cookie")
+			}
+			if got := countUserSessions(t, user.ID); got != 0 {
+				t.Fatalf("sessions=%d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestLoginAPIWithMFA_NonTOTPLoginStillSucceeds(t *testing.T) {
+	clearAuthTables()
+	user := createTestUser("apinototp", "apinototp@example.com", "password123", domain.RoleUser)
+	svc := newTestService(Config{})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	req.RemoteAddr = "198.51.100.47:1234"
+	rr := httptest.NewRecorder()
+	gotUser, csrfToken, err := svc.LoginAPIWithMFA(rr, req, user.Username, "password123", "", "", "")
+	if err != nil {
+		t.Fatalf("LoginAPIWithMFA: %v", err)
+	}
+	if gotUser == nil || gotUser.ID != user.ID || csrfToken == "" {
+		t.Fatalf("LoginAPIWithMFA returned user=%+v csrf=%q", gotUser, csrfToken)
+	}
+	if sessionCookieFromRecorder(rr) == nil {
+		t.Fatal("expected a session cookie for a non-TOTP login")
+	}
+	if got := countUserSessions(t, user.ID); got != 1 {
+		t.Fatalf("sessions=%d, want 1", got)
+	}
+}
+
+func loginAPIChallenge(t *testing.T, svc *Service, username, password string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	req.RemoteAddr = "198.51.100.48:1234"
+	rr := httptest.NewRecorder()
+	_, _, err := svc.LoginAPIWithMFA(rr, req, username, password, "", "", "")
+	var challenge *MFAChallengeError
+	if !errors.As(err, &challenge) || challenge.Token == "" {
+		t.Fatalf("LoginAPIWithMFA challenge error = %v", err)
+	}
+	return challenge.Token
 }
 
 func mfaLoginTemplate(t *testing.T) *template.Template {
