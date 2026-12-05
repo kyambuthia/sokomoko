@@ -9,6 +9,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -50,6 +51,14 @@ type store interface {
 	OwnService(context.Context, int, int) (*db.ServiceListing, error)
 	OwnServicesByState(context.Context, int, string, int, int) ([]db.ServiceListing, int, error)
 	SaveService(context.Context, int, db.ServiceListing) (*db.ServiceListing, error)
+	SaveServiceImage(context.Context, int, int, string, []byte) error
+	DeleteServiceImage(context.Context, int, int) error
+	GetServiceImageBySlug(context.Context, string) (string, []byte, time.Time, error)
+	GetServiceImageForOwner(context.Context, int, int) (string, []byte, time.Time, error)
+}
+
+type partnerIDResolver interface {
+	PartnerIDForUser(context.Context, int) (int, error)
 }
 type Service struct {
 	store    store
@@ -127,6 +136,82 @@ func (s *Service) Edit(ctx context.Context, a *Actor, id int) (*db.ServiceListin
 		return nil, db.ErrServiceNotFound
 	}
 	return s.store.OwnService(ctx, a.ID, id)
+}
+
+// partnerID resolves the active partner workspace for an actor. The database
+// scopes image writes by partner ID rather than user ID, matching SaveService.
+func (s *Service) partnerID(ctx context.Context, a *Actor) (int, error) {
+	if !validActor(a) {
+		return 0, ErrForbidden
+	}
+	resolver, ok := s.store.(partnerIDResolver)
+	if !ok {
+		return a.ID, nil
+	}
+	partnerID, err := resolver.PartnerIDForUser(ctx, a.ID)
+	if err != nil {
+		return 0, err
+	}
+	if partnerID <= 0 {
+		return 0, ErrForbidden
+	}
+	return partnerID, nil
+}
+
+func validImage(contentType string, data []byte) bool {
+	return len(data) > 0 && oneOf(contentType, "image/jpeg", "image/png")
+}
+
+func (s *Service) SaveImage(ctx context.Context, a *Actor, listingID int, contentType string, data []byte) error {
+	if !validActor(a) {
+		return ErrForbidden
+	}
+	if listingID <= 0 {
+		return db.ErrServiceNotFound
+	}
+	if !validImage(contentType, data) {
+		return ErrInvalid
+	}
+	partnerID, err := s.partnerID(ctx, a)
+	if err != nil {
+		return err
+	}
+	return s.store.SaveServiceImage(ctx, partnerID, listingID, contentType, data)
+}
+
+func (s *Service) DeleteImage(ctx context.Context, a *Actor, listingID int) error {
+	if !validActor(a) {
+		return ErrForbidden
+	}
+	if listingID <= 0 {
+		return db.ErrServiceNotFound
+	}
+	partnerID, err := s.partnerID(ctx, a)
+	if err != nil {
+		return err
+	}
+	return s.store.DeleteServiceImage(ctx, partnerID, listingID)
+}
+
+func (s *Service) PublicImage(ctx context.Context, listingSlug string) (string, []byte, time.Time, error) {
+	if !slug.ValidWithMaxLength(listingSlug, maxServiceSlugLength) {
+		return "", nil, time.Time{}, db.ErrServiceNotFound
+	}
+	return s.store.GetServiceImageBySlug(ctx, listingSlug)
+}
+
+func (s *Service) OwnerImage(ctx context.Context, a *Actor, listingID int) (string, []byte, time.Time, error) {
+	if !validActor(a) {
+		return "", nil, time.Time{}, ErrForbidden
+	}
+	if listingID <= 0 {
+		return "", nil, time.Time{}, db.ErrServiceNotFound
+	}
+	partnerID, err := s.partnerID(ctx, a)
+	if err != nil {
+		return "", nil, time.Time{}, err
+	}
+	return s.store.GetServiceImageForOwner(ctx, partnerID, listingID)
 }
 
 func (s *Service) Save(ctx context.Context, a *Actor, id int, in Input) (*db.ServiceListing, error) {
