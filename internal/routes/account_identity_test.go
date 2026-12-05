@@ -1,0 +1,269 @@
+package routes
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/kyambuthia/sokomoko/internal/app"
+	"github.com/kyambuthia/sokomoko/internal/auth"
+	"github.com/kyambuthia/sokomoko/internal/db"
+	"github.com/kyambuthia/sokomoko/internal/domain"
+	accountsvc "github.com/kyambuthia/sokomoko/internal/service/account"
+	"github.com/kyambuthia/sokomoko/internal/ui"
+)
+
+type stubIdentityAccountService struct {
+	app.AccountService
+
+	confirmExpectedUserID int
+	confirmToken          string
+	confirmResultUserID   int
+	confirmEmail          string
+	confirmErr            error
+
+	disablePassword string
+	disableErr      error
+
+	regeneratePassword string
+	regenerateCodes    []string
+	regenerateErr      error
+
+	totpEnabled bool
+}
+
+func (s *stubIdentityAccountService) OrdersForUserPage(context.Context, int, int, int) ([]accountsvc.Order, int, error) {
+	return nil, 0, nil
+}
+
+func (s *stubIdentityAccountService) GetProfile(_ context.Context, userID int) (*accountsvc.Profile, error) {
+	return &accountsvc.Profile{
+		ID:          userID,
+		Username:    "alice",
+		Email:       "alice@example.com",
+		Role:        domain.RoleUser,
+		TOTPEnabled: s.totpEnabled,
+	}, nil
+}
+
+func (s *stubIdentityAccountService) ConfirmEmailVerificationForUser(_ context.Context, expectedUserID int, rawToken string) (int, string, error) {
+	s.confirmExpectedUserID = expectedUserID
+	s.confirmToken = rawToken
+	return s.confirmResultUserID, s.confirmEmail, s.confirmErr
+}
+
+func (s *stubIdentityAccountService) DisableTOTPWithPassword(_ context.Context, _ int, currentPassword string) error {
+	s.disablePassword = currentPassword
+	return s.disableErr
+}
+
+func (s *stubIdentityAccountService) RegenerateRecoveryCodes(_ context.Context, _ int, currentPassword string) ([]string, error) {
+	s.regeneratePassword = currentPassword
+	return s.regenerateCodes, s.regenerateErr
+}
+
+func identityTestApp(t *testing.T, svc *stubIdentityAccountService) *app.App {
+	t.Helper()
+	tmpls, err := ui.ParseTemplatesWithDemo(false)
+	if err != nil {
+		t.Fatalf("ParseTemplatesWithDemo: %v", err)
+	}
+	return &app.App{
+		Account:   svc,
+		Auth:      &stubAccountAuth{revokeOK: true},
+		Templates: tmpls,
+	}
+}
+
+func identityRequest(method, target string, form url.Values, userID int) *http.Request {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req := httptest.NewRequest(method, target, body)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	return req.WithContext(auth.ContextWithUser(req.Context(), &db.User{
+		ID:       userID,
+		Username: "alice",
+		Email:    "alice@example.com",
+		Role:     domain.RoleUser,
+	}))
+}
+
+func identityFlashFromResponse(rec *httptest.ResponseRecorder) Flash {
+	req := httptest.NewRequest(http.MethodGet, "/account", nil)
+	for _, cookie := range rec.Result().Cookies() {
+		req.AddCookie(cookie)
+	}
+	return popFlash(httptest.NewRecorder(), req)
+}
+
+func TestAccountEmailConfirmUsesSignedInUserScope(t *testing.T) {
+	t.Run("mismatched token is rejected", func(t *testing.T) {
+		svc := &stubIdentityAccountService{confirmResultUserID: 0}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		AccountEmailConfirm(a)(rec, identityRequest(http.MethodGet, "/account/email/confirm?token=tok-other", nil, 7))
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /account/email/confirm code=%d, want 200", rec.Code)
+		}
+		if svc.confirmExpectedUserID != 7 {
+			t.Fatalf("expected user id passed to service=%d, want 7", svc.confirmExpectedUserID)
+		}
+		if svc.confirmToken != "tok-other" {
+			t.Fatalf("token passed to service=%q, want tok-other", svc.confirmToken)
+		}
+		if !strings.Contains(rec.Body.String(), "invalid or has expired") {
+			t.Fatalf("expected invalid token message in response")
+		}
+	})
+
+	t.Run("matching token is confirmed", func(t *testing.T) {
+		svc := &stubIdentityAccountService{confirmResultUserID: 7, confirmEmail: "alice@example.com"}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		AccountEmailConfirm(a)(rec, identityRequest(http.MethodGet, "/account/email/confirm?token=tok-own", nil, 7))
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /account/email/confirm code=%d, want 200", rec.Code)
+		}
+		if svc.confirmExpectedUserID != 7 || svc.confirmToken != "tok-own" {
+			t.Fatalf("service called with user=%d token=%q, want 7/tok-own", svc.confirmExpectedUserID, svc.confirmToken)
+		}
+		if !strings.Contains(rec.Body.String(), "alice@example.com") || !strings.Contains(rec.Body.String(), "is verified") {
+			t.Fatalf("expected confirmed email message in response")
+		}
+	})
+}
+
+func TestAccountMFADisableRequiresCurrentPassword(t *testing.T) {
+	t.Run("wrong password", func(t *testing.T) {
+		svc := &stubIdentityAccountService{disableErr: accountsvc.ErrInvalidPassword}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"current_password": {"wrong-password"}}
+		AccountMFADisable(a)(rec, identityRequest(http.MethodPost, "/account/mfa/disable", form, 7))
+
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/account" {
+			t.Fatalf("POST /account/mfa/disable code=%d location=%q, want 302 /account", rec.Code, rec.Header().Get("Location"))
+		}
+		if svc.disablePassword != "wrong-password" {
+			t.Fatalf("DisableTOTPWithPassword password=%q, want wrong-password", svc.disablePassword)
+		}
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "danger" || !strings.Contains(strings.ToLower(flash.Message), "current password is incorrect") {
+			t.Fatalf("flash=%+v, want danger message about incorrect current password", flash)
+		}
+	})
+
+	t.Run("right password", func(t *testing.T) {
+		svc := &stubIdentityAccountService{}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"current_password": {"correct-password"}}
+		AccountMFADisable(a)(rec, identityRequest(http.MethodPost, "/account/mfa/disable", form, 7))
+
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/account" {
+			t.Fatalf("POST /account/mfa/disable code=%d location=%q, want 302 /account", rec.Code, rec.Header().Get("Location"))
+		}
+		if svc.disablePassword != "correct-password" {
+			t.Fatalf("DisableTOTPWithPassword password=%q, want correct-password", svc.disablePassword)
+		}
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "success" || !strings.Contains(flash.Message, "disabled") {
+			t.Fatalf("flash=%+v, want success message about disabled TOTP", flash)
+		}
+	})
+}
+
+func TestAccountMFARecoveryCodes(t *testing.T) {
+	t.Run("wrong password", func(t *testing.T) {
+		svc := &stubIdentityAccountService{regenerateErr: accountsvc.ErrInvalidPassword}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"current_password": {"wrong-password"}}
+		AccountMFARecoveryCodes(a)(rec, identityRequest(http.MethodPost, "/account/mfa/recovery-codes", form, 7))
+
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/account" {
+			t.Fatalf("POST /account/mfa/recovery-codes code=%d location=%q, want 302 /account", rec.Code, rec.Header().Get("Location"))
+		}
+		if svc.regeneratePassword != "wrong-password" {
+			t.Fatalf("RegenerateRecoveryCodes password=%q, want wrong-password", svc.regeneratePassword)
+		}
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "danger" || !strings.Contains(strings.ToLower(flash.Message), "current password is incorrect") {
+			t.Fatalf("flash=%+v, want danger message about incorrect current password", flash)
+		}
+	})
+
+	t.Run("TOTP not enabled", func(t *testing.T) {
+		svc := &stubIdentityAccountService{regenerateErr: accountsvc.ErrTOTPNotEnabled}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"current_password": {"correct-password"}}
+		AccountMFARecoveryCodes(a)(rec, identityRequest(http.MethodPost, "/account/mfa/recovery-codes", form, 7))
+
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/account" {
+			t.Fatalf("POST /account/mfa/recovery-codes code=%d location=%q, want 302 /account", rec.Code, rec.Header().Get("Location"))
+		}
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "danger" || !strings.Contains(strings.ToLower(flash.Message), "not enabled") {
+			t.Fatalf("flash=%+v, want danger message about TOTP not enabled", flash)
+		}
+	})
+
+	t.Run("success shows codes once", func(t *testing.T) {
+		svc := &stubIdentityAccountService{
+			totpEnabled:     true,
+			regenerateCodes: []string{"aaaa-bbbb", "cccc-dddd"},
+		}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"current_password": {"correct-password"}}
+		AccountMFARecoveryCodes(a)(rec, identityRequest(http.MethodPost, "/account/mfa/recovery-codes", form, 7))
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST /account/mfa/recovery-codes code=%d, want 200", rec.Code)
+		}
+		if svc.regeneratePassword != "correct-password" {
+			t.Fatalf("RegenerateRecoveryCodes password=%q, want correct-password", svc.regeneratePassword)
+		}
+		body := rec.Body.String()
+		for _, code := range svc.regenerateCodes {
+			if !strings.Contains(body, code) {
+				t.Fatalf("expected recovery code %q in rendered account page", code)
+			}
+		}
+		if !strings.Contains(body, "New recovery codes generated") {
+			t.Fatalf("expected success flash about new recovery codes")
+		}
+	})
+
+	t.Run("service errors bubble up as server errors", func(t *testing.T) {
+		svc := &stubIdentityAccountService{regenerateErr: errors.New("boom")}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"current_password": {"correct-password"}}
+		AccountMFARecoveryCodes(a)(rec, identityRequest(http.MethodPost, "/account/mfa/recovery-codes", form, 7))
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("POST /account/mfa/recovery-codes code=%d, want 500", rec.Code)
+		}
+	})
+}

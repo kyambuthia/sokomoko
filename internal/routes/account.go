@@ -460,7 +460,15 @@ func AccountEmailConfirm(a *app.App) http.HandlerFunc {
 			return
 		}
 
-		userID, verifiedEmail, err := a.Account.ConfirmEmailVerification(r.Context(), token)
+		signedInUserID, ok := requestUserID(r)
+		if !ok || signedInUserID <= 0 {
+			data.Error = "Sign in to confirm your email address."
+			data.ShowForm = true
+			a.Render(w, a.Templates.EmailConfirm, data)
+			return
+		}
+
+		userID, verifiedEmail, err := a.Account.ConfirmEmailVerificationForUser(r.Context(), signedInUserID, token)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "confirm email verification", "error", err)
 			serverError(w, r)
@@ -563,7 +571,8 @@ func AccountMFAConfirm(a *app.App) http.HandlerFunc {
 	}
 }
 
-// AccountMFADisable turns off TOTP and removes the user's recovery codes.
+// AccountMFADisable turns off TOTP and removes the user's recovery codes after
+// re-verifying the user's current password.
 func AccountMFADisable(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -575,12 +584,71 @@ func AccountMFADisable(a *app.App) http.HandlerFunc {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if err := a.Account.DisableTOTP(r.Context(), userID); err != nil {
+		if err := r.ParseForm(); err != nil {
+			redirectWithFlash(w, r, "/account", "danger", "Invalid form submission.")
+			return
+		}
+		currentPassword := r.PostForm.Get("current_password")
+		err := a.Account.DisableTOTPWithPassword(r.Context(), userID, currentPassword)
+		switch {
+		case err == nil:
+		case errors.Is(err, accountsvc.ErrInvalidPassword):
+			redirectWithFlash(w, r, "/account", "danger", "That current password is incorrect. Two-factor authentication was not disabled.")
+			return
+		case errors.Is(err, accountsvc.ErrUserNotFound):
+			http.NotFound(w, r)
+			return
+		default:
 			slog.ErrorContext(r.Context(), "disable TOTP", "error", err)
 			serverError(w, r)
 			return
 		}
 		redirectWithFlash(w, r, "/account", "success", "Two-factor authentication disabled.")
+	}
+}
+
+// AccountMFARecoveryCodes rotates the user's recovery codes after re-verifying
+// their current password. The fresh codes are shown once.
+func AccountMFARecoveryCodes(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		userID, ok := requestUserID(r)
+		if !ok || userID <= 0 {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			redirectWithFlash(w, r, "/account", "danger", "Invalid form submission.")
+			return
+		}
+		currentPassword := r.PostForm.Get("current_password")
+		recoveryCodes, err := a.Account.RegenerateRecoveryCodes(r.Context(), userID, currentPassword)
+		switch {
+		case err == nil:
+		case errors.Is(err, accountsvc.ErrInvalidPassword):
+			redirectWithFlash(w, r, "/account", "danger", "That current password is incorrect. Your recovery codes were not changed.")
+			return
+		case errors.Is(err, accountsvc.ErrTOTPNotEnabled):
+			redirectWithFlash(w, r, "/account", "danger", "Two-factor authentication is not enabled, so there are no recovery codes to regenerate.")
+			return
+		case errors.Is(err, accountsvc.ErrUserNotFound):
+			http.NotFound(w, r)
+			return
+		default:
+			slog.ErrorContext(r.Context(), "regenerate recovery codes", "error", err)
+			serverError(w, r)
+			return
+		}
+		data, ok := loadAccountPageData(a, w, r)
+		if !ok {
+			return
+		}
+		data.Flash = Flash{Kind: "success", Message: "New recovery codes generated. Save them now; they will not be shown again."}
+		data.RecoveryCodes = recoveryCodes
+		a.Render(w, a.Templates.Account, data)
 	}
 }
 
