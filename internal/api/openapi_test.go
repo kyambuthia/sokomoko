@@ -41,7 +41,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if doc.Components.SecuritySchemes["sessionCookie"] == nil || doc.Components.SecuritySchemes["csrfToken"] == nil {
 		t.Fatalf("expected sessionCookie and csrfToken securitySchemes, got %+v", doc.Components.SecuritySchemes)
 	}
-	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceBookingRequest"} {
+	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch"} {
 		if doc.Components.Schemas[key] == nil {
 			t.Fatalf("expected components.schemas.%s", key)
 		}
@@ -60,13 +60,15 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		{"/api/v1/cart/items/{id}", "patch"},
 		{"/api/v1/checkout/{token}/place-order", "post"},
 		{"/api/v1/services/{slug}/bookings", "post"},
+		{"/api/v1/partner/services/{id}/resources", "post"},
+		{"/api/v1/partner/services/{id}/resources/{resourceID}", "patch"},
 	} {
 		op := doc.Paths[tc.path][tc.method].(map[string]any)
 		if op["requestBody"] == nil {
 			t.Fatalf("%s %s missing requestBody", tc.method, tc.path)
 		}
 	}
-	for _, key := range []string{"SlugParam", "IdParam", "TokenParam", "PageParam", "LimitParam"} {
+	for _, key := range []string{"SlugParam", "IdParam", "ResourceIDParam", "ResourceIDQueryParam", "TokenParam", "PageParam", "LimitParam"} {
 		if doc.Components.Parameters[key] == nil {
 			t.Fatalf("missing parameter %s", key)
 		}

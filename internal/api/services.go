@@ -9,6 +9,16 @@ import (
 	directorysvc "github.com/kyambuthia/sokomoko/internal/service/directory"
 )
 
+type serviceResourceDTO struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type serviceDetailDTO struct {
+	directorysvc.ServiceListing
+	Resources *[]serviceResourceDTO `json:"resources,omitempty"`
+}
+
 func serviceActor(r *http.Request) *directorysvc.Actor {
 	u := auth.GetUserFromContext(r.Context())
 	if u == nil {
@@ -94,7 +104,20 @@ func (h *Handler) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeData(w, http.StatusOK, v)
+	dto := serviceDetailDTO{ServiceListing: *v}
+	if h.app.Bookings != nil {
+		resources, err := h.app.Bookings.ListResources(r.Context(), v.ID, false)
+		if err != nil {
+			writeServiceBookingError(w, err)
+			return
+		}
+		items := make([]serviceResourceDTO, 0, len(resources))
+		for _, resource := range resources {
+			items = append(items, serviceResourceDTO{ID: resource.ID, Name: resource.Name})
+		}
+		dto.Resources = &items
+	}
+	writeData(w, http.StatusOK, dto)
 }
 func (h *Handler) ownServices(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {

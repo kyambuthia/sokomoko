@@ -216,15 +216,18 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /catalog/products` | public | Paginated product list: `{items, page, limit, total, has_more}`; items include `store_name` and `store_slug` when attached to a partner store |
 | `GET /catalog/products/<slug>` | public | One product (includes `store_name` and `store_slug` when attached to a partner store) |
 | `GET /catalog/services?q=&category=&area=&delivery_mode=&partner_id=&has_hours=` | public | Published services; optional `has_hours=true` filter; `{items, page, limit, total}`; limit 1–50, page 1–1000 |
-| `GET /catalog/services/<slug>` | public | Published service details; 404 for private, archived or suspended-shop listings |
-| `GET /catalog/services/<slug>/availability?date=YYYY-MM-DD` | public | Advisory 15-minute local start suggestions; includes listing version and timezone; booking requests recheck availability |
-| `POST /services/<slug>/bookings` | customer | Request {`starts_at_local, listing_version, idempotency_key`}; `201` with a booking snapshot; conflicts and unavailability return `409`; disabled in demo mode |
+| `GET /catalog/services/<slug>` | public | Published service details, including active bookable `resources` as `{id, name}`; 404 for private, archived or suspended-shop listings |
+| `GET /catalog/services/<slug>/availability?date=YYYY-MM-DD&resource_id=` | public | Advisory 15-minute local start suggestions for an optional resource; includes listing version and timezone; booking requests recheck availability |
+| `POST /services/<slug>/bookings` | customer | Request {`starts_at_local, listing_version, idempotency_key, resource_id?`}; `201` with a booking snapshot including `resource_id` and `resource_name`; conflicts and unavailability return `409`; disabled in demo mode |
 | `GET /account/service-bookings?page=&limit=` | customer | Own appointment requests, paginated |
 | `POST /account/service-bookings/<id>/cancel?version=` | customer | Cancel own future requested or confirmed appointment; returns `204` |
 | `GET /partner/services` | partner | Own shop listings including drafts; paginated |
 | `POST /partner/services` | partner | Create listing, version 0; owner derived from session |
 | `GET /partner/services/<id>` | partner | Own editable listing; another shop returns 404 |
 | `PATCH /partner/services/<id>` | partner | Full editable field replacement plus current version; stale version returns 409 |
+| `GET /partner/services/<id>/resources` | partner | Own listing's active and inactive resources, in stable order |
+| `POST /partner/services/<id>/resources` | partner | Create a resource from `{name}`; returns `201` with the resource |
+| `PATCH /partner/services/<id>/resources/<resourceID>` | partner | Rename or activate/deactivate a resource with `{name?, active?}`; deactivating the last active resource returns `409 last_active_resource` |
 | `GET /partner/service-bookings?page=&limit=` | partner | Own shop appointment queue, paginated |
 | `POST /partner/service-bookings/<id>/status` | partner | Update with {action, version}; supports confirm, reject, cancel, start, complete and no_show; returns 204 |
 | `GET /catalog/search?q=&category=` | public | Paginated product search; category may be used without `q`; `{items, page, limit, total, has_more}` |

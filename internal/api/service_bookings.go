@@ -18,7 +18,18 @@ func (h *Handler) serviceAvailability(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	availability, err := h.app.Bookings.Availability(r.Context(), r.PathValue("slug"), r.URL.Query().Get("date"))
+	var resourceID int64
+	if raw := strings.TrimSpace(r.URL.Query().Get("resource_id")); raw != "" {
+		var err error
+		resourceID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || resourceID < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_resource_id", "Resource id must be a non-negative integer")
+			return
+		}
+	}
+	availability, err := h.app.Bookings.AvailabilityForResource(
+		r.Context(), r.PathValue("slug"), r.URL.Query().Get("date"), resourceID,
+	)
 	switch {
 	case errors.Is(err, bookingsvc.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "invalid_date", "A valid service slug and date in YYYY-MM-DD format are required")
@@ -63,12 +74,12 @@ func (h *Handler) createServiceBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var fields map[string]json.RawMessage
-	if err := decodeJSON(r, &fields); err != nil || len(fields) != 3 {
-		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must include starts_at_local, listing_version, and idempotency_key")
+	if err := decodeJSON(r, &fields); err != nil || (len(fields) != 3 && len(fields) != 4) {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must include starts_at_local, listing_version, and idempotency_key; resource_id is optional")
 		return
 	}
 	for key := range fields {
-		if key != "starts_at_local" && key != "listing_version" && key != "idempotency_key" {
+		if key != "starts_at_local" && key != "listing_version" && key != "idempotency_key" && key != "resource_id" {
 			writeError(w, http.StatusBadRequest, "invalid_json", "Request body includes unsupported appointment fields")
 			return
 		}
@@ -77,6 +88,7 @@ func (h *Handler) createServiceBooking(w http.ResponseWriter, r *http.Request) {
 		StartsAtLocal  string
 		ListingVersion int
 		IdempotencyKey string
+		ResourceID     int64
 	}
 	if json.Unmarshal(fields["starts_at_local"], &input.StartsAtLocal) != nil ||
 		json.Unmarshal(fields["listing_version"], &input.ListingVersion) != nil ||
@@ -84,9 +96,15 @@ func (h *Handler) createServiceBooking(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", "Appointment fields have invalid types")
 		return
 	}
-	booking, err := h.app.Bookings.Request(
+	if raw, ok := fields["resource_id"]; ok {
+		if json.Unmarshal(raw, &input.ResourceID) != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Appointment fields have invalid types")
+			return
+		}
+	}
+	booking, err := h.app.Bookings.RequestForResource(
 		r.Context(), &bookingsvc.Actor{ID: user.ID, Role: user.Role},
-		r.PathValue("slug"), input.StartsAtLocal, input.ListingVersion, input.IdempotencyKey,
+		r.PathValue("slug"), input.ListingVersion, input.ResourceID, input.StartsAtLocal, input.IdempotencyKey,
 	)
 	if err != nil {
 		writeServiceBookingError(w, err)
