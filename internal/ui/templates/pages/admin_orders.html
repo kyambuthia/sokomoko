@@ -3,72 +3,85 @@
 
 {{ define "main-area" }}
 <div class="stack">
-<div class="page-head">
+  <div class="page-head">
     <div class="page-head__title">
       <h1>Orders</h1>
       <p class="page-head__sub">{{ .Description }}</p>
     </div>
+    <div class="row">
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+    </div>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .OrderMessage }}
   {{ template "notice" dict "Kind" "danger" "Text" .OrderError }}
-  {{ if .Orders }}
-  <ul class="stack">
-    {{ range .Orders }}
-    <li class="card stack-sm" data-order>
-      <div class="row-between">
-        <span class="strong"><a href="/orders/{{ .ID }}">#{{ .ID }}</a> · {{ .CustomerName }}</span>
-        <span class="strong">{{ money .TotalAmount }}</span>
+
+  <form method="GET" action="/orders" class="card form" role="search">
+    <div class="form-row">
+      <div class="field">
+        <label class="label" for="order-query">Search</label>
+        <input class="input" type="search" id="order-query" name="q" value="{{ .OrderFilter.Query }}" placeholder="Order, customer, address">
       </div>
-      <div class="row">
-        <span class="badge {{ if eq .Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}" data-badge="status">{{ .Status }}</span>
-        <span class="badge" data-badge="partner_status">{{ .PartnerStatus }}</span>
-        <span class="badge" data-badge="delivery_status">{{ .DeliveryStatus }}</span>
-        {{ if .PaymentMethod }}<span class="badge {{ if eq .PaymentStatus "pending" }}badge-muted{{ end }}">{{ .PaymentMethod }} · {{ .PaymentStatus }}</span>{{ end }}
+      <div class="field">
+        <label class="label" for="order-status">Status</label>
+        <select class="select" id="order-status" name="status">
+          <option value="">All</option>
+          {{ range $v := list "pending" "processing" "shipped" "delivered" "cancelled" }}<option value="{{ $v }}" {{ if eq $v $.OrderFilter.Status }}selected{{ end }}>{{ $v }}</option>{{ end }}
+        </select>
       </div>
-      <p class="small">{{ range $i, $item := .Items }}{{ if $i }}, {{ end }}{{ $item.ProductName }} × {{ $item.Quantity }}{{ end }}</p>
-      <p class="tiny muted">{{ icon "map-pin" }} {{ .DeliveryAddress }}</p>
-      {{ if eq $.Role "admin" }}
-      <details>
-        <summary class="btn btn-secondary btn-sm">Update</summary>
-        <ui-order-form scope="admin" order-id="{{ .ID }}">
-          <form action="/orders?page={{ $.OrdersPager.Page }}" method="POST" class="form">
-            {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
-            <input type="hidden" name="order_id" value="{{ .ID }}">
-            <div class="form-row">
-              <div class="field">
-                <label class="label" for="status_{{ .ID }}">Order</label>
-                <select class="select" id="status_{{ .ID }}" name="status">
-                  {{ $s := .Status }}{{ range $v := list "pending" "processing" "shipped" "delivered" "cancelled" }}<option value="{{ $v }}" {{ if eq $s $v }}selected{{ end }}>{{ $v }}</option>{{ end }}
-                </select>
-              </div>
-              <div class="field">
-                <label class="label" for="partner_status_{{ .ID }}">Partner</label>
-                <select class="select" id="partner_status_{{ .ID }}" name="partner_status">
-                  {{ $p := .PartnerStatus }}{{ range $v := list "new" "accepted" "packing" "dispatched" "completed" "cancelled" }}<option value="{{ $v }}" {{ if eq $p $v }}selected{{ end }}>{{ $v }}</option>{{ end }}
-                </select>
-              </div>
-              <div class="field">
-                <label class="label" for="delivery_status_{{ .ID }}">Delivery</label>
-                <select class="select" id="delivery_status_{{ .ID }}" name="delivery_status">
-                  {{ $d := .DeliveryStatus }}{{ range $v := list "queued" "processing" "shipped" "delivered" }}<option value="{{ $v }}" {{ if eq $d $v }}selected{{ end }}>{{ $v }}</option>{{ end }}
-                </select>
-              </div>
-            </div>
-            <div class="field">
-              <label class="label" for="delivery_notice_{{ .ID }}">Customer notice</label>
-              <textarea class="textarea" id="delivery_notice_{{ .ID }}" name="delivery_notice" rows="2" maxlength="500">{{ .DeliveryNotice }}</textarea>
-            </div>
-            <div><button type="submit" class="btn btn-sm">Save</button></div>
-          </form>
-        </ui-order-form>
-      </details>
-      {{ end }}
-    </li>
+      <div class="field">
+        <label class="label" for="order-payment">Payment</label>
+        <select class="select" id="order-payment" name="payment">
+          <option value="">All</option>
+          {{ range $v := list "pending" "captured" "failed" "refunded" }}<option value="{{ $v }}" {{ if eq $v $.OrderFilter.Payment }}selected{{ end }}>{{ $v }}</option>{{ end }}
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="order-delivery">Delivery</label>
+        <select class="select" id="order-delivery" name="delivery">
+          <option value="">All</option>
+          {{ range $v := list "queued" "processing" "shipped" "delivered" }}<option value="{{ $v }}" {{ if eq $v $.OrderFilter.Delivery }}selected{{ end }}>{{ $v }}</option>{{ end }}
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <button type="submit" class="btn btn-sm">Apply</button>
+      {{ if .OrderFilter.Active }}<a class="btn btn-secondary btn-sm" href="/orders">Clear</a>{{ end }}
+    </div>
+  </form>
+
+  <div class="stack" data-live="admin-orders">
+    {{ if .Orders }}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Items</th><th class="num">Total</th><th>Status</th><th>Partner</th><th>Delivery</th><th>Payment</th><th class="actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          {{ range .Orders }}
+          <tr>
+            <td class="strong"><a href="/orders/{{ .ID }}">#{{ .ID }}</a></td>
+            <td class="nowrap"><ui-relative-time datetime="{{ rfc3339 .CreatedAt }}">{{ .CreatedAt.Format "2006-01-02 15:04" }}</ui-relative-time></td>
+            <td>{{ .CustomerName }}</td>
+            <td class="small">{{ if .ItemSummary }}{{ .ItemSummary }}{{ else }}<span class="muted">–</span>{{ end }}</td>
+            <td class="num">{{ money .TotalAmount }}</td>
+            <td><span class="badge {{ if eq .Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Status }}</span></td>
+            <td><span class="badge">{{ .PartnerStatus }}</span></td>
+            <td><span class="badge">{{ .DeliveryStatus }}</span></td>
+            <td>
+              {{ if .PaymentMethod }}<div class="small">{{ .PaymentMethod }}</div><div class="tiny muted">{{ .PaymentStatus }}</div>{{ else }}<span class="muted">–</span>{{ end }}
+            </td>
+            <td class="actions"><a class="btn btn-secondary btn-sm" href="/orders/{{ .ID }}">View</a></td>
+          </tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
+    {{ template "pager" .OrdersPager }}
+    {{ else }}
+    {{ if .OrderFilter.Active }}
+    {{ template "empty" dict "Icon" "search" "Text" "No orders match these filters." "Href" "/orders" "Action" "Clear filters" }}
+    {{ else }}
+    {{ template "empty" dict "Icon" "orders" "Text" "No orders yet." }}
     {{ end }}
-  </ul>
-  {{ template "pager" .OrdersPager }}
-  {{ else }}
-  {{ template "empty" dict "Icon" "orders" "Text" "No orders yet." }}
-  {{ end }}
+    {{ end }}
+  </div>
 </div>
 {{ end }}
