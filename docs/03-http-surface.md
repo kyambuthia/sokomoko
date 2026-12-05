@@ -62,7 +62,11 @@ their JSON counterparts, and the admin report queue are documented in
 [Messaging HTTP contracts](messaging.md#http-contracts). New encrypted device
 operations use `POST /api/v1/encrypted-chat`; see
 [encrypted messaging](encrypted-messaging.md) for its signed envelope and
-authorization contract. Plaintext send endpoints reject new sends.
+authorization contract. Appointment-specific conversations use
+`service_booking_id`: JSON clients can resolve one with
+`GET /api/v1/messages/contacts?service_booking_id=<id>`, include the field in a
+`POST /api/v1/messages` target or encrypted `start` payload, and read it back
+on conversation responses. Plaintext send endpoints reject new sends.
 
 `/api/categories` is the one unversioned JSON route left. New client code
 should use `/api/v1`.

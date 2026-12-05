@@ -1519,6 +1519,18 @@
     "/api/v1/messages": {
       "get": {
         "summary": "List conversations",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Return conversations older than this message id.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1529,7 +1541,22 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ChatInbox"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -1557,8 +1584,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -1575,10 +1602,89 @@
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatStartRequest"
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/messages/contacts": {
+      "get": {
+        "summary": "Lookup contact for a conversation target",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HandleQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ProductIDQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceIDQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceBookingIDQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/OrderIDQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/PartnerIDQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/DeliveryOrderIDQueryParam"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChatContact"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
       "post": {
         "summary": "Lookup contact",
         "security": [
@@ -1592,7 +1698,25 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChatContact"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -1608,6 +1732,16 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTarget"
+              }
+            }
           }
         }
       }
@@ -1630,7 +1764,22 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ChatThread"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -3558,6 +3707,207 @@
             "type": "boolean"
           }
         }
+      },
+      "ChatTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Exactly one of handle, product_id, service_id, service_booking_id, order_id or delivery_order_id. partner_id qualifies order_id.",
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "service_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "service_booking_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Appointment-specific conversation target."
+          },
+          "order_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "partner_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "delivery_order_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ChatContact": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "integer"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ChatTarget"
+          },
+          "name": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "request": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChatConversation": {
+        "type": "object",
+        "description": "A presentation model with no email, delivery address, financial information, credentials or other participants' orders.",
+        "properties": {
+          "customer_user_id": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "last_message_id": {
+            "type": "integer"
+          },
+          "service_booking_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Set when this is an appointment-specific conversation."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "incoming_request": {
+            "type": "boolean"
+          },
+          "can_send": {
+            "type": "boolean"
+          },
+          "can_accept": {
+            "type": "boolean"
+          },
+          "can_block": {
+            "type": "boolean"
+          },
+          "blocked_by_me": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "can_report": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChatThread": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/ChatConversation"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          },
+          "older_before": {
+            "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChatInbox": {
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatConversation"
+            }
+          },
+          "next_before": {
+            "type": "integer"
+          }
+        }
+      },
+      "ChatStartRequest": {
+        "type": "object",
+        "required": [
+          "target",
+          "body",
+          "nonce"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/ChatTarget"
+          },
+          "body": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          }
+        }
       }
     },
     "parameters": {
@@ -3596,6 +3946,72 @@
           "type": "integer",
           "format": "int64",
           "minimum": 0
+        }
+      },
+      "HandleQueryParam": {
+        "name": "handle",
+        "in": "query",
+        "required": false,
+        "description": "Exact @username, with or without the leading @.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ProductIDQueryParam": {
+        "name": "product_id",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "ServiceIDQueryParam": {
+        "name": "service_id",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "ServiceBookingIDQueryParam": {
+        "name": "service_booking_id",
+        "in": "query",
+        "required": false,
+        "description": "Appointment-specific conversation target.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "OrderIDQueryParam": {
+        "name": "order_id",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "PartnerIDQueryParam": {
+        "name": "partner_id",
+        "in": "query",
+        "required": false,
+        "description": "Qualifies an order target with a specific seller.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "DeliveryOrderIDQueryParam": {
+        "name": "delivery_order_id",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "TokenParam": {

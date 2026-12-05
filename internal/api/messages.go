@@ -3,7 +3,9 @@ package api
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	messagingSvc "github.com/kyambuthia/sokomoko/internal/service/messaging"
@@ -53,6 +55,59 @@ func messageAPIError(w http.ResponseWriter, err error) {
 		writeError(w, 500, "messaging_unavailable", "Messages are temporarily unavailable")
 	}
 }
+
+func messageQueryInt(v url.Values, key string) (int, error) {
+	raw := strings.TrimSpace(v.Get(key))
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return 0, messagingSvc.ErrChatInvalid
+	}
+	return n, nil
+}
+
+func messageQueryInt64(v url.Values, key string) (int64, error) {
+	raw := strings.TrimSpace(v.Get(key))
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, messagingSvc.ErrChatInvalid
+	}
+	return n, nil
+}
+
+func messageTargetFromQuery(v url.Values) (messagingSvc.ChatTarget, error) {
+	t := messagingSvc.ChatTarget{Handle: strings.TrimSpace(v.Get("handle"))}
+	for key, dest := range map[string]*int{
+		"product_id":        &t.ProductID,
+		"service_id":        &t.ServiceID,
+		"order_id":          &t.OrderID,
+		"partner_id":        &t.PartnerID,
+		"delivery_order_id": &t.DeliveryOrderID,
+	} {
+		n, err := messageQueryInt(v, key)
+		if err != nil {
+			return t, err
+		}
+		*dest = n
+	}
+	bookingID, err := messageQueryInt64(v, "service_booking_id")
+	if err != nil {
+		return t, err
+	}
+	t.ServiceBookingID = bookingID
+	return t, nil
+}
+
+func invalidMessageTarget(t messagingSvc.ChatTarget) bool {
+	return t.ProductID < 0 || t.ServiceID < 0 || t.ServiceBookingID < 0 ||
+		t.OrderID < 0 || t.PartnerID < 0 || t.DeliveryOrderID < 0
+}
+
 func messageAPIMethod(w http.ResponseWriter, allowed string) {
 	w.Header().Set("Allow", allowed)
 	writeError(w, 405, "method_not_allowed", "Method not allowed")
@@ -82,6 +137,10 @@ func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {
 			messageAPIError(w, messagingSvc.ErrChatInvalid)
 			return
 		}
+		if invalidMessageTarget(input.Target) {
+			messageAPIError(w, messagingSvc.ErrChatInvalid)
+			return
+		}
 		id, err := h.app.Messaging.Start(r.Context(), messageActor(r), input.Target, input.Body, input.Nonce)
 		if err != nil {
 			messageAPIError(w, err)
@@ -95,13 +154,26 @@ func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *Handler) messageContacts(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		messageAPIMethod(w, "POST")
-		return
-	}
 	var target messagingSvc.ChatTarget
-	if decodeJSON(r, &target) != nil {
-		messageAPIError(w, messagingSvc.ErrChatInvalid)
+	switch r.Method {
+	case http.MethodGet:
+		var err error
+		target, err = messageTargetFromQuery(r.URL.Query())
+		if err != nil {
+			messageAPIError(w, err)
+			return
+		}
+	case http.MethodPost:
+		if decodeJSON(r, &target) != nil {
+			messageAPIError(w, messagingSvc.ErrChatInvalid)
+			return
+		}
+		if invalidMessageTarget(target) {
+			messageAPIError(w, messagingSvc.ErrChatInvalid)
+			return
+		}
+	default:
+		messageAPIMethod(w, "GET, POST")
 		return
 	}
 	contacts, err := h.app.Messaging.Contacts(r.Context(), messageActor(r), target)
