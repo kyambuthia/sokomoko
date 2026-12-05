@@ -30,8 +30,11 @@ exclusion constraint blocks overlapping requested, confirmed and in-progress
 appointments on the same resource. A version counter protects listing edits; an
 audit entry and the successful change commit together. Only published entries
 from active shops are public. Draft and archived entries remain available to
-their owning shop. Precise location, customer-selected resources and clinical
-data are not stored. See [services](services-and-local-discovery.md).
+their owning shop. Migration `0042_service_listing_images.sql` adds one optional
+normalized JPEG or PNG image (up to 256 KiB) per listing. It is served publicly
+only while the listing is published and its shop is active. Precise location
+and clinical data are not stored. See
+[services](services-and-local-discovery.md).
 
 ## Tables
 
@@ -52,6 +55,7 @@ data are not stored. See [services](services-and-local-discovery.md).
 | | `product_video_blobs` | One MP4/WebM video (up to 10 MiB) per product |
 | Services | `service_listings` | Seller-owned service offers with public listing snapshots |
 | | `service_weekly_hours` | Optional local opening interval for each weekday |
+| | `service_listing_images` | One normalized JPEG/PNG image (up to 256 KiB) per listing |
 | | `service_resources` | Named capacity-one resources belonging to a listing |
 | | `service_bookings` | Appointment state, time range, resource, idempotency key and immutable offer snapshot |
 | | `service_booking_events` | Appointment status transition history |

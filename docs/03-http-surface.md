@@ -206,7 +206,8 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 - Unauthenticated calls get `401 authentication_required` (or `401 invalid_token`
   for an invalid, expired, or revoked Bearer token), never a redirect.
 - Responses are `Cache-Control: no-store`, except public catalog reads
-  (`public, max-age=30`, search `max-age=15`).
+  (`public, max-age=30`, search `max-age=15`) and published service images
+  (`public, max-age=60, must-revalidate`).
 - Lists that paginate take `page` (from 1) and `limit` (default 20, max 50).
   Catalog product lists and search add `has_more` (`page * limit < total`) to
   `{items, page, limit, total}`. Other paginated endpoints return the envelope
@@ -219,8 +220,9 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /openapi.json` | public | OpenAPI 3.1 index of these paths and methods |
 | `GET /catalog/products` | public | Paginated product list: `{items, page, limit, total, has_more}`; items include `store_name` and `store_slug` when attached to a partner store |
 | `GET /catalog/products/<slug>` | public | One product (includes `store_name` and `store_slug` when attached to a partner store) |
-| `GET /catalog/services?q=&category=&area=&delivery_mode=&partner_id=&has_hours=` | public | Published services; optional `has_hours=true` filter; `{items, page, limit, total}`; limit 1–50, page 1–1000 |
-| `GET /catalog/services/<slug>` | public | Published service details, including active bookable `resources` as `{id, name}`; 404 for private, archived or suspended-shop listings |
+| `GET /catalog/services?q=&category=&area=&delivery_mode=&partner_id=&has_hours=` (alias `GET /services?...`) | public | Published services; optional `has_hours=true` filter; `{items, page, limit, total}`; items include `has_image` and `image_url` when an image is stored; limit 1–50, page 1–1000 |
+| `GET /catalog/services/<slug>` (alias `GET /services/<slug>`) | public | Published service details, including active bookable `resources` as `{id, name}` and `has_image`/`image_url` when an image is stored; 404 for private, archived or suspended-shop listings |
+| `GET /services/<slug>/image` | public | Published listing image bytes as `image/jpeg` or `image/png`; 404 for private, archived, suspended-shop, missing, or image-less listings |
 | `GET /catalog/services/<slug>/availability?date=YYYY-MM-DD&resource_id=` | public | Advisory 15-minute local start suggestions for an optional resource; includes listing version and timezone; booking requests recheck availability |
 | `POST /services/<slug>/bookings` | customer | Request {`starts_at_local, listing_version, idempotency_key, resource_id?`}; `201` with a booking snapshot including `resource_id` and `resource_name`; conflicts and unavailability return `409`; disabled in demo mode |
 | `GET /account/service-bookings?page=&limit=` | customer | Own appointment requests, paginated |

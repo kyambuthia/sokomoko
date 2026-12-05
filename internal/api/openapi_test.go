@@ -41,10 +41,29 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if doc.Components.SecuritySchemes["sessionCookie"] == nil || doc.Components.SecuritySchemes["csrfToken"] == nil {
 		t.Fatalf("expected sessionCookie and csrfToken securitySchemes, got %+v", doc.Components.SecuritySchemes)
 	}
-	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
+	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceListing", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
 		if doc.Components.Schemas[key] == nil {
 			t.Fatalf("expected components.schemas.%s", key)
 		}
+	}
+	serviceListing, ok := doc.Components.Schemas["ServiceListing"].(map[string]any)
+	if !ok {
+		t.Fatalf("ServiceListing schema = %T; want object", doc.Components.Schemas["ServiceListing"])
+	}
+	properties, ok := serviceListing["properties"].(map[string]any)
+	if !ok || properties["has_image"] == nil || properties["image_url"] == nil {
+		t.Fatalf("ServiceListing properties = %+v; want has_image and image_url", serviceListing["properties"])
+	}
+	if doc.Paths["/api/v1/services"] == nil || doc.Paths["/api/v1/services/{slug}/image"] == nil {
+		t.Fatalf("expected GET /api/v1/services and GET /api/v1/services/{slug}/image paths")
+	}
+	imageOp, ok := doc.Paths["/api/v1/services/{slug}/image"]["get"].(map[string]any)
+	if !ok {
+		t.Fatal("expected GET /api/v1/services/{slug}/image operation")
+	}
+	imageResponses, ok := imageOp["responses"].(map[string]any)
+	if !ok || imageResponses["200"] == nil || imageResponses["404"] == nil {
+		t.Fatalf("service image responses = %+v; want 200 and 404", imageOp["responses"])
 	}
 	for _, tc := range []struct {
 		path   string

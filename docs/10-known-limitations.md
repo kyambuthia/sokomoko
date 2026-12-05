@@ -56,7 +56,11 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
   clinical details, and a dental category is not an endorsement.
 - Service enquiries and appointment-specific encrypted conversations use the
   same shop messaging flow, with appointment targets identified by
-  `service_booking_id`. Listing images are not implemented yet.
+  `service_booking_id`.
+- Listing images are implemented as one JPEG or PNG per listing, normalized to
+  at most 256 KB. Public list and detail responses expose `has_image` and
+  `image_url`; `GET /api/v1/services/<slug>/image` serves the image bytes, with
+  404 for missing, private, archived, or suspended-shop listings.
 
 ## Identity
 

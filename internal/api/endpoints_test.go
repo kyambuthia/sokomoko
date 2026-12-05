@@ -34,8 +34,9 @@ func (s *stubAuthService) APIAuthMiddleware(next http.Handler) http.Handler {
 
 type stubDirectoryService struct {
 	app.DirectoryService
-	browseFn func(context.Context, directorysvc.ServiceFilter, int) ([]directorysvc.ServiceListing, int, error)
-	publicFn func(context.Context, string) (*directorysvc.ServiceListing, error)
+	browseFn      func(context.Context, directorysvc.ServiceFilter, int) ([]directorysvc.ServiceListing, int, error)
+	publicFn      func(context.Context, string) (*directorysvc.ServiceListing, error)
+	publicImageFn func(context.Context, string) (string, []byte, time.Time, error)
 }
 
 func (s *stubDirectoryService) Browse(ctx context.Context, filter directorysvc.ServiceFilter, page int) ([]directorysvc.ServiceListing, int, error) {
@@ -44,6 +45,13 @@ func (s *stubDirectoryService) Browse(ctx context.Context, filter directorysvc.S
 
 func (s *stubDirectoryService) Public(ctx context.Context, slug string) (*directorysvc.ServiceListing, error) {
 	return s.publicFn(ctx, slug)
+}
+
+func (s *stubDirectoryService) PublicImage(ctx context.Context, slug string) (string, []byte, time.Time, error) {
+	if s.publicImageFn == nil {
+		return "", nil, time.Time{}, domain.ErrServiceNotFound
+	}
+	return s.publicImageFn(ctx, slug)
 }
 
 type stubBookingService struct {
