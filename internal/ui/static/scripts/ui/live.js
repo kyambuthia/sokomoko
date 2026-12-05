@@ -18,6 +18,11 @@ export class UILiveRegion extends HTMLElement {
     this.interval = Math.max(5000, Number(this.getAttribute("interval")) || 20000);
     this.status = this.querySelector("[data-live-status]") || document.querySelector("[data-live-status]");
     this.targets = [...document.querySelectorAll("[data-live]")];
+    this.announcer = document.createElement("span");
+    this.announcer.className = "sr-only";
+    this.announcer.setAttribute("role", "status");
+    this.announcer.setAttribute("aria-live", "polite");
+    this.append(this.announcer);
     this.bindStatus();
     this.render();
     this.timer = setInterval(() => this.refresh(), this.interval);
@@ -79,11 +84,16 @@ export class UILiveRegion extends HTMLElement {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const incoming = new DOMParser().parseFromString(await response.text(), "text/html");
+      let changed = false;
       for (const target of this.targets) {
         const key = target.getAttribute("data-live");
         const next = key ? incoming.querySelector(`[data-live="${key}"]`) : null;
-        if (next && next.innerHTML !== target.innerHTML) target.innerHTML = next.innerHTML;
+        if (next && next.innerHTML !== target.innerHTML) {
+          target.innerHTML = next.innerHTML;
+          changed = true;
+        }
       }
+      if (changed && this.announcer) this.announcer.textContent = "Page updated";
       if (generation !== this.generation) return;
       this.failed = false;
       this.lastUpdated = Date.now();

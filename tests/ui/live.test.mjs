@@ -56,6 +56,7 @@ function setup(t) {
 
 test("live region swaps only matching server-rendered regions", async (t) => {
   const { region, target, status } = setup(t);
+  region.announcer = new Element();
   let fetches = 0;
   t.mock.method(globalThis, "fetch", async () => {
     fetches++;
@@ -71,6 +72,7 @@ test("live region swaps only matching server-rendered regions", async (t) => {
   assert.equal(target.innerHTML, "<p>new</p>");
   assert.match(status.textContent, /updated just now/);
   assert.equal(status.dataset.state, "current");
+  assert.equal(region.announcer.textContent, "Page updated");
 });
 
 test("live region does not replace a region while a field or disclosure is active", async (t) => {

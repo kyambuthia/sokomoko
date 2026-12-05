@@ -10,7 +10,7 @@
       <p class="page-head__sub">{{ .Order.CustomerName }} · <ui-relative-time datetime="{{ rfc3339 .Order.CreatedAt }}">{{ .Order.CreatedAt.Format "2 Jan 2006 15:04" }}</ui-relative-time></p>
     </div>
     <div class="row">
-      <ui-live-region interval="20000"><a class="live-status" data-live-status href="" role="status" aria-live="polite">Live</a></ui-live-region>
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
     </div>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
