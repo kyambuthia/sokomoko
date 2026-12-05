@@ -18,7 +18,6 @@ internal/ui/
   static/
     stylesheets/app.css design system
     scripts/theme.js    applies the saved theme before first paint
-    scripts/rail.js     applies the saved workspace rail state before first paint
     scripts/app.js      registers the components
     scripts/ui/         one module per component, plus core.js
     fonts/              JetBrains Mono (OFL)

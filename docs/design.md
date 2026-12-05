@@ -99,10 +99,9 @@ Breakpoints: 40rem (wider grids), 48rem (tablet: desktop header, no tab bar),
 
 **Workspaces (admin and partner)**
 
-- The same top bar with a brand tag and a sign-out icon.
-- Phones: a horizontally scrolling tab strip under the bar. From 64rem: a
-  narrow icon rail like the storefront, with a label tooltip on hover or focus.
-  The rail toggle expands it to show every label permanently.
+- Phones: a thin top bar with a Menu button that opens the navigation sheet.
+  From 48rem the same links use the storefront-style rail, with labels on hover
+  or focus; the rail footer holds theme, change-password, and sign-out.
 - Pages open with an `h1`, a short description, and at most one primary action
   on the right.
 - The dashboard groups its numbers in `.stats` and its shortcuts in
@@ -161,7 +160,6 @@ events, toasts, icons, money formatting).
 | Element | Wraps | Behaviour |
 | --- | --- | --- |
 | `ui-theme-toggle` | button | Switches light/dark and remembers it. |
-| `ui-rail-toggle` | rail button | Expands workspace icon labels and stores the choice. |
 | `ui-search` | search form | Combobox suggestions from `/api/v1/catalog/search`; arrow keys, Enter, Escape. |
 | `ui-category-nav` | chip row | Appends every category after the server-rendered "All". |
 | `ui-cart-badge` | cart link with `.count` | Live item count; listens for cart events. |
