@@ -56,12 +56,6 @@ func (s *Service) signMFAChallengeAt(userID int, abuseScope string, now time.Tim
 	return encoded + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
 
-// verifyMFAChallenge returns the user ID carried by a valid, unexpired token
-// for the expected abuse scope.
-func (s *Service) verifyMFAChallenge(token, abuseScope string) (int, bool) {
-	return s.verifyMFAChallengeAt(token, abuseScope, time.Now())
-}
-
 func (s *Service) verifyMFAChallengeAt(token, abuseScope string, now time.Time) (int, bool) {
 	token = strings.TrimSpace(token)
 	if token == "" || len(token) > mfaChallengeTokenLimit {
