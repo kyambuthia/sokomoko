@@ -60,6 +60,21 @@ func partnerOwnsOrderTx(ctx context.Context, tx *sql.Tx, partnerID, orderID int)
 	return owned, err
 }
 
+// GetOrderByID returns one order regardless of owner. Admin screens use it for
+// the detail page; the caller enforces access.
+func (s *Store) GetOrderByID(ctx context.Context, orderID int) (*Order, error) {
+	if orderID <= 0 {
+		return nil, nil
+	}
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+	orders, err := s.listOrders(ctx, "WHERE o.id = $1", orderID)
+	if err != nil || len(orders) == 0 {
+		return nil, err
+	}
+	return &orders[0], nil
+}
+
 func (s *Store) ListAllOrders(ctx context.Context) ([]Order, error) {
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()

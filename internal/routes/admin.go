@@ -3,8 +3,10 @@ package routes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
+	"strconv"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
 	"github.com/kyambuthia/sokomoko/internal/money"
@@ -74,6 +76,16 @@ type AdminPageData struct {
 	FormProvider      string // provider whose form produced FormError
 	OnlinePayments    bool   // an online payment method is enabled
 	PaymentAttention  int    // payment exceptions waiting on an admin
+}
+
+type AdminOrderDetailPageData struct {
+	Title       string
+	Description string
+	CSRFToken   string
+	Role        string
+	Order       adminsvc.Order
+	Message     string
+	Error       string
 }
 
 func renderAdminPage(a *app.App, w http.ResponseWriter, r *http.Request, status int, tmpl *template.Template, data AdminPageData) {
@@ -227,6 +239,72 @@ func AdminOrders(a *app.App) http.HandlerFunc {
 		page.Orders = orders
 		page.OrdersPager = newPager(r, displayPage, adminOrdersPageSize, total)
 		renderAdminPage(a, w, r, responseStatus, a.Templates.AdminOrders, page)
+	}
+}
+
+// AdminOrderDetail shows one order and accepts fulfillment updates from admins.
+func AdminOrderDetail(a *app.App) http.HandlerFunc {
+	svc := a.Admin
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodGet, http.MethodPost)
+			return
+		}
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil || id <= 0 {
+			NotFound(w, r)
+			return
+		}
+		data := AdminOrderDetailPageData{
+			Title:       fmt.Sprintf("Order #%d", id),
+			Description: "Order details and fulfillment state",
+			CSRFToken:   a.Auth.CSRFToken(r),
+			Role:        adminRoleFromContext(r),
+		}
+		status := http.StatusOK
+
+		if r.Method == http.MethodPost {
+			err := svc.UpdateOrder(r.Context(), adminActorFromContext(r), adminsvc.UpdateOrderInput{
+				OrderID:        strconv.Itoa(id),
+				Status:         r.FormValue("status"),
+				PartnerStatus:  r.FormValue("partner_status"),
+				DeliveryStatus: r.FormValue("delivery_status"),
+				DeliveryNotice: r.FormValue("delivery_notice"),
+			})
+			switch {
+			case errors.Is(err, adminsvc.ErrForbiddenOrderUpdate):
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			case errors.Is(err, adminsvc.ErrInvalidOrderID), errors.Is(err, adminsvc.ErrOrderNotFound), errors.Is(err, adminsvc.ErrInvalidOrderState):
+				data.Error = "Order state is invalid"
+				status = http.StatusBadRequest
+			case err != nil:
+				data.Error = "Unable to update order state"
+				status = http.StatusBadRequest
+			default:
+				redirectWithFlash(w, r, fmt.Sprintf("/orders/%d", id), "success", "Order updated")
+				return
+			}
+		} else if flash := popFlash(w, r); flash.Message != "" {
+			if flash.Kind == "danger" {
+				data.Error = flash.Message
+			} else {
+				data.Message = flash.Message
+			}
+		}
+
+		order, err := svc.Order(r.Context(), id)
+		switch {
+		case errors.Is(err, adminsvc.ErrOrderNotFound):
+			NotFound(w, r)
+			return
+		case err != nil:
+			serverError(w, r)
+			return
+		}
+		data.Order = *order
+		a.RenderStatus(w, a.Templates.AdminOrderDetail, status, data)
 	}
 }
 

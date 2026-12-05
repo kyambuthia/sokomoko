@@ -98,6 +98,7 @@ func RegisterAdmin(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	adminHandlers.HandleFunc("/", AdminDashboard(a))
 	adminHandlers.HandleFunc("/products", AdminProducts(a))
 	adminHandlers.HandleFunc("/orders", AdminOrders(a))
+	adminHandlers.HandleFunc("/orders/{id}", AdminOrderDetail(a))
 	adminHandlers.HandleFunc("/reports", AdminReports(a))
 	adminHandlers.HandleFunc("/deliveries", AdminDeliveries(a))
 	adminHandlers.HandleFunc("/categories", AdminCategories(a))

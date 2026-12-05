@@ -1,0 +1,96 @@
+{{ define "title" }}Order #{{ .Order.ID }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+  <div class="page-head">
+    <div class="page-head__title">
+      <a class="small muted back" href="/orders">{{ icon "arrow-left" }}Orders</a>
+      <h1>Order #{{ .Order.ID }}</h1>
+      <p class="page-head__sub">{{ .Order.CustomerName }} · <ui-relative-time datetime="{{ rfc3339 .Order.CreatedAt }}">{{ .Order.CreatedAt.Format "2 Jan 2006 15:04" }}</ui-relative-time></p>
+    </div>
+    <div class="row">
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+    </div>
+  </div>
+  {{ template "notice" dict "Kind" "success" "Text" .Message }}
+  {{ template "notice" dict "Kind" "danger" "Text" .Error }}
+
+  <div class="stack" data-live="order-detail">
+    <div class="row">
+      <span class="badge {{ if eq .Order.Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Order.Status }}</span>
+      <span class="badge">partner · {{ .Order.PartnerStatus }}</span>
+      <span class="badge">delivery · {{ .Order.DeliveryStatus }}</span>
+      {{ if .Order.PaymentMethod }}<span class="badge">{{ .Order.PaymentMethod }} · {{ .Order.PaymentStatus }}</span>{{ end }}
+    </div>
+
+    <div class="split">
+      <section class="card stack-sm" aria-labelledby="order-items-title">
+        <h2 id="order-items-title">Items</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Product</th><th class="num">Qty</th><th class="num">Line total</th></tr></thead>
+            <tbody>
+              {{ range .Order.Items }}
+              <tr><td>{{ .ProductName }}</td><td class="num">{{ .Quantity }}</td><td class="num">{{ money .LineTotal }}</td></tr>
+              {{ end }}
+            </tbody>
+          </table>
+        </div>
+        <dl class="kv">
+          <div><dt>Subtotal</dt><dd>{{ money .Order.Subtotal }}</dd></div>
+          <div><dt>Shipping</dt><dd>{{ money .Order.ShippingFee }}</dd></div>
+          <div><dt>Tax</dt><dd>{{ money .Order.TaxAmount }}</dd></div>
+          <div class="total"><dt>Total</dt><dd>{{ money .Order.TotalAmount }}</dd></div>
+        </dl>
+      </section>
+
+      <aside class="card stack-sm">
+        <h2>Delivery</h2>
+        <p>{{ .Order.DeliveryAddress }}</p>
+        {{ if .Order.DeliveryNotice }}<p class="small muted">{{ .Order.DeliveryNotice }}</p>{{ end }}
+        <h2>Payment</h2>
+        <p>{{ if .Order.PaymentMethod }}{{ .Order.PaymentMethod }} · {{ .Order.PaymentStatus }}{{ else }}<span class="muted">No payment record</span>{{ end }}</p>
+      </aside>
+    </div>
+  </div>
+
+  {{ if eq .Role "admin" }}
+  <section class="card stack" aria-labelledby="update-order-title">
+    <h2 id="update-order-title">Update</h2>
+    <ui-order-form scope="admin" order-id="{{ .Order.ID }}">
+      <form action="/orders/{{ .Order.ID }}" method="POST" class="form">
+        {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+        <div class="form-row">
+          <div class="field">
+            <label class="label" for="status">Order</label>
+            <select class="select" id="status" name="status">
+              {{ $s := .Order.Status }}{{ range $v := list "pending" "processing" "shipped" "delivered" "cancelled" }}<option value="{{ $v }}" {{ if eq $s $v }}selected{{ end }}>{{ $v }}</option>{{ end }}
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="partner_status">Partner</label>
+            <select class="select" id="partner_status" name="partner_status">
+              {{ $p := .Order.PartnerStatus }}{{ range $v := list "new" "accepted" "packing" "dispatched" "completed" "cancelled" }}<option value="{{ $v }}" {{ if eq $p $v }}selected{{ end }}>{{ $v }}</option>{{ end }}
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="delivery_status">Delivery</label>
+            <select class="select" id="delivery_status" name="delivery_status">
+              {{ $d := .Order.DeliveryStatus }}{{ range $v := list "queued" "processing" "shipped" "delivered" }}<option value="{{ $v }}" {{ if eq $d $v }}selected{{ end }}>{{ $v }}</option>{{ end }}
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="delivery_notice">Customer notice</label>
+          <textarea class="textarea" id="delivery_notice" name="delivery_notice" rows="2" maxlength="500">{{ .Order.DeliveryNotice }}</textarea>
+        </div>
+        <div><button type="submit" class="btn">Save changes</button></div>
+      </form>
+    </ui-order-form>
+  </section>
+  {{ else }}
+  <p class="tiny muted">Only platform admins can change order state.</p>
+  {{ end }}
+</div>
+{{ end }}

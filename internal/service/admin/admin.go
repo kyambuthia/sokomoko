@@ -201,6 +201,22 @@ func (s *Service) Orders(ctx context.Context) ([]Order, error) {
 	return mapped, nil
 }
 
+// Order returns one order for the admin detail screen.
+func (s *Service) Order(ctx context.Context, id int) (*Order, error) {
+	if id <= 0 {
+		return nil, ErrInvalidOrderID
+	}
+	order, err := s.store.GetOrderByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if order == nil {
+		return nil, ErrOrderNotFound
+	}
+	mapped := mapAdminOrder(*order)
+	return &mapped, nil
+}
+
 func (s *Service) OrdersPage(ctx context.Context, page, limit int) ([]Order, int, error) {
 	return s.OrdersPageFiltered(ctx, OrderFilter{}, page, limit)
 }

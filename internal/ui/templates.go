@@ -24,6 +24,7 @@ type Templates struct {
 	AdminDashboard       *template.Template
 	AdminProducts        *template.Template
 	AdminOrders          *template.Template
+	AdminOrderDetail     *template.Template
 	AdminReports         *template.Template
 	AdminDeliveries      *template.Template
 	AdminCategories      *template.Template
@@ -94,6 +95,7 @@ func ParseTemplatesWithDemo(demoMode bool) (*Templates, error) {
 		{&tmpls.AdminDashboard, "templates/pages/admin_dashboard.html"},
 		{&tmpls.AdminProducts, "templates/pages/admin_products.html"},
 		{&tmpls.AdminOrders, "templates/pages/admin_orders.html"},
+		{&tmpls.AdminOrderDetail, "templates/pages/admin_order_detail.html"},
 		{&tmpls.AdminReports, "templates/pages/admin_reports.html"},
 		{&tmpls.AdminDeliveries, "templates/pages/admin_deliveries.html"},
 		{&tmpls.AdminCategories, "templates/pages/admin_categories.html"},

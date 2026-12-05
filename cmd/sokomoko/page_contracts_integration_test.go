@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -23,7 +24,8 @@ func TestIntegration_PageContracts(t *testing.T) {
 	if err := testStore.AddToCart(t.Context(), userID, int(productID), 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := testStore.PlaceOrderFromCart(t.Context(), userID, "Page Lane"); err != nil {
+	orderID, err := testStore.PlaceOrderFromCart(t.Context(), userID, "Page Lane")
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := testStore.AddToCart(t.Context(), userID, int(productID), 1); err != nil {
@@ -44,6 +46,8 @@ func TestIntegration_PageContracts(t *testing.T) {
 		{"admin.localhost", "/", "Admin Dashboard", admin},
 		{"admin.localhost", "/products", "24.50", admin},
 		{"admin.localhost", "/orders", "Page Contract Lamp", admin},
+		{"admin.localhost", fmt.Sprintf("/orders/%d", orderID), "Page Contract Lamp", admin},
+		{"admin.localhost", "/orders?status=pending", "Page Contract Lamp", admin},
 		{"admin.localhost", "/reports", "Reports", admin},
 		{"admin.localhost", "/team", "page_admin", admin},
 		{"partner.localhost", "/dashboard", "Page Store", admin},

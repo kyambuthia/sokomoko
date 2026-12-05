@@ -16,7 +16,7 @@
     {{ range .Orders }}
     <li class="card stack-sm" data-order>
       <div class="row-between">
-        <span class="strong">#{{ .ID }} · {{ .CustomerName }}</span>
+        <span class="strong"><a href="/orders/{{ .ID }}">#{{ .ID }}</a> · {{ .CustomerName }}</span>
         <span class="strong">{{ money .TotalAmount }}</span>
       </div>
       <div class="row">

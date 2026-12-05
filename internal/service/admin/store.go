@@ -41,6 +41,7 @@ type store interface {
 	ListAllOrders(ctx context.Context) ([]db.Order, error)
 	ListAllOrdersPage(context.Context, int, int) ([]db.Order, int, error)
 	ListAdminOrdersPage(context.Context, db.AdminOrderFilter, int, int) ([]db.Order, int, error)
+	GetOrderByID(ctx context.Context, orderID int) (*db.Order, error)
 	ListDeliveryBoardPage(context.Context, int, int) ([]db.Order, db.DeliveryBoardSummary, int, error)
 	ListAuditLogs(ctx context.Context, limit int) ([]db.AuditLog, error)
 	ListUsersByRoles(ctx context.Context, search db.UserSearch) ([]db.User, int, error)
