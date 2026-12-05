@@ -20,7 +20,7 @@
       <tbody>
         {{ range .Products }}
         <tr>
-          <td><a href="/products/{{ .ID }}/edit">{{ .Name }}</a>{{ if .PartnerName }}<div class="tiny muted">{{ .PartnerName }}</div>{{ end }}</td>
+          <td><a href="/products/{{ .ID }}/edit">{{ .Name }}</a>{{ if .PartnerName }}<div class="tiny muted">{{ .PartnerName }}</div>{{ end }}<div class="tiny muted mobile-only">{{ if .Category }}{{ .Category }} · {{ end }}{{ money .Price }} · {{ if gt .StockQuantity 0 }}{{ .StockQuantity }} in stock{{ else }}out of stock{{ end }}</div></td>
           <td class="muted">{{ if .Category }}{{ .Category }}{{ else }}–{{ end }}</td>
           <td class="num">{{ money .Price }}</td>
           <td class="num">{{ if gt .StockQuantity 0 }}{{ .StockQuantity }}{{ else }}<span class="badge">out</span>{{ end }}</td>

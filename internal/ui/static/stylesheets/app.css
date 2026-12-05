@@ -988,6 +988,12 @@ a.list-item:hover { background: var(--fill); }
     box-shadow: -1px 0 0 var(--line);
   }
   .table th.actions { background: var(--fill); }
+  /* The partner catalog keeps the name and actions; details move under the name. */
+  #partner-products-table th:nth-child(2), #partner-products-table td:nth-child(2),
+  #partner-products-table th:nth-child(3), #partner-products-table td:nth-child(3),
+  #partner-products-table th:nth-child(4), #partner-products-table td:nth-child(4) {
+    display: none;
+  }
 }
 
 .empty {
