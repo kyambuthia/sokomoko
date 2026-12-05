@@ -41,7 +41,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if doc.Components.SecuritySchemes["sessionCookie"] == nil || doc.Components.SecuritySchemes["csrfToken"] == nil {
 		t.Fatalf("expected sessionCookie and csrfToken securitySchemes, got %+v", doc.Components.SecuritySchemes)
 	}
-	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "TOTPDisableRequest", "TOTPRecoveryCodesRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceListing", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
+	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "TOTPDisableRequest", "TOTPRecoveryCodesRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceListing", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "PartnerProductImage", "PartnerProductImageOrderRequest", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
 		if doc.Components.Schemas[key] == nil {
 			t.Fatalf("expected components.schemas.%s", key)
 		}
@@ -83,6 +83,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		{"/api/v1/services/{slug}/bookings", "post"},
 		{"/api/v1/partner/services/{id}/resources", "post"},
 		{"/api/v1/partner/services/{id}/resources/{resourceID}", "patch"},
+		{"/api/v1/partner/products/{id}/images/order", "put"},
 	} {
 		op := doc.Paths[tc.path][tc.method].(map[string]any)
 		if op["requestBody"] == nil {
@@ -100,9 +101,26 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if recoveryResponses["409"] == nil {
 		t.Fatal("POST /api/v1/me/mfa/totp/recovery-codes missing 409 response")
 	}
-	for _, key := range []string{"SlugParam", "IdParam", "ResourceIDParam", "ResourceIDQueryParam", "ServiceBookingIDQueryParam", "TokenParam", "PageParam", "LimitParam"} {
+	for _, key := range []string{"SlugParam", "IdParam", "ResourceIDParam", "ImageIDParam", "ResourceIDQueryParam", "ServiceBookingIDQueryParam", "TokenParam", "PageParam", "LimitParam"} {
 		if doc.Components.Parameters[key] == nil {
 			t.Fatalf("missing parameter %s", key)
+		}
+	}
+	for _, tc := range []struct {
+		path   string
+		method string
+	}{
+		{"/api/v1/partner/products/{id}/images", "get"},
+		{"/api/v1/partner/products/{id}/images/order", "put"},
+		{"/api/v1/partner/products/{id}/images/{imageID}", "delete"},
+	} {
+		op, ok := doc.Paths[tc.path][tc.method].(map[string]any)
+		if !ok {
+			t.Fatalf("missing %s %s operation", tc.method, tc.path)
+		}
+		responses, ok := op["responses"].(map[string]any)
+		if !ok || responses["200"] == nil || responses["404"] == nil {
+			t.Fatalf("%s %s responses = %+v; want 200 and 404", tc.method, tc.path, op["responses"])
 		}
 	}
 	for _, key := range []string{"BadRequest", "Unauthorized", "Forbidden", "NotFound", "MethodNotAllowed", "UnsupportedMediaType"} {

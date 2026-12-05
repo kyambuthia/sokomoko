@@ -291,6 +291,9 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /partner/products` | admin, staff, partner | Products and categories |
 | `POST /partner/products` | admin, staff, partner | Create a product |
 | `PATCH /partner/products/<id>` | admin, staff, partner | Change any of `{name, description, price, stock, category_id}`; omitted fields keep their values. `stock` sets available stock |
+| `GET /partner/products/<id>/images` | admin, staff, partner | Gallery images as `{items: [{id, url, alt_text, position}]}`; partners can read only their own products |
+| `PUT /partner/products/<id>/images/order` | admin, staff, partner | Reorder the full gallery with `{image_ids}` listing every current image id exactly once; returns the reordered `{items}`; invalid sets return `400 invalid_image_order` and missing products return `404` |
+| `DELETE /partner/products/<id>/images/<imageID>` | admin, staff, partner | Remove one gallery image and compact the remaining positions; returns `{deleted: true}`; `404` when the product or image is not found |
 | `GET /partner/orders?status=` | admin, staff, partner | Orders and summary |
 | `PATCH /partner/orders/<id>` | admin, staff, partner | Update `{partner_status, delivery_status, delivery_notice}` |
 | `GET /admin/deliveries` | admin, staff | Shipped orders awaiting delivery and active courier accounts with `active_deliveries` and `failed_deliveries` counts; excludes prices and payment data |

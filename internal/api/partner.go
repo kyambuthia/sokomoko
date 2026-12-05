@@ -35,6 +35,17 @@ type partnerProductPatch struct {
 	CategoryID  *string `json:"category_id"`
 }
 
+type partnerProductImageDTO struct {
+	ID       int    `json:"id"`
+	URL      string `json:"url"`
+	AltText  string `json:"alt_text"`
+	Position int    `json:"position"`
+}
+
+type partnerProductImageOrderInput struct {
+	ImageIDs *[]int `json:"image_ids"`
+}
+
 type partnerSettingsInput struct {
 	StoreName    string `json:"store_name"`
 	StoreSlug    string `json:"store_slug"`
@@ -93,6 +104,9 @@ func (h *Handler) registerPartnerRoutes(mux *http.ServeMux) {
 	mux.Handle(apiPrefix+"/partner/dashboard", h.role(partnerOps, http.HandlerFunc(h.partnerDashboard)))
 	mux.Handle(apiPrefix+"/partner/products", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerProducts)))))
 	mux.Handle(apiPrefix+"/partner/products/{id}", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerProductPatch)))))
+	mux.Handle(apiPrefix+"/partner/products/{id}/images", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerProductImages)))))
+	mux.Handle(apiPrefix+"/partner/products/{id}/images/order", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerProductImageOrder)))))
+	mux.Handle(apiPrefix+"/partner/products/{id}/images/{imageID}", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerProductImage)))))
 	mux.Handle(apiPrefix+"/partner/orders", h.role(partnerOps, http.HandlerFunc(h.partnerOrdersList)))
 	mux.Handle(apiPrefix+"/partner/orders/{id}", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerOrderUpdate)))))
 	mux.Handle(apiPrefix+"/partner/settings", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerSettings)))))
@@ -188,6 +202,81 @@ func (h *Handler) partnerProductPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeData(w, http.StatusOK, map[string]string{"message": "Product updated"})
+}
+
+func (h *Handler) partnerProductImages(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	productID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_product", "Product id must be a positive integer")
+		return
+	}
+	images, err := h.app.Partner.ListProductImages(r.Context(), partnerActor(r), productID)
+	if err != nil {
+		writePartnerError(w, err)
+		return
+	}
+	writePartnerProductImages(w, http.StatusOK, mapPartnerProductImages(images))
+}
+
+func (h *Handler) partnerProductImage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w, http.MethodDelete)
+		return
+	}
+	productID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_product", "Product id must be a positive integer")
+		return
+	}
+	imageID, ok := parsePositiveID(r.PathValue("imageID"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_image", "Image id must be a positive integer")
+		return
+	}
+	if err := h.app.Partner.DeleteProductImage(r.Context(), partnerActor(r), productID, imageID); err != nil {
+		writePartnerError(w, err)
+		return
+	}
+	writeData(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+func (h *Handler) partnerProductImageOrder(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		methodNotAllowed(w, http.MethodPut)
+		return
+	}
+	productID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_product", "Product id must be a positive integer")
+		return
+	}
+	var input partnerProductImageOrderInput
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+	if input.ImageIDs == nil {
+		writeError(w, http.StatusBadRequest, "invalid_image_order", "image_ids must list every gallery image exactly once")
+		return
+	}
+	images, err := h.app.Partner.ListProductImages(r.Context(), partnerActor(r), productID)
+	if err != nil {
+		writePartnerError(w, err)
+		return
+	}
+	if !samePartnerImageIDs(images, *input.ImageIDs) {
+		writeError(w, http.StatusBadRequest, "invalid_image_order", "image_ids must list every gallery image exactly once")
+		return
+	}
+	if err := h.app.Partner.ReorderProductImages(r.Context(), partnerActor(r), productID, *input.ImageIDs); err != nil {
+		writePartnerError(w, err)
+		return
+	}
+	writePartnerProductImages(w, http.StatusOK, orderPartnerProductImages(images, *input.ImageIDs))
 }
 
 func (h *Handler) partnerServiceResources(w http.ResponseWriter, r *http.Request) {
@@ -379,6 +468,59 @@ func mapPartnerSettings(settings partnersvc.StoreSettings) partnerSettingsDTO {
 
 func mapPartnerServiceResource(resource bookingsvc.ServiceResource) partnerServiceResourceDTO {
 	return partnerServiceResourceDTO{ID: resource.ID, Name: resource.Name, Active: resource.Active}
+}
+
+func mapPartnerProductImages(images []domain.ProductImage) []partnerProductImageDTO {
+	items := make([]partnerProductImageDTO, 0, len(images))
+	for _, image := range images {
+		items = append(items, partnerProductImageDTO{
+			ID: image.ID, URL: image.URL, AltText: image.AltText, Position: image.DisplayOrder,
+		})
+	}
+	return items
+}
+
+func orderPartnerProductImages(images []domain.ProductImage, imageIDs []int) []partnerProductImageDTO {
+	byID := make(map[int]domain.ProductImage, len(images))
+	for _, image := range images {
+		byID[image.ID] = image
+	}
+	ordered := make([]domain.ProductImage, 0, len(imageIDs))
+	for position, id := range imageIDs {
+		image := byID[id]
+		image.DisplayOrder = position
+		ordered = append(ordered, image)
+	}
+	return mapPartnerProductImages(ordered)
+}
+
+func samePartnerImageIDs(images []domain.ProductImage, imageIDs []int) bool {
+	if len(images) != len(imageIDs) {
+		return false
+	}
+	wanted := make(map[int]struct{}, len(imageIDs))
+	for _, id := range imageIDs {
+		if id <= 0 {
+			return false
+		}
+		if _, duplicate := wanted[id]; duplicate {
+			return false
+		}
+		wanted[id] = struct{}{}
+	}
+	for _, image := range images {
+		if _, ok := wanted[image.ID]; !ok {
+			return false
+		}
+		delete(wanted, image.ID)
+	}
+	return len(wanted) == 0
+}
+
+func writePartnerProductImages(w http.ResponseWriter, status int, items []partnerProductImageDTO) {
+	writeData(w, status, struct {
+		Items []partnerProductImageDTO `json:"items"`
+	}{Items: items})
 }
 
 func mapCategories(categories []partnersvc.Category) []categoryDTO {
