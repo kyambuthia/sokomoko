@@ -14,6 +14,7 @@ import { UIThemeToggle } from "./ui/theme-toggle.js";
 import { UIEncryptedChat } from "./ui/encrypted-chat.js";
 import { UIMessages } from "./ui/messages.js";
 import { UILiveRegion } from "./ui/live.js";
+import { UIRailToggle, revealCurrentNav } from "./ui/nav.js";
 import { UICategoryNav, UICharCounter, UICopy, UICountdown, UIRelativeTime, UITableFilter } from "./ui/widgets.js";
 
 const components = {
@@ -34,6 +35,7 @@ const components = {
   "ui-password": UIPassword,
   "ui-payment-status": UIPaymentStatus,
   "ui-quantity": UIQuantity,
+  "ui-rail-toggle": UIRailToggle,
   "ui-relative-time": UIRelativeTime,
   "ui-search": UISearch,
   "ui-service-location": UIServiceLocation,
@@ -45,6 +47,14 @@ const components = {
 for (const [name, component] of Object.entries(components)) {
   if (!customElements.get(name)) customElements.define(name, component);
 }
+
+const revealNav = () => document.querySelectorAll(".ws-nav").forEach(revealCurrentNav);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", revealNav, { once: true });
+} else {
+  revealNav();
+}
+window.addEventListener("resize", revealNav);
 
 // Forms marked data-submit-once ignore repeat submissions, so a double tap
 // cannot place an order twice.

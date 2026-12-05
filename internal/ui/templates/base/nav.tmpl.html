@@ -49,6 +49,9 @@
     {{ end }}
     <span class="ws-nav__spacer" aria-hidden="true"></span>
     <span class="ws-nav__sep" aria-hidden="true"></span>
+    <ui-rail-toggle>
+      <button type="button" class="ws-nav__link ws-nav__toggle" aria-pressed="false" aria-label="Show navigation labels" hidden>{{ icon "menu" }}<span class="ws-nav__flyout">Show labels</span></button>
+    </ui-rail-toggle>
     <a class="ws-nav__link ws-nav__link--quiet" href="/storefront">{{ icon "external" }}<span class="ws-nav__flyout">Storefront</span></a>
   </div>
 </nav>
@@ -69,6 +72,9 @@
     <a class="ws-nav__link" href="/setup" {{ if eq .Title "Store Setup" }}aria-current="page"{{ end }}>{{ icon "settings" }}<span class="ws-nav__flyout">Store</span></a>
     <span class="ws-nav__spacer" aria-hidden="true"></span>
     <span class="ws-nav__sep" aria-hidden="true"></span>
+    <ui-rail-toggle>
+      <button type="button" class="ws-nav__link ws-nav__toggle" aria-pressed="false" aria-label="Show navigation labels" hidden>{{ icon "menu" }}<span class="ws-nav__flyout">Show labels</span></button>
+    </ui-rail-toggle>
     <a class="ws-nav__link ws-nav__link--quiet" href="/storefront">{{ icon "external" }}<span class="ws-nav__flyout">Storefront</span></a>
   </div>
 </nav>
@@ -81,6 +87,9 @@
     <a class="ws-nav__link" href="/messages" {{ if eq .Title "Messages" }}aria-current="page"{{ end }}>{{ icon "users" }}<span class="ws-nav__flyout">Messages</span></a>
     <span class="ws-nav__spacer" aria-hidden="true"></span>
     <span class="ws-nav__sep" aria-hidden="true"></span>
+    <ui-rail-toggle>
+      <button type="button" class="ws-nav__link ws-nav__toggle" aria-pressed="false" aria-label="Show navigation labels" hidden>{{ icon "menu" }}<span class="ws-nav__flyout">Show labels</span></button>
+    </ui-rail-toggle>
     <a class="ws-nav__link ws-nav__link--quiet" href="/storefront">{{ icon "external" }}<span class="ws-nav__flyout">Storefront</span></a>
   </div>
 </nav>
