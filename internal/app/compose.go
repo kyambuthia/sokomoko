@@ -28,12 +28,13 @@ type ComposeOptions struct {
 	Auth      auth.Config
 	// Secrets seals payment provider credentials. Nil means credentials
 	// cannot be saved.
-	Secrets               *secret.Box
-	Payments              payments.Options
-	PublicBaseURL         string
-	Production            bool
-	PasswordResetDisabled bool
-	DemoMode              bool
+	Secrets                 *secret.Box
+	Payments                payments.Options
+	PublicBaseURL           string
+	Production              bool
+	PasswordResetDisabled   bool
+	DemoMode                bool
+	EmailVerificationSender EmailVerificationSender
 }
 
 func Compose(opts ComposeOptions) *App {
@@ -42,25 +43,26 @@ func Compose(opts ComposeOptions) *App {
 	checkoutService := checkoutsvc.New(opts.Store, paymentService)
 
 	return New(Dependencies{
-		Readiness:             opts.Store,
-		RateLimitStore:        opts.Store,
-		Catalog:               catalogsvc.New(opts.Store),
-		Directory:             directorysvc.New(opts.Store),
-		Bookings:              bookingsvc.New(opts.Store),
-		Account:               accountsvc.New(opts.Store),
-		Commerce:              commerceSvc.New(opts.Store),
-		Checkout:              checkoutService,
-		Payment:               paymentService,
-		Admin:                 adminsvc.New(opts.Store),
-		Partner:               partnersvc.New(opts.Store),
-		Logistics:             logisticsvc.New(opts.Store),
-		Messaging:             messagingSvc.New(opts.Store),
-		Auth:                  authService,
-		Templates:             opts.Templates,
-		StaticFS:              opts.StaticFS,
-		PublicBaseURL:         opts.PublicBaseURL,
-		Production:            opts.Production,
-		PasswordResetDisabled: opts.PasswordResetDisabled,
-		DemoMode:              opts.DemoMode,
+		Readiness:               opts.Store,
+		RateLimitStore:          opts.Store,
+		Catalog:                 catalogsvc.New(opts.Store),
+		Directory:               directorysvc.New(opts.Store),
+		Bookings:                bookingsvc.New(opts.Store),
+		Account:                 accountsvc.New(opts.Store),
+		Commerce:                commerceSvc.New(opts.Store),
+		Checkout:                checkoutService,
+		Payment:                 paymentService,
+		Admin:                   adminsvc.New(opts.Store),
+		Partner:                 partnersvc.New(opts.Store),
+		Logistics:               logisticsvc.New(opts.Store),
+		Messaging:               messagingSvc.New(opts.Store),
+		Auth:                    authService,
+		EmailVerificationSender: opts.EmailVerificationSender,
+		Templates:               opts.Templates,
+		StaticFS:                opts.StaticFS,
+		PublicBaseURL:           opts.PublicBaseURL,
+		Production:              opts.Production,
+		PasswordResetDisabled:   opts.PasswordResetDisabled,
+		DemoMode:                opts.DemoMode,
 	})
 }

@@ -32,6 +32,10 @@ type ReadinessChecker interface {
 	PingContext(ctx context.Context) error
 }
 
+type EmailVerificationSender interface {
+	SendEmailVerification(ctx context.Context, toEmail, confirmURL string) error
+}
+
 type CatalogService interface {
 	AllProducts(ctx context.Context) ([]catalogsvc.Product, error)
 	Browse(ctx context.Context, filter catalogsvc.Filter) ([]catalogsvc.Product, error)
@@ -238,8 +242,11 @@ type Dependencies struct {
 	Logistics      LogisticsService
 	Messaging      MessagingService
 	Auth           AuthService
-	Templates      *ui.Templates
-	StaticFS       embed.FS
+	// EmailVerificationSender delivers email verification links. Nil disables
+	// email delivery and leaves the caller's local fallback in place.
+	EmailVerificationSender EmailVerificationSender
+	Templates               *ui.Templates
+	StaticFS                embed.FS
 	// PublicBaseURL is the public origin used in payment return and callback
 	// URLs. When empty, development derives it from the request.
 	PublicBaseURL         string
@@ -249,52 +256,54 @@ type Dependencies struct {
 }
 
 type App struct {
-	Readiness             ReadinessChecker
-	RateLimitStore        SharedRequestRateLimitStore
-	Catalog               CatalogService
-	Directory             DirectoryService
-	Bookings              BookingService
-	Account               AccountService
-	Commerce              CommerceService
-	Checkout              CheckoutService
-	Payment               PaymentService
-	Admin                 AdminService
-	Partner               PartnerService
-	Logistics             LogisticsService
-	Messaging             MessagingService
-	Auth                  AuthService
-	Templates             *ui.Templates
-	StaticFS              embed.FS
-	PublicBaseURL         string
-	Production            bool
-	PasswordResetDisabled bool
-	DemoMode              bool
+	Readiness               ReadinessChecker
+	RateLimitStore          SharedRequestRateLimitStore
+	Catalog                 CatalogService
+	Directory               DirectoryService
+	Bookings                BookingService
+	Account                 AccountService
+	Commerce                CommerceService
+	Checkout                CheckoutService
+	Payment                 PaymentService
+	Admin                   AdminService
+	Partner                 PartnerService
+	Logistics               LogisticsService
+	Messaging               MessagingService
+	Auth                    AuthService
+	EmailVerificationSender EmailVerificationSender
+	Templates               *ui.Templates
+	StaticFS                embed.FS
+	PublicBaseURL           string
+	Production              bool
+	PasswordResetDisabled   bool
+	DemoMode                bool
 	// Version is the build identifier, usually the git commit. Empty in tests.
 	Version string
 }
 
 func New(deps Dependencies) *App {
 	return &App{
-		Readiness:             deps.Readiness,
-		RateLimitStore:        deps.RateLimitStore,
-		Catalog:               deps.Catalog,
-		Directory:             deps.Directory,
-		Bookings:              deps.Bookings,
-		Account:               deps.Account,
-		Commerce:              deps.Commerce,
-		Checkout:              deps.Checkout,
-		Payment:               deps.Payment,
-		Admin:                 deps.Admin,
-		Partner:               deps.Partner,
-		Logistics:             deps.Logistics,
-		Messaging:             deps.Messaging,
-		Auth:                  deps.Auth,
-		Templates:             deps.Templates,
-		StaticFS:              deps.StaticFS,
-		PublicBaseURL:         deps.PublicBaseURL,
-		Production:            deps.Production,
-		PasswordResetDisabled: deps.PasswordResetDisabled,
-		DemoMode:              deps.DemoMode,
+		Readiness:               deps.Readiness,
+		RateLimitStore:          deps.RateLimitStore,
+		Catalog:                 deps.Catalog,
+		Directory:               deps.Directory,
+		Bookings:                deps.Bookings,
+		Account:                 deps.Account,
+		Commerce:                deps.Commerce,
+		Checkout:                deps.Checkout,
+		Payment:                 deps.Payment,
+		Admin:                   deps.Admin,
+		Partner:                 deps.Partner,
+		Logistics:               deps.Logistics,
+		Messaging:               deps.Messaging,
+		Auth:                    deps.Auth,
+		EmailVerificationSender: deps.EmailVerificationSender,
+		Templates:               deps.Templates,
+		StaticFS:                deps.StaticFS,
+		PublicBaseURL:           deps.PublicBaseURL,
+		Production:              deps.Production,
+		PasswordResetDisabled:   deps.PasswordResetDisabled,
+		DemoMode:                deps.DemoMode,
 	}
 }
 

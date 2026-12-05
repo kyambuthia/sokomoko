@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
 	"github.com/kyambuthia/sokomoko/internal/auth"
@@ -27,6 +28,9 @@ type stubIdentityAccountService struct {
 	confirmEmail          string
 	confirmErr            error
 
+	requestToken string
+	requestErr   error
+
 	disablePassword string
 	disableErr      error
 
@@ -35,6 +39,18 @@ type stubIdentityAccountService struct {
 	regenerateErr      error
 
 	totpEnabled bool
+}
+
+type stubEmailVerificationSender struct {
+	email      string
+	confirmURL string
+	err        error
+}
+
+func (s *stubEmailVerificationSender) SendEmailVerification(_ context.Context, toEmail, confirmURL string) error {
+	s.email = toEmail
+	s.confirmURL = confirmURL
+	return s.err
 }
 
 func (s *stubIdentityAccountService) OrdersForUserPage(context.Context, int, int, int) ([]accountsvc.Order, int, error) {
@@ -49,6 +65,10 @@ func (s *stubIdentityAccountService) GetProfile(_ context.Context, userID int) (
 		Role:        domain.RoleUser,
 		TOTPEnabled: s.totpEnabled,
 	}, nil
+}
+
+func (s *stubIdentityAccountService) RequestEmailVerification(_ context.Context, _ int, _ string) (string, time.Time, error) {
+	return s.requestToken, time.Time{}, s.requestErr
 }
 
 func (s *stubIdentityAccountService) ConfirmEmailVerificationForUser(_ context.Context, expectedUserID int, rawToken string) (int, string, error) {
@@ -142,6 +162,97 @@ func TestAccountEmailConfirmUsesSignedInUserScope(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "alice@example.com") || !strings.Contains(rec.Body.String(), "is verified") {
 			t.Fatalf("expected confirmed email message in response")
+		}
+	})
+}
+
+func TestAccountEmailVerifyDelivery(t *testing.T) {
+	const rawToken = "raw/token?value"
+	const wantConfirmURL = "https://shop.example.com/account/email/confirm?token=raw%2Ftoken%3Fvalue"
+
+	t.Run("configured sender receives the confirmation link", func(t *testing.T) {
+		svc := &stubIdentityAccountService{requestToken: rawToken}
+		sender := &stubEmailVerificationSender{}
+		a := identityTestApp(t, svc)
+		a.PublicBaseURL = "https://shop.example.com"
+		a.EmailVerificationSender = sender
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"email": {"new@example.com"}}
+		AccountEmailVerify(a)(rec, identityRequest(http.MethodPost, "/account/email/verify", form, 7))
+
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/account" {
+			t.Fatalf("POST /account/email/verify code=%d location=%q, want 302 /account", rec.Code, rec.Header().Get("Location"))
+		}
+		if sender.email != "new@example.com" {
+			t.Fatalf("sent to %q, want new@example.com", sender.email)
+		}
+		if sender.confirmURL != wantConfirmURL {
+			t.Fatalf("confirmation URL = %q, want %q", sender.confirmURL, wantConfirmURL)
+		}
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "success" || !strings.Contains(flash.Message, "Verification email sent") {
+			t.Fatalf("flash=%+v, want success message about sent verification email", flash)
+		}
+		if strings.Contains(flash.Message, rawToken) {
+			t.Fatalf("flash leaked the raw token: %q", flash.Message)
+		}
+	})
+
+	t.Run("delivery failure shows a danger flash", func(t *testing.T) {
+		svc := &stubIdentityAccountService{requestToken: rawToken}
+		sender := &stubEmailVerificationSender{err: errors.New("smtp unavailable")}
+		a := identityTestApp(t, svc)
+		a.PublicBaseURL = "https://shop.example.com"
+		a.EmailVerificationSender = sender
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"email": {"new@example.com"}}
+		AccountEmailVerify(a)(rec, identityRequest(http.MethodPost, "/account/email/verify", form, 7))
+
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/account" {
+			t.Fatalf("POST /account/email/verify code=%d location=%q, want 302 /account", rec.Code, rec.Header().Get("Location"))
+		}
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "danger" || !strings.Contains(strings.ToLower(flash.Message), "unable to send") {
+			t.Fatalf("flash=%+v, want danger message about failed delivery", flash)
+		}
+		if strings.Contains(flash.Message, rawToken) {
+			t.Fatalf("flash leaked the raw token: %q", flash.Message)
+		}
+	})
+
+	t.Run("development fallback shows the link when no sender is configured", func(t *testing.T) {
+		svc := &stubIdentityAccountService{requestToken: rawToken}
+		a := identityTestApp(t, svc)
+		a.PublicBaseURL = "https://shop.example.com"
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"email": {"new@example.com"}}
+		AccountEmailVerify(a)(rec, identityRequest(http.MethodPost, "/account/email/verify", form, 7))
+
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "success" || !strings.Contains(flash.Message, "development") || !strings.Contains(flash.Message, wantConfirmURL) {
+			t.Fatalf("flash=%+v, want development verification link", flash)
+		}
+	})
+
+	t.Run("production without a sender does not expose the token", func(t *testing.T) {
+		svc := &stubIdentityAccountService{requestToken: rawToken}
+		a := identityTestApp(t, svc)
+		a.PublicBaseURL = "https://shop.example.com"
+		a.Production = true
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"email": {"new@example.com"}}
+		AccountEmailVerify(a)(rec, identityRequest(http.MethodPost, "/account/email/verify", form, 7))
+
+		flash := identityFlashFromResponse(rec)
+		if flash.Kind != "danger" || !strings.Contains(strings.ToLower(flash.Message), "not configured") {
+			t.Fatalf("flash=%+v, want danger message about missing delivery configuration", flash)
+		}
+		if strings.Contains(flash.Message, rawToken) {
+			t.Fatalf("flash leaked the raw token: %q", flash.Message)
 		}
 	})
 }

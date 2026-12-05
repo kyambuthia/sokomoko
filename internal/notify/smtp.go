@@ -65,6 +65,20 @@ func NewSMTPSender(cfg SMTPConfig) (*SMTPSender, error) {
 }
 
 func (s *SMTPSender) SendPasswordResetEmail(ctx context.Context, recipientEmail string, resetLink string) error {
+	return s.send(ctx, recipientEmail, resetLink, "reset link", buildPasswordResetMessage)
+}
+
+func (s *SMTPSender) SendEmailVerification(ctx context.Context, toEmail, confirmURL string) error {
+	return s.send(ctx, toEmail, confirmURL, "confirmation link", buildEmailVerificationMessage)
+}
+
+func (s *SMTPSender) send(
+	ctx context.Context,
+	recipientEmail string,
+	link string,
+	linkName string,
+	buildMessage func(from string, to string, appName string, link string) string,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -80,11 +94,14 @@ func (s *SMTPSender) SendPasswordResetEmail(ctx context.Context, recipientEmail 
 	if err != nil {
 		return fmt.Errorf("invalid recipient email: %w", err)
 	}
-	if strings.TrimSpace(resetLink) == "" {
-		return fmt.Errorf("reset link is required")
+	if strings.TrimSpace(link) == "" {
+		return fmt.Errorf("%s is required", linkName)
+	}
+	if strings.ContainsAny(link, "\r\n") {
+		return fmt.Errorf("invalid %s", linkName)
 	}
 
-	message := buildPasswordResetMessage(s.cfg.From, recipient, s.cfg.AppName, resetLink)
+	message := buildMessage(s.cfg.From, recipient, s.cfg.AppName, link)
 	address := net.JoinHostPort(s.cfg.Host, s.cfg.Port)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -144,6 +161,23 @@ func buildPasswordResetMessage(from string, to string, appName string, resetLink
 		"Use this link to choose a new password:\r\n" +
 		resetLink + "\r\n\r\n" +
 		"If you did not request this reset, you can ignore this email.\r\n"
+
+	return "From: " + from + "\r\n" +
+		"To: " + to + "\r\n" +
+		"Subject: " + subject + "\r\n" +
+		"MIME-Version: 1.0\r\n" +
+		"Content-Type: text/plain; charset=UTF-8\r\n" +
+		"\r\n" +
+		body
+}
+
+func buildEmailVerificationMessage(from string, to string, appName string, confirmURL string) string {
+	subject := "Confirm your email address"
+	body := "Hello,\r\n\r\n" +
+		"Confirm your email address for your " + appName + " account.\r\n" +
+		"Use this link within 24 hours to confirm the address:\r\n" +
+		confirmURL + "\r\n\r\n" +
+		"If you did not request this verification, you can ignore this email.\r\n"
 
 	return "From: " + from + "\r\n" +
 		"To: " + to + "\r\n" +

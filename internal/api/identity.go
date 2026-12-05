@@ -2,7 +2,9 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -45,7 +47,7 @@ func (h *Handler) meEmailVerify(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	_, expiresAt, err := h.app.Account.RequestEmailVerification(r.Context(), uid, email)
+	rawToken, expiresAt, err := h.app.Account.RequestEmailVerification(r.Context(), uid, email)
 	var validation *accountsvc.ValidationError
 	switch {
 	case err == nil:
@@ -58,6 +60,14 @@ func (h *Handler) meEmailVerify(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusInternalServerError, "email_verification_failed", "Unable to request email verification")
 		return
+	}
+	if h.app.EmailVerificationSender != nil {
+		confirmURL := h.app.PublicBase(r) + "/account/email/confirm?token=" + url.QueryEscape(rawToken)
+		if err := h.app.EmailVerificationSender.SendEmailVerification(r.Context(), email, confirmURL); err != nil {
+			slog.ErrorContext(r.Context(), "send email verification", "error", err)
+			writeError(w, http.StatusBadGateway, "email_delivery_failed", "Unable to send the verification email")
+			return
+		}
 	}
 	writeData(w, http.StatusOK, struct {
 		PendingEmail string    `json:"pending_email"`
