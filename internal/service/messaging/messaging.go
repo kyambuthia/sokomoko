@@ -57,8 +57,14 @@ func validActor(a *Actor) bool {
 
 func normalizeTarget(t db.ChatTarget) (db.ChatTarget, error) {
 	t.Handle = strings.TrimPrefix(strings.TrimSpace(t.Handle), "@")
-	if t.ServiceID < 0 || t.ProductID < 0 || t.OrderID < 0 || t.PartnerID < 0 || t.DeliveryOrderID < 0 {
+	if t.ServiceID < 0 || t.ServiceBookingID < 0 || t.ProductID < 0 || t.OrderID < 0 || t.PartnerID < 0 || t.DeliveryOrderID < 0 {
 		return t, db.ErrChatInvalid
+	}
+	if t.ServiceBookingID > 0 {
+		if t.Handle != "" || t.ServiceID > 0 || t.ProductID > 0 || t.OrderID > 0 || t.PartnerID > 0 || t.DeliveryOrderID > 0 {
+			return t, db.ErrChatInvalid
+		}
+		return t, nil
 	}
 	count := 0
 	if t.Handle != "" {
