@@ -274,7 +274,7 @@ func (s *Service) handleMFAChallenge(w http.ResponseWriter, r *http.Request, cfg
 	http.Redirect(w, r, safeNextPath(r.FormValue("next")), http.StatusFound)
 }
 
-func (s *Service) verifySecondFactor(ctx context.Context, userID int, totpCode, recoveryCode string, now time.Time) (bool, error) {
+func (s *Service) verifyMFACode(ctx context.Context, userID int, totpCode, recoveryCode string, now time.Time) (bool, error) {
 	secret, enabled, lastStep, err := s.store.GetUserTOTP(ctx, userID)
 	if err != nil {
 		return false, err
@@ -300,6 +300,12 @@ func (s *Service) verifySecondFactor(ctx context.Context, userID int, totpCode, 
 		return false, nil
 	}
 	return s.store.ConsumeRecoveryCode(ctx, userID, HashRecoveryCode(code))
+}
+
+// verifySecondFactor is kept for callers that predate the exported API login
+// MFA support; it shares the same TOTP and recovery-code verification.
+func (s *Service) verifySecondFactor(ctx context.Context, userID int, totpCode, recoveryCode string, now time.Time) (bool, error) {
+	return s.verifyMFACode(ctx, userID, totpCode, recoveryCode, now)
 }
 
 func withMFAChallenge(data any, token string) any {

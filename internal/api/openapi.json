@@ -16,6 +16,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "405": {
             "$ref": "#/components/responses/MethodNotAllowed"
           },
@@ -3675,10 +3678,7 @@
       },
       "LoginRequest": {
         "type": "object",
-        "required": [
-          "username",
-          "password"
-        ],
+        "description": "First step: username and password. Second step: mfa_token plus totp_code or recovery_code, without username and password.",
         "additionalProperties": false,
         "properties": {
           "username": {
@@ -3686,6 +3686,18 @@
           },
           "password": {
             "type": "string"
+          },
+          "mfa_token": {
+            "type": "string",
+            "description": "Challenge token returned when the account requires MFA."
+          },
+          "totp_code": {
+            "type": "string",
+            "description": "Current authenticator-app code."
+          },
+          "recovery_code": {
+            "type": "string",
+            "description": "One-time recovery code, used instead of totp_code."
           }
         }
       },

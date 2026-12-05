@@ -211,6 +211,7 @@ type AuthService interface {
 	PasswordChange(tmpl auth.TemplateRenderer, action, backHref string) http.HandlerFunc
 	WorkspaceLogin(tmpl auth.TemplateRenderer) http.HandlerFunc
 	LoginAPI(ctx context.Context, w http.ResponseWriter, r *http.Request, username, password, abuseScope string, allowedRoles []string) (*db.User, string, int, string, string)
+	LoginAPIWithMFA(w http.ResponseWriter, r *http.Request, username, password, mfaToken, totpCode, recoveryCode string) (*db.User, string, error)
 	SignUpAPI(ctx context.Context, w http.ResponseWriter, r *http.Request, username, email, password string) (*db.User, string, int, string, string)
 	LogoutAPI(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	ChangePasswordAPI(ctx context.Context, w http.ResponseWriter, r *http.Request, user *db.User, currentPassword, newPassword string) (string, int, string, string)
