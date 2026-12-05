@@ -26,6 +26,7 @@ func templateFuncs(demoMode bool) template.FuncMap {
 		"serviceMode":         ServiceModeLabel,
 		"serviceModeIcon":     ServiceModeIcon,
 		"statusLabel":         StatusLabel,
+		"paymentMethod":       PaymentMethodLabel,
 		"initials":            Initials,
 		"field":               field,
 		"signedIn":            signedIn,

@@ -18,7 +18,7 @@
         {{ range .AuditLogs }}
         <tr>
           <td class="nowrap"><ui-relative-time datetime="{{ rfc3339 .CreatedAt }}">{{ .CreatedAt.Format "2006-01-02 15:04" }}</ui-relative-time></td>
-          <td>{{ if .ActorUserID.Valid }}#{{ .ActorUserID.Int64 }}{{ else }}system{{ end }}</td>
+          <td>{{ if .ActorName }}{{ .ActorName }}{{ else if .ActorUserID.Valid }}#{{ .ActorUserID.Int64 }}{{ else }}system{{ end }}</td>
           <td class="strong">{{ .Action }}</td>
           <td>{{ .TargetType }}{{ if .TargetID.Valid }} #{{ .TargetID.Int64 }}{{ end }}</td>
           <td class="muted">{{ .Details }}</td>

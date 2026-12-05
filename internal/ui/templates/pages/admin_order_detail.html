@@ -10,7 +10,7 @@
       <p class="page-head__sub">{{ .Order.CustomerName }} · <ui-relative-time datetime="{{ rfc3339 .Order.CreatedAt }}">{{ .Order.CreatedAt.Format "2 Jan 2006 15:04" }}</ui-relative-time></p>
     </div>
     <div class="row">
-      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="" role="status" aria-live="polite">Live</a></ui-live-region>
     </div>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
@@ -19,9 +19,9 @@
   <div class="stack" data-live="order-detail">
     <div class="row">
       <span class="badge {{ if eq .Order.Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Order.Status }}</span>
-      <span class="badge">partner · {{ .Order.PartnerStatus }}</span>
-      <span class="badge">delivery · {{ .Order.DeliveryStatus }}</span>
-      {{ if .Order.PaymentMethod }}<span class="badge">{{ .Order.PaymentMethod }} · {{ .Order.PaymentStatus }}</span>{{ end }}
+      <span class="badge"><span class="sr-only">Partner status: </span>partner · {{ statusLabel .Order.PartnerStatus }}</span>
+      <span class="badge"><span class="sr-only">Delivery status: </span>delivery · {{ statusLabel .Order.DeliveryStatus }}</span>
+      {{ if .Order.PaymentMethod }}<span class="badge"><span class="sr-only">Payment: </span>{{ paymentMethod .Order.PaymentMethod }} · {{ statusLabel .Order.PaymentStatus }}</span>{{ end }}
     </div>
 
     <div class="split">
@@ -48,9 +48,10 @@
       <aside class="card stack-sm">
         <h2>Delivery</h2>
         <p>{{ .Order.DeliveryAddress }}</p>
-        {{ if .Order.DeliveryNotice }}<p class="small muted">{{ .Order.DeliveryNotice }}</p>{{ end }}
+        {{ if .Order.DeliveryNotice }}<p class="small muted"><span class="sr-only">Customer notice: </span>{{ .Order.DeliveryNotice }}</p>{{ end }}
+        {{ if .CourierName }}<p class="small">Courier · {{ .CourierName }}{{ if .CourierStatus }} · {{ statusLabel .CourierStatus }}{{ end }}</p>{{ end }}
         <h2>Payment</h2>
-        <p>{{ if .Order.PaymentMethod }}{{ .Order.PaymentMethod }} · {{ .Order.PaymentStatus }}{{ else }}<span class="muted">No payment record</span>{{ end }}</p>
+        <p>{{ if .Order.PaymentMethod }}{{ paymentMethod .Order.PaymentMethod }} · {{ statusLabel .Order.PaymentStatus }}{{ else }}<span class="muted">No payment record</span>{{ end }}</p>
       </aside>
     </div>
   </div>

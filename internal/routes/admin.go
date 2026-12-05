@@ -26,6 +26,7 @@ type AdminPageData struct {
 	CSRFToken       string
 	Message         string
 	Role            string
+	CurrentUserID   int
 	ProductCount    int
 	SessionCount    int
 	AdminCount      int
@@ -79,17 +80,22 @@ type AdminPageData struct {
 }
 
 type AdminOrderDetailPageData struct {
-	Title       string
-	Description string
-	CSRFToken   string
-	Role        string
-	Order       adminsvc.Order
-	Message     string
-	Error       string
+	Title         string
+	Description   string
+	CSRFToken     string
+	Role          string
+	Order         adminsvc.Order
+	CourierName   string
+	CourierStatus string
+	Message       string
+	Error         string
 }
 
 func renderAdminPage(a *app.App, w http.ResponseWriter, r *http.Request, status int, tmpl *template.Template, data AdminPageData) {
 	data.CSRFToken = a.Auth.CSRFToken(r)
+	if user := requestUserFromContext(r); user != nil {
+		data.CurrentUserID = user.ID
+	}
 	a.RenderStatus(w, tmpl, status, data)
 }
 
@@ -304,6 +310,15 @@ func AdminOrderDetail(a *app.App) http.HandlerFunc {
 			return
 		}
 		data.Order = *order
+		if dispatch, err := a.Logistics.DispatchBoard(r.Context(), logisticsActorFromContext(r)); err == nil {
+			for _, job := range dispatch.Orders {
+				if job.OrderID == id {
+					data.CourierName = job.CourierName
+					data.CourierStatus = job.Status
+					break
+				}
+			}
+		}
 		a.RenderStatus(w, a.Templates.AdminOrderDetail, status, data)
 	}
 }

@@ -28,6 +28,14 @@ func TestCourierReassignmentAndFailurePreserveDeliveryBoundary(t *testing.T) {
 	chatMust(t, s.AssignCourierToOrder(t.Context(), int(orderID), first, admin)) // retry has no extra event
 	jobs, err := s.ListCourierDeliveries(t.Context(), first)
 	chatMust(t, err)
+	var assignmentAudits int
+	if err := s.DB.QueryRow(`SELECT count(*) FROM audit_logs WHERE action = 'order.assign_courier' AND target_id = $1`, orderID).Scan(&assignmentAudits); err != nil {
+		t.Fatal(err)
+	}
+	if assignmentAudits != 1 {
+		t.Fatalf("assignment audit rows = %d, want 1", assignmentAudits)
+	}
+	chatMust(t, err)
 	if len(jobs) != 1 || jobs[0].DeliveryAddress != "demo delivery address" {
 		t.Fatalf("jobs=%+v", jobs)
 	}
@@ -42,6 +50,12 @@ func TestCourierReassignmentAndFailurePreserveDeliveryBoundary(t *testing.T) {
 	assertCourierWorkload(t, s, first, 0, 1)
 	chatWantError(t, s.UpdateCourierDelivery(t.Context(), deliveryID, first, CourierDeliveryFailed, "Other"), ErrInvalidCourierTransition)
 	chatMust(t, s.AssignCourierToOrder(t.Context(), int(orderID), replacement, admin))
+	if err := s.DB.QueryRow(`SELECT count(*) FROM audit_logs WHERE action = 'order.assign_courier' AND target_id = $1`, orderID).Scan(&assignmentAudits); err != nil {
+		t.Fatal(err)
+	}
+	if assignmentAudits != 2 {
+		t.Fatalf("assignment audit rows after reassign = %d, want 2", assignmentAudits)
+	}
 	assertCourierWorkload(t, s, first, 0, 0)
 	assertCourierWorkload(t, s, replacement, 1, 0)
 	jobs, err = s.ListCourierDeliveries(t.Context(), first)

@@ -9,7 +9,7 @@
       <p class="page-head__sub">{{ .Description }}</p>
     </div>
     <div class="row">
-      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="" role="status" aria-live="polite">Live</a></ui-live-region>
     </div>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .Message }}
@@ -50,7 +50,7 @@
                     <option value="">Choose courier</option>
                     {{ range $.Dispatch.Couriers }}<option value="{{ .ID }}" {{ if eq .ID $order.CourierUserID }}selected{{ end }}>{{ .Username }} · {{ .ActiveDeliveries }} active · {{ .FailedDeliveries }} failed</option>{{ end }}
                   </select>
-                  <button type="submit" class="btn">{{ if .CourierUserID }}Reassign{{ else }}Assign{{ end }}</button>
+                  <button type="submit" class="btn" aria-label="{{ if .CourierUserID }}Reassign courier for order #{{ .OrderID }}{{ else }}Assign courier to order #{{ .OrderID }}{{ end }}">{{ if .CourierUserID }}Reassign{{ else }}Assign{{ end }}</button>
                 </form>
               </td>
             </tr>

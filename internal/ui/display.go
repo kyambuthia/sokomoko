@@ -62,11 +62,30 @@ func StatusLabel(status string) string {
 		"shipped":          "Shipped",
 		"cancelled":        "Cancelled",
 		"queued":           "Queued",
+		"new":              "New",
+		"accepted":         "Accepted",
+		"packing":          "Packing",
+		"dispatched":       "Dispatched",
+		"completed":        "Completed",
 	}
 	if label, ok := labels[status]; ok {
 		return label
 	}
 	return strings.ReplaceAll(status, "_", " ")
+}
+
+// PaymentMethodLabel turns a stored provider method into customer-facing text.
+func PaymentMethodLabel(method string) string {
+	switch method {
+	case "cash_on_delivery":
+		return "Cash on delivery"
+	case "mpesa":
+		return "M-Pesa"
+	case "paystack":
+		return "Paystack"
+	default:
+		return strings.ReplaceAll(method, "_", " ")
+	}
 }
 
 // Initials returns up to two uppercase letters for a monochrome avatar:

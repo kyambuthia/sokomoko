@@ -22,16 +22,20 @@
       <tbody>
         {{ range .TeamMembers }}
         <tr>
-          <td>{{ .Username }}<div class="tiny muted">{{ .Email }}</div></td>
+          <td>{{ .Username }}{{ if ne .Role "courier" }}<div class="tiny muted">{{ .Email }}</div>{{ end }}</td>
           <td><span class="badge {{ if eq .Role "admin" }}badge-solid{{ end }}">{{ .Role }}</span></td>
           <td class="actions">
+            {{ if or (eq .ID $.CurrentUserID) (and (eq .Role "admin") (le $.AdminCount 1)) }}
+            <span class="tiny muted">Protected</span>
+            {{ else }}
             <ui-confirm title="Deactivate {{ .Username }}?" message="They are signed out and cannot sign in until an admin reactivates them. The current admin and last active admin cannot be deactivated." confirm-label="Deactivate">
               <form method="POST" action="/team" class="inline-form">
                 {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
                 <input type="hidden" name="user_id" value="{{ .ID }}">
-                <button type="submit" class="btn btn-secondary btn-sm">Deactivate</button>
+                <button type="submit" class="btn btn-secondary btn-sm" aria-label="Deactivate {{ .Username }}">Deactivate</button>
               </form>
             </ui-confirm>
+            {{ end }}
           </td>
         </tr>
         {{ else }}
@@ -49,14 +53,14 @@
       <tbody>
         {{ range .Deactivated }}
         <tr>
-          <td>{{ .Username }}<div class="tiny muted">{{ .Email }}</div></td>
+          <td>{{ .Username }}{{ if ne .Role "courier" }}<div class="tiny muted">{{ .Email }}</div>{{ end }}</td>
           <td><span class="badge badge-muted">{{ .Role }}</span></td>
           <td class="actions">
             <form method="POST" action="/team" class="inline-form" data-submit-once>
               {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
               <input type="hidden" name="action" value="reactivate">
               <input type="hidden" name="user_id" value="{{ .ID }}">
-              <button type="submit" class="btn btn-secondary btn-sm">Reactivate</button>
+              <button type="submit" class="btn btn-secondary btn-sm" aria-label="Reactivate {{ .Username }}">Reactivate</button>
             </form>
           </td>
         </tr>

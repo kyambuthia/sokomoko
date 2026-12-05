@@ -9,7 +9,7 @@
       <p class="page-head__sub">{{ .Description }}</p>
     </div>
     <div class="row">
-      <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+      <ui-live-region interval="20000"><a class="live-status" data-live-status href="" role="status" aria-live="polite">Live</a></ui-live-region>
     </div>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .OrderMessage }}
@@ -66,9 +66,9 @@
             <td><span class="badge">{{ .PartnerStatus }}</span></td>
             <td><span class="badge">{{ .DeliveryStatus }}</span></td>
             <td>
-              {{ if .PaymentMethod }}<div class="small">{{ .PaymentMethod }}</div><div class="tiny muted">{{ .PaymentStatus }}</div>{{ else }}<span class="muted">–</span>{{ end }}
+              {{ if .PaymentMethod }}<div class="small">{{ paymentMethod .PaymentMethod }}</div><div class="tiny muted">{{ statusLabel .PaymentStatus }}</div>{{ else }}<span class="muted">–</span>{{ end }}
             </td>
-            <td class="actions"><a class="btn btn-secondary btn-sm" href="/orders/{{ .ID }}">View</a></td>
+            <td class="actions"><a class="btn btn-secondary btn-sm" href="/orders/{{ .ID }}" aria-label="View order #{{ .ID }}">View</a></td>
           </tr>
           {{ end }}
         </tbody>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -247,6 +248,9 @@ func (s *Store) AssignCourierToOrder(ctx context.Context, orderID, courierUserID
 			if err != nil {
 				return wrapDBError(err)
 			}
+			if err := recordCourierAssignmentAuditTx(ctx, tx, actorUserID, orderID, courierUserID, 0); err != nil {
+				return err
+			}
 			return recordCourierDeliveryEventTx(ctx, tx, deliveryID, actorUserID, "assigned", "", CourierDeliveryAssigned, 0, courierUserID, "")
 		}
 		if err != nil {
@@ -266,6 +270,9 @@ func (s *Store) AssignCourierToOrder(ctx context.Context, orderID, courierUserID
 			 WHERE id = $3`, courierUserID, actorUserID, deliveryID,
 		); err != nil {
 			return wrapDBError(err)
+		}
+		if err := recordCourierAssignmentAuditTx(ctx, tx, actorUserID, orderID, courierUserID, previousCourierID); err != nil {
+			return err
 		}
 		return recordCourierDeliveryEventTx(ctx, tx, deliveryID, actorUserID, "reassigned", previousStatus, CourierDeliveryAssigned, previousCourierID, courierUserID, "")
 	})
@@ -393,6 +400,19 @@ func allowedCourierTransition(from, to string) bool {
 	default:
 		return false
 	}
+}
+
+func recordCourierAssignmentAuditTx(ctx context.Context, tx *sql.Tx, actorUserID, orderID, courierUserID, previousCourierID int) error {
+	details := fmt.Sprintf("courier_id=%d", courierUserID)
+	if previousCourierID > 0 {
+		details += fmt.Sprintf(",previous_courier_id=%d", previousCourierID)
+	}
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details)
+		 VALUES ($1, 'order.assign_courier', 'order', $2, $3)`,
+		actorUserID, orderID, details,
+	)
+	return err
 }
 
 func recordCourierDeliveryEventTx(ctx context.Context, tx *sql.Tx, deliveryID, actorUserID int, action, previousStatus, status string, previousCourierID, courierUserID int, note string) error {

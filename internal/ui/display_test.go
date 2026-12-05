@@ -16,3 +16,16 @@ func TestStatusLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestPaymentMethodLabel(t *testing.T) {
+	for raw, want := range map[string]string{
+		"cash_on_delivery": "Cash on delivery",
+		"mpesa":            "M-Pesa",
+		"paystack":         "Paystack",
+		"other_method":     "other method",
+	} {
+		if got := PaymentMethodLabel(raw); got != want {
+			t.Errorf("PaymentMethodLabel(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
