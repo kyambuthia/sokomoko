@@ -748,7 +748,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .input:hover, .select:hover, .textarea:hover { border-color: var(--fg-2); }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
-.input::placeholder, .textarea::placeholder { color: var(--fg-3); }
+.input::placeholder, .textarea::placeholder { color: var(--fg-2); }
 .input[aria-invalid="true"] { border-color: var(--fg); border-width: 2px; }
 
 .input-pill { border-radius: var(--pill); padding-inline: var(--s4); }
@@ -977,6 +977,18 @@ a.list-item:hover { background: var(--fill); }
 .table td.num, .table th.num { text-align: right; }
 .table .actions { text-align: right; white-space: nowrap; }
 .ws .table tbody tr:hover { background: var(--fill); }
+
+@media (max-width: 47.99rem) {
+  /* Keep the row action visible while the rest of a wide table scrolls. */
+  .table th.actions,
+  .table td.actions {
+    position: sticky;
+    right: 0;
+    background: var(--bg);
+    box-shadow: -1px 0 0 var(--line);
+  }
+  .table th.actions { background: var(--fill); }
+}
 
 .empty {
   display: grid;

@@ -32,7 +32,7 @@ components) and `internal/ui/static/scripts/ui/` (behaviour).
 | `--bg` | `#fff` | `#000` | Page |
 | `--fg` | `#000` | `#fff` | Text, primary buttons, active states |
 | `--fg-2` | `#555` | `#a6a6a6` | Secondary text (7:1 or better) |
-| `--fg-3` | `#8a8a8a` | `#6e6e6e` | Placeholders, disabled, chevrons |
+| `--fg-3` | `#8a8a8a` | `#6e6e6e` | Disabled, chevrons; placeholders use `--fg-2` |
 | `--fill` | `#f4f4f4` | `#111` | Grouped surfaces, image wells, hover |
 | `--fill-2` | `#e8e8e8` | `#222` | Pressed, empty progress |
 | `--line` | 12% ink | 16% ink | Separators |

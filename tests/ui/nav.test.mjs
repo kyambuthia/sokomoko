@@ -85,3 +85,17 @@ test("revealCurrentNav centres the active item in a scrolling strip", async (t) 
   revealCurrentNav(nav);
   assert.equal(list.scrollLeft, 290);
 });
+
+test("revealCurrentChip centres the selected filter chip", async (t) => {
+  globalThis.__navModule = globalThis.__navModule || await import("../../internal/ui/static/scripts/ui/nav.js");
+  const { revealCurrentChip } = globalThis.__navModule;
+  const current = { offsetLeft: 490, offsetWidth: 96 };
+  const chips = {
+    scrollWidth: 700,
+    clientWidth: 390,
+    scrollLeft: 0,
+    querySelector: (selector) => selector === '[aria-current="page"]' ? current : null,
+  };
+  revealCurrentChip(chips);
+  assert.equal(chips.scrollLeft, 343);
+});

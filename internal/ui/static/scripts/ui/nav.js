@@ -51,3 +51,12 @@ export function revealCurrentNav(nav) {
   const left = current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2;
   list.scrollLeft = Math.max(0, left);
 }
+
+// The same treatment for filter chip rows, where the selected status can start
+// off-screen after a server-rendered filter change.
+export function revealCurrentChip(chips) {
+  const current = chips.querySelector('[aria-current="page"]');
+  if (!current || chips.scrollWidth <= chips.clientWidth) return;
+  const left = current.offsetLeft - (chips.clientWidth - current.offsetWidth) / 2;
+  chips.scrollLeft = Math.max(0, left);
+}

@@ -117,6 +117,7 @@ export class UIOrderForm extends HTMLElement {
     try {
       await api(`/${scope}/orders/${this.getAttribute("order-id")}`, { method: "PATCH", body });
       saved = true;
+      try { sessionStorage.setItem("sokomoko:flash", "Order updated"); } catch {}
       location.reload();
     } catch (error) {
       toast(error.status === 409 ? "That status change is not allowed" : error.message, "error");

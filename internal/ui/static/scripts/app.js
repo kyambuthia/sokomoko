@@ -14,7 +14,8 @@ import { UIThemeToggle } from "./ui/theme-toggle.js";
 import { UIEncryptedChat } from "./ui/encrypted-chat.js";
 import { UIMessages } from "./ui/messages.js";
 import { UILiveRegion } from "./ui/live.js";
-import { UIRailToggle, revealCurrentNav } from "./ui/nav.js";
+import { UIRailToggle, revealCurrentChip, revealCurrentNav } from "./ui/nav.js";
+import { toast } from "./ui/core.js";
 import { UICategoryNav, UICharCounter, UICopy, UICountdown, UIRelativeTime, UITableFilter } from "./ui/widgets.js";
 
 const components = {
@@ -48,13 +49,28 @@ for (const [name, component] of Object.entries(components)) {
   if (!customElements.get(name)) customElements.define(name, component);
 }
 
-const revealNav = () => document.querySelectorAll(".ws-nav").forEach(revealCurrentNav);
+const revealNav = () => {
+  document.querySelectorAll(".ws-nav").forEach(revealCurrentNav);
+  document.querySelectorAll(".chips").forEach(revealCurrentChip);
+};
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", revealNav, { once: true });
 } else {
   revealNav();
 }
 window.addEventListener("resize", revealNav);
+
+// Components that save through the API reload the server-rendered page. A
+// one-shot session message replaces the flash a plain form post would set.
+try {
+  const message = sessionStorage.getItem("sokomoko:flash");
+  if (message) {
+    sessionStorage.removeItem("sokomoko:flash");
+    toast(message, "success");
+  }
+} catch {
+  // Storage can be blocked; the updated page still renders.
+}
 
 // Forms marked data-submit-once ignore repeat submissions, so a double tap
 // cannot place an order twice.
