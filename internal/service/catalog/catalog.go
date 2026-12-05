@@ -23,19 +23,21 @@ const (
 )
 
 type Product struct {
-	ID            int
-	Name          string
-	Slug          string
-	Description   string
-	Price         money.Cents
-	Currency      string
-	StockQuantity int
-	Category      string
-	PartnerName   string
-	PartnerSlug   string
-	ImageURL      string
-	ImageAlt      string
-	VideoURL      string
+	ID               int
+	Name             string
+	Slug             string
+	Description      string
+	Price            money.Cents
+	Currency         string
+	StockQuantity    int
+	Category         string
+	PartnerID        int
+	PartnerName      string
+	PartnerSlug      string
+	CanMessageSeller bool
+	ImageURL         string
+	ImageAlt         string
+	VideoURL         string
 }
 
 // InStock reports whether at least one unit can be bought.
@@ -221,6 +223,12 @@ func (s *Service) ProductBySlug(ctx context.Context, slug string) (*Product, err
 		return nil, err
 	}
 	mapped := mapProduct(*product)
+	if product.PartnerID.Valid {
+		mapped.CanMessageSeller, err = s.store.PartnerHasActiveUser(ctx, int(product.PartnerID.Int64))
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &mapped, nil
 }
 
@@ -266,6 +274,7 @@ func mapProduct(product db.Product) Product {
 		Currency:      product.Currency,
 		StockQuantity: product.StockQuantity,
 		Category:      product.Category,
+		PartnerID:     int(product.PartnerID.Int64),
 		PartnerName:   product.PartnerName,
 		PartnerSlug:   product.PartnerSlug,
 		ImageURL:      ui.ProductImageURL(product.PrimaryImage(), product.Slug, product.Name, product.Category),

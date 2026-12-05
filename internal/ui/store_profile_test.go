@@ -126,6 +126,7 @@ type storeProductStub struct {
 	PartnerSlug, ImageURL   string
 	ImageAlt, Category      string
 	Description, VideoURL   string
+	CanMessageSeller        bool
 	Price                   money.Cents
 	StockQuantity           int
 }
@@ -141,6 +142,7 @@ func TestSoldByLinksToStore(t *testing.T) {
 		ID: 5, Name: "Leather Backpack", Slug: "leather-backpack",
 		PartnerName: "Urban Goods", PartnerSlug: "urban_goods",
 		ImageURL: "/static/a.png", ImageAlt: "bag", Price: 450000, StockQuantity: 4,
+		CanMessageSeller: true,
 	}
 	var body bytes.Buffer
 	if err := templates.Product.ExecuteTemplate(&body, "main-area", map[string]any{"Product": product, "CSRFToken": "tok"}); err != nil {

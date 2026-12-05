@@ -19,6 +19,7 @@ type mockCatalogStore struct {
 	listProductsPageFn                 func(ctx context.Context, filter db.ProductFilter) ([]db.Product, int, error)
 	countFilteredProductsFn            func(ctx context.Context, filter db.ProductFilter) (int, error)
 	getPartnerBySlugFn                 func(ctx context.Context, slug string) (*db.Partner, error)
+	partnerHasActiveUserFn             func(ctx context.Context, partnerID int) (bool, error)
 }
 
 func (m *mockCatalogStore) GetAllCategories(ctx context.Context) ([]db.Category, error) {
@@ -75,6 +76,13 @@ func (m *mockCatalogStore) GetPartnerBySlug(ctx context.Context, slug string) (*
 		return m.getPartnerBySlugFn(ctx, slug)
 	}
 	return nil, nil
+}
+
+func (m *mockCatalogStore) PartnerHasActiveUser(ctx context.Context, partnerID int) (bool, error) {
+	if m.partnerHasActiveUserFn != nil {
+		return m.partnerHasActiveUserFn(ctx, partnerID)
+	}
+	return false, nil
 }
 
 func TestProductBySlug(t *testing.T) {

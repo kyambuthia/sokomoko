@@ -154,6 +154,23 @@ func (s *Store) PartnerIDForUser(ctx context.Context, userID int) (int, error) {
 	return id, err
 }
 
+// PartnerHasActiveUser reports whether a partner has a login that can receive
+// buyer messages. Products from unstaffed partners should not offer messaging.
+func (s *Store) PartnerHasActiveUser(ctx context.Context, partnerID int) (bool, error) {
+	if partnerID <= 0 {
+		return false, nil
+	}
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM partner_users pu
+ JOIN users u ON u.id = pu.user_id
+ WHERE pu.partner_id = $1 AND u.deleted_at IS NULL
+)`, partnerID).Scan(&exists)
+	return exists, err
+}
+
 // CreatePartner inserts a new partner for a trusted internal caller.
 func (s *Store) CreatePartner(ctx context.Context, partner Partner) (int64, error) {
 	return s.createPartner(ctx, 0, partner, false)
