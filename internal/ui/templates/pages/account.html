@@ -37,6 +37,95 @@
     </form>
   </section>
 
+  {{ $emailVerified := field . "EmailVerified" }}
+  {{ $pendingEmail := field . "PendingEmail" }}
+  <section class="section" aria-labelledby="email-verification-title">
+    <h2 class="section-title" id="email-verification-title">Email Verification</h2>
+    <div class="card stack-sm">
+      <div class="row-between">
+        <div>
+          <strong>{{ .ProfileEmail }}</strong>
+          {{ if $emailVerified }}<p class="small muted">Your email address is verified.</p>{{ else }}<p class="small muted">Your email address has not been verified yet.</p>{{ end }}
+        </div>
+        {{ if $emailVerified }}<span class="badge badge-solid">verified</span>{{ else }}<span class="badge">unverified</span>{{ end }}
+      </div>
+      {{ if $pendingEmail }}
+      <p class="small" role="status">A change to <strong>{{ $pendingEmail }}</strong> is pending verification.</p>
+      {{ end }}
+      {{ if or (not $emailVerified) $pendingEmail }}
+      <form action="/account/email/verify" method="POST" data-submit-once>
+        {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+        <input type="hidden" name="email" value="{{ if $pendingEmail }}{{ $pendingEmail }}{{ else }}{{ .ProfileEmail }}{{ end }}">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ if $pendingEmail }}Resend verification link{{ else }}Send verification link{{ end }}</button>
+      </form>
+      {{ end }}
+    </div>
+  </section>
+
+  {{ $totpEnabled := field . "TOTPEnabled" }}
+  {{ $totpSetupSecret := field . "TOTPSetupSecret" }}
+  {{ $totpSetupURI := field . "TOTPSetupURI" }}
+  {{ $recoveryCodes := field . "RecoveryCodes" }}
+  <section class="section" aria-labelledby="mfa-title">
+    <h2 class="section-title" id="mfa-title">Two-Factor Authentication (TOTP)</h2>
+    {{ if $recoveryCodes }}
+    <div class="card stack-sm" role="status">
+      <strong>Recovery codes (shown once)</strong>
+      <p class="small muted">Store these somewhere safe. Each code can be used once if you lose access to your authenticator app.</p>
+      <ul class="small">
+        {{ range $recoveryCodes }}<li><code>{{ . }}</code></li>{{ end }}
+      </ul>
+    </div>
+    {{ end }}
+    {{ if $totpEnabled }}
+    <div class="card stack-sm">
+      <div class="row-between">
+        <div>
+          <strong>Authenticator app</strong>
+          <p class="small muted">Two-factor authentication is enabled for this account.</p>
+        </div>
+        <span class="badge badge-solid">enabled</span>
+      </div>
+      <ui-confirm title="Disable two-factor authentication?" message="You will no longer need a code from your authenticator app to sign in. Your recovery codes will stop working." confirm-label="Disable" cancel-label="Keep enabled">
+        <form action="/account/mfa/disable" method="POST" data-submit-once>
+          {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+          <button type="submit" class="btn btn-secondary btn-sm">Disable two-factor authentication</button>
+        </form>
+      </ui-confirm>
+    </div>
+    {{ else if $totpSetupSecret }}
+    <div class="card stack-sm" role="group" aria-labelledby="mfa-setup-title">
+      <strong id="mfa-setup-title">Finish setting up two-factor authentication</strong>
+      <p class="small muted">Add this secret to your authenticator app, or open the provisioning URI in an app that supports it.</p>
+      <p class="small">Secret: <code class="break">{{ $totpSetupSecret }}</code></p>
+      <p class="tiny muted break">Provisioning URI: <code>{{ $totpSetupURI }}</code></p>
+      <form action="/account/mfa/confirm" method="POST" data-submit-once>
+        {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+        <div class="field">
+          <label class="label" for="mfa-code">Authentication code</label>
+          <input class="input" id="mfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required aria-describedby="mfa-code-hint">
+          <small class="hint" id="mfa-code-hint">Enter the current 6-digit code from your authenticator app.</small>
+        </div>
+        <div class="row"><button type="submit" class="btn btn-secondary btn-sm">Enable two-factor authentication</button></div>
+      </form>
+    </div>
+    {{ else }}
+    <div class="card stack-sm">
+      <div class="row-between">
+        <div>
+          <strong>Authenticator app</strong>
+          <p class="small muted">Add a second step to sign-in with a time-based one-time code.</p>
+        </div>
+        <span class="badge">disabled</span>
+      </div>
+      <form action="/account/mfa/setup" method="POST" data-submit-once>
+        {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+        <button type="submit" class="btn btn-secondary btn-sm">Set up two-factor authentication</button>
+      </form>
+    </div>
+    {{ end }}
+  </section>
+
   <section class="section" aria-labelledby="api-tokens-title">
     <h2 class="section-title" id="api-tokens-title">API Tokens</h2>
     {{ if .NewAPIToken }}

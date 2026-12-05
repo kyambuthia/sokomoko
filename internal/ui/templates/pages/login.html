@@ -5,9 +5,29 @@
 <div class="auth stack">
   <h1>Sign in</h1>
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
+  {{ if field . "MFARequired" }}
+  <p class="small muted">Enter the code from your authenticator app, or use one of your recovery codes.</p>
   <form action="/login" method="POST" class="form">
     {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
-    {{ if .Next }}<input type="hidden" name="next" value="{{ .Next }}">{{ end }}
+    <input type="hidden" name="mfa_token" value="{{ field . "MFAToken" }}">
+    <input type="hidden" name="next" value="{{ field . "Next" }}">
+    <div class="field">
+      <label class="label" for="totp_code">Authentication code</label>
+      <input class="input" type="text" id="totp_code" name="totp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" autofocus aria-describedby="totp-code-hint">
+      <small class="hint" id="totp-code-hint">Six digits from your authenticator app.</small>
+    </div>
+    <div class="field">
+      <label class="label" for="recovery_code">Recovery code</label>
+      <input class="input" type="text" id="recovery_code" name="recovery_code" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="recovery-code-hint">
+      <small class="hint" id="recovery-code-hint">Only needed if you cannot access your authenticator app.</small>
+    </div>
+    <button type="submit" class="btn btn-block">Verify and sign in</button>
+  </form>
+  <p class="small"><a href="/login">Start over</a></p>
+  {{ else }}
+  <form action="/login" method="POST" class="form">
+    {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+    {{ if field . "Next" }}<input type="hidden" name="next" value="{{ field . "Next" }}">{{ end }}
     <div class="field">
       <label class="label" for="username">Username or email</label>
       <input class="input" type="text" id="username" name="username" value="{{ .Username }}" required autofocus autocomplete="username" autocapitalize="none">
@@ -19,7 +39,8 @@
     <button type="submit" class="btn btn-block">Sign in</button>
   </form>
   <p class="row-between small"><a href="/signup">Create account</a>{{ if .PasswordResetEnabled }}<a href="/password-reset/request">Forgot password?</a>{{ end }}</p>
-  {{ if demoMode }}
+  {{ end }}
+  {{ if and demoMode (not (field . "MFARequired")) }}
   <aside class="card card-fill stack" aria-label="Demo buyer credentials">
     <p class="section-title">Demo buyer account</p>
     <p class="small">Shared demo account. Do not enter personal or payment information.</p>

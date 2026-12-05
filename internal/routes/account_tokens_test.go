@@ -67,6 +67,10 @@ func (s *stubAccountService) OrdersForUserPage(_ context.Context, _ int, _, _ in
 	return nil, 0, nil
 }
 
+func (s *stubAccountService) GetProfile(_ context.Context, userID int) (*accountsvc.Profile, error) {
+	return &accountsvc.Profile{ID: userID, Username: "alice", Email: "alice@example.com", Role: domain.RoleUser}, nil
+}
+
 func TestAccountTokenCreateAndOneTimeDisplay(t *testing.T) {
 	tmpls, err := ui.ParseTemplatesWithDemo(false)
 	if err != nil {

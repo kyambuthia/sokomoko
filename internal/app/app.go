@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/db"
@@ -70,7 +71,13 @@ type AccountService interface {
 	OrderForUser(context.Context, int, int) (*accountsvc.Order, error)
 	OrdersForUserPage(context.Context, int, int, int) ([]accountsvc.Order, int, error)
 	CancelOrder(ctx context.Context, userID, orderID int) error
+	GetProfile(ctx context.Context, userID int) (*accountsvc.Profile, error)
 	UpdateProfile(ctx context.Context, userID int, username, email string) (*accountsvc.Profile, error)
+	RequestEmailVerification(ctx context.Context, userID int, targetEmail string) (string, time.Time, error)
+	ConfirmEmailVerification(ctx context.Context, rawToken string) (int, string, error)
+	BeginTOTPSetup(ctx context.Context, userID int, issuer string) (string, string, error)
+	ConfirmTOTPSetup(ctx context.Context, userID int, code string) ([]string, error)
+	DisableTOTP(ctx context.Context, userID int) error
 }
 
 type CommerceService interface {

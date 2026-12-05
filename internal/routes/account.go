@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,12 @@ type AccountPageData struct {
 	Viewer          Viewer
 	ProfileUsername string
 	ProfileEmail    string
+	EmailVerified   bool
+	PendingEmail    string
+	TOTPEnabled     bool
+	TOTPSetupSecret string
+	TOTPSetupURI    string
+	RecoveryCodes   []string
 	CSRFToken       string
 }
 
@@ -106,63 +113,102 @@ func Account(a *app.App) http.HandlerFunc {
 			methodNotAllowed(w, http.MethodGet, http.MethodHead)
 			return
 		}
-		userID, _ := requestUserID(r)
-		page := pageParam(r)
-		var bookingViews []AccountBookingView
-		if user := requestUserFromContext(r); user != nil && user.Role == domain.RoleUser && a.Bookings != nil {
-			bookings, _, bookingErr := a.Bookings.ForCustomer(r.Context(), &bookingsvc.Actor{ID: user.ID, Role: user.Role}, 1, 10)
-			if bookingErr != nil {
-				slog.ErrorContext(r.Context(), "account service bookings", "error", bookingErr)
-				serverError(w, r)
-				return
-			}
-			bookingViews = make([]AccountBookingView, 0, len(bookings))
-			for _, booking := range bookings {
-				bookingViews = append(bookingViews, accountBookingView(booking))
-			}
+		data, ok := loadAccountPageData(a, w, r)
+		if !ok {
+			return
 		}
-		orders, total, err := a.Account.OrdersForUserPage(r.Context(), userID, page, accountOrdersPerPage)
-		if err != nil {
-			slog.ErrorContext(r.Context(), "account orders", "error", err)
+		a.Render(w, a.Templates.Account, data)
+	}
+}
+
+// loadAccountPageData gathers everything the account page shows. It reports
+// false when it has already written an error or redirect response.
+func loadAccountPageData(a *app.App, w http.ResponseWriter, r *http.Request) (AccountPageData, bool) {
+	userID, _ := requestUserID(r)
+	page := pageParam(r)
+
+	var bookingViews []AccountBookingView
+	if user := requestUserFromContext(r); user != nil && user.Role == domain.RoleUser && a.Bookings != nil {
+		bookings, _, bookingErr := a.Bookings.ForCustomer(r.Context(), &bookingsvc.Actor{ID: user.ID, Role: user.Role}, 1, 10)
+		if bookingErr != nil {
+			slog.ErrorContext(r.Context(), "account service bookings", "error", bookingErr)
 			serverError(w, r)
-			return
+			return AccountPageData{}, false
 		}
-		if redirectPastLastPage(w, r, page, accountOrdersPerPage, total) {
-			return
+		bookingViews = make([]AccountBookingView, 0, len(bookings))
+		for _, booking := range bookings {
+			bookingViews = append(bookingViews, accountBookingView(booking))
 		}
-		var profileUsername, profileEmail string
-		if user := requestUserFromContext(r); user != nil {
+	}
+
+	orders, total, err := a.Account.OrdersForUserPage(r.Context(), userID, page, accountOrdersPerPage)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "account orders", "error", err)
+		serverError(w, r)
+		return AccountPageData{}, false
+	}
+	if redirectPastLastPage(w, r, page, accountOrdersPerPage, total) {
+		return AccountPageData{}, false
+	}
+
+	profile := &accountsvc.Profile{}
+	if a.Account != nil {
+		loaded, profileErr := a.Account.GetProfile(r.Context(), userID)
+		switch {
+		case profileErr == nil:
+			if loaded != nil {
+				profile = loaded
+			}
+		case errors.Is(profileErr, accountsvc.ErrUserNotFound):
+			http.NotFound(w, r)
+			return AccountPageData{}, false
+		default:
+			slog.ErrorContext(r.Context(), "account profile", "error", profileErr)
+			serverError(w, r)
+			return AccountPageData{}, false
+		}
+	}
+	profileUsername, profileEmail := profile.Username, profile.Email
+	if user := requestUserFromContext(r); user != nil {
+		if profileUsername == "" {
 			profileUsername = user.Username
+		}
+		if profileEmail == "" {
 			profileEmail = user.Email
 		}
-		var apiTokenViews []AccountAPITokenView
-		if a.Auth != nil && userID > 0 {
-			tokens, tokenErr := a.Auth.ListAPITokens(r.Context(), userID)
-			if tokenErr != nil {
-				slog.ErrorContext(r.Context(), "account api tokens", "error", tokenErr)
-				serverError(w, r)
-				return
-			}
-			now := time.Now()
-			apiTokenViews = make([]AccountAPITokenView, 0, len(tokens))
-			for _, tok := range tokens {
-				apiTokenViews = append(apiTokenViews, accountAPITokenView(tok, now))
-			}
-		}
-		a.Render(w, a.Templates.Account, AccountPageData{
-			Title:           "Your Account",
-			Flash:           popFlash(w, r),
-			Orders:          orders,
-			Bookings:        bookingViews,
-			APITokens:       apiTokenViews,
-			NewAPIToken:     popNewAPITokenFlash(w, r),
-			Pager:           newPager(r, page, accountOrdersPerPage, total),
-			Viewer:          viewerFromRequest(r),
-			ProfileUsername: profileUsername,
-			ProfileEmail:    profileEmail,
-			CSRFToken:       a.Auth.CSRFToken(r),
-		})
 	}
+
+	var apiTokenViews []AccountAPITokenView
+	if a.Auth != nil && userID > 0 {
+		tokens, tokenErr := a.Auth.ListAPITokens(r.Context(), userID)
+		if tokenErr != nil {
+			slog.ErrorContext(r.Context(), "account api tokens", "error", tokenErr)
+			serverError(w, r)
+			return AccountPageData{}, false
+		}
+		now := time.Now()
+		apiTokenViews = make([]AccountAPITokenView, 0, len(tokens))
+		for _, tok := range tokens {
+			apiTokenViews = append(apiTokenViews, accountAPITokenView(tok, now))
+		}
+	}
+
+	return AccountPageData{
+		Title:           "Your Account",
+		Flash:           popFlash(w, r),
+		Orders:          orders,
+		Bookings:        bookingViews,
+		APITokens:       apiTokenViews,
+		NewAPIToken:     popNewAPITokenFlash(w, r),
+		Pager:           newPager(r, page, accountOrdersPerPage, total),
+		Viewer:          viewerFromRequest(r),
+		ProfileUsername: profileUsername,
+		ProfileEmail:    profileEmail,
+		EmailVerified:   profile.EmailVerified,
+		PendingEmail:    profile.PendingEmail,
+		TOTPEnabled:     profile.TOTPEnabled,
+		CSRFToken:       a.Auth.CSRFToken(r),
+	}, true
 }
 
 // AccountServiceBookings lists the customer's complete appointment history.
@@ -306,6 +352,235 @@ func AccountProfileUpdate(a *app.App) http.HandlerFunc {
 			slog.ErrorContext(r.Context(), "update account profile", "error", err)
 			serverError(w, r)
 		}
+	}
+}
+
+type EmailConfirmPageData struct {
+	Title     string
+	Flash     Flash
+	Message   string
+	Error     string
+	Token     string
+	ShowForm  bool
+	CSRFToken string
+}
+
+// AccountEmailVerify creates a verification token for the signed-in user's
+// current or pending email address.
+func AccountEmailVerify(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		userID, ok := requestUserID(r)
+		if !ok || userID <= 0 {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			redirectWithFlash(w, r, "/account", "danger", "Invalid form submission.")
+			return
+		}
+		targetEmail := strings.TrimSpace(r.PostForm.Get("email"))
+		if targetEmail == "" {
+			if user := requestUserFromContext(r); user != nil {
+				targetEmail = user.Email
+			}
+		}
+		token, expiresAt, err := a.Account.RequestEmailVerification(r.Context(), userID, targetEmail)
+		var validation *accountsvc.ValidationError
+		switch {
+		case err == nil:
+		case errors.As(err, &validation):
+			redirectWithFlash(w, r, "/account", "danger", validation.Message)
+			return
+		case errors.Is(err, accountsvc.ErrUserNotFound):
+			http.NotFound(w, r)
+			return
+		default:
+			slog.ErrorContext(r.Context(), "request email verification", "error", err)
+			serverError(w, r)
+			return
+		}
+
+		link := emailVerificationLink(a, r, token)
+		slog.InfoContext(r.Context(), "email verification requested", "email", targetEmail, "expires_at", expiresAt)
+		if a.Production {
+			redirectWithFlash(w, r, "/account", "success", "Verification email sent to "+targetEmail+". Check your inbox to confirm the address.")
+			return
+		}
+		slog.InfoContext(r.Context(), "email verification link", "email", targetEmail, "link", link)
+		redirectWithFlash(w, r, "/account", "success", "Verification link for "+targetEmail+" (development): "+link)
+	}
+}
+
+func emailVerificationLink(a *app.App, r *http.Request, token string) string {
+	path := "/account/email/confirm?token=" + url.QueryEscape(token)
+	if base := a.PublicBase(r); base != "" {
+		return base + path
+	}
+	return path
+}
+
+// AccountEmailConfirm consumes a verification token from the query string or
+// form and renders the confirmation result.
+func AccountEmailConfirm(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data := EmailConfirmPageData{
+			Title:     "Confirm Email",
+			Flash:     popFlash(w, r),
+			CSRFToken: a.Auth.CSRFToken(r),
+		}
+		var token string
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			token = strings.TrimSpace(r.URL.Query().Get("token"))
+		case http.MethodPost:
+			if err := r.ParseForm(); err != nil {
+				data.Error = "Invalid form submission."
+				data.ShowForm = true
+				a.Render(w, a.Templates.EmailConfirm, data)
+				return
+			}
+			token = strings.TrimSpace(r.PostForm.Get("token"))
+			if token == "" {
+				token = strings.TrimSpace(r.URL.Query().Get("token"))
+			}
+		default:
+			methodNotAllowed(w, http.MethodGet, http.MethodHead, http.MethodPost)
+			return
+		}
+
+		data.Token = token
+		if token == "" {
+			data.Error = "Enter the verification token from your email."
+			data.ShowForm = true
+			a.Render(w, a.Templates.EmailConfirm, data)
+			return
+		}
+
+		userID, verifiedEmail, err := a.Account.ConfirmEmailVerification(r.Context(), token)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "confirm email verification", "error", err)
+			serverError(w, r)
+			return
+		}
+		if userID == 0 {
+			data.Error = "This verification link is invalid or has expired. Request a new one from your account."
+			data.ShowForm = true
+			a.Render(w, a.Templates.EmailConfirm, data)
+			return
+		}
+
+		slog.InfoContext(r.Context(), "email verified", "user_id", userID, "email", verifiedEmail)
+		data.Message = "Your email address " + verifiedEmail + " is verified."
+		a.Render(w, a.Templates.EmailConfirm, data)
+	}
+}
+
+// AccountMFASetup starts TOTP enrolment and shows the pending secret and
+// provisioning URI on the account page.
+func AccountMFASetup(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		userID, ok := requestUserID(r)
+		if !ok || userID <= 0 {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		secret, uri, err := a.Account.BeginTOTPSetup(r.Context(), userID, "Sokomoko")
+		switch {
+		case err == nil:
+		case errors.Is(err, accountsvc.ErrUserNotFound):
+			http.NotFound(w, r)
+			return
+		default:
+			slog.ErrorContext(r.Context(), "begin TOTP setup", "error", err)
+			serverError(w, r)
+			return
+		}
+		data, ok := loadAccountPageData(a, w, r)
+		if !ok {
+			return
+		}
+		data.Flash = Flash{Kind: "info", Message: "Add the secret to your authenticator app, then enter a code to finish setup."}
+		data.TOTPSetupSecret = secret
+		data.TOTPSetupURI = uri
+		a.Render(w, a.Templates.Account, data)
+	}
+}
+
+// AccountMFAConfirm verifies the pending TOTP secret, enables two-factor
+// authentication, and shows the new recovery codes once.
+func AccountMFAConfirm(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		userID, ok := requestUserID(r)
+		if !ok || userID <= 0 {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			redirectWithFlash(w, r, "/account", "danger", "Invalid form submission.")
+			return
+		}
+		code := strings.TrimSpace(r.PostForm.Get("code"))
+		if code == "" {
+			code = strings.TrimSpace(r.PostForm.Get("totp_code"))
+		}
+		if code == "" {
+			redirectWithFlash(w, r, "/account", "danger", "Enter the code from your authenticator app.")
+			return
+		}
+		recoveryCodes, err := a.Account.ConfirmTOTPSetup(r.Context(), userID, code)
+		switch {
+		case err == nil:
+		case errors.Is(err, accountsvc.ErrInvalidTOTPCode):
+			redirectWithFlash(w, r, "/account", "danger", "That authentication code is invalid. Try the next code from your authenticator app.")
+			return
+		case errors.Is(err, accountsvc.ErrUserNotFound):
+			http.NotFound(w, r)
+			return
+		default:
+			slog.ErrorContext(r.Context(), "confirm TOTP setup", "error", err)
+			serverError(w, r)
+			return
+		}
+		data, ok := loadAccountPageData(a, w, r)
+		if !ok {
+			return
+		}
+		data.Flash = Flash{Kind: "success", Message: "Two-factor authentication is enabled. Save your recovery codes now; they will not be shown again."}
+		data.RecoveryCodes = recoveryCodes
+		a.Render(w, a.Templates.Account, data)
+	}
+}
+
+// AccountMFADisable turns off TOTP and removes the user's recovery codes.
+func AccountMFADisable(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		userID, ok := requestUserID(r)
+		if !ok || userID <= 0 {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if err := a.Account.DisableTOTP(r.Context(), userID); err != nil {
+			slog.ErrorContext(r.Context(), "disable TOTP", "error", err)
+			serverError(w, r)
+			return
+		}
+		redirectWithFlash(w, r, "/account", "success", "Two-factor authentication disabled.")
 	}
 }
 
