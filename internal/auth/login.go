@@ -1,11 +1,14 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kyambuthia/sokomoko/internal/db"
 	"github.com/kyambuthia/sokomoko/internal/domain"
@@ -18,6 +21,8 @@ type LoginPageData struct {
 	Next                 string
 	CSRFToken            string
 	PasswordResetEnabled bool
+	MFARequired          bool
+	MFAToken             string
 }
 
 type AdminLoginPageData struct {
@@ -29,6 +34,8 @@ type AdminLoginPageData struct {
 	SetupRequired        bool
 	CSRFToken            string
 	PasswordResetEnabled bool
+	MFARequired          bool
+	MFAToken             string
 }
 
 type loginConfig struct {
@@ -111,6 +118,12 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request, cfg loginC
 		return
 	}
 
+	mfaToken := strings.TrimSpace(r.FormValue("mfa_token"))
+	if mfaToken != "" {
+		s.handleMFAChallenge(w, r, cfg, page, withError, mfaToken)
+		return
+	}
+
 	username := strings.TrimSpace(r.FormValue("username"))
 	password := r.FormValue("password")
 	data := page(username)
@@ -159,6 +172,16 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request, cfg loginC
 			return
 		}
 	}
+	if user.TOTPEnabledAt.Valid {
+		token, err := s.signMFAChallenge(user.ID, cfg.abuseScope)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "create MFA challenge failed", "error", err)
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+		renderWithStatus(w, cfg.tmpl, http.StatusOK, withMFAChallenge(page(user.Username), token))
+		return
+	}
 	if err := s.startSession(w, r, user.ID, user.PasswordHash); err != nil {
 		if errors.Is(err, db.ErrUserInactive) || errors.Is(err, db.ErrPasswordChanged) {
 			s.clearSessionCookie(w, r)
@@ -170,6 +193,128 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request, cfg loginC
 		return
 	}
 	http.Redirect(w, r, safeNextPath(r.FormValue("next")), http.StatusFound)
+}
+
+func (s *Service) handleMFAChallenge(w http.ResponseWriter, r *http.Request, cfg loginConfig, page func(username string) any, withError func(data any, msg string) any, mfaToken string) {
+	now := time.Now()
+	userID, ok := s.verifyMFAChallengeAt(mfaToken, cfg.abuseScope, now)
+	if !ok {
+		renderWithStatus(w, cfg.tmpl, http.StatusUnauthorized, withError(page(""), "Your sign-in verification expired. Please sign in again."))
+		return
+	}
+
+	user, err := s.store.GetUserByID(r.Context(), userID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "MFA user lookup failed", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	data := page("")
+	if user == nil || !containsRole(cfg.allowedRoles, user.Role) || !user.TOTPEnabledAt.Valid {
+		renderWithStatus(w, cfg.tmpl, http.StatusUnauthorized, withError(data, "Invalid authentication code"))
+		return
+	}
+	data = page(user.Username)
+
+	totpCode := strings.TrimSpace(r.FormValue("totp_code"))
+	recoveryCode := strings.TrimSpace(r.FormValue("recovery_code"))
+	if totpCode == "" && recoveryCode == "" {
+		renderWithStatus(w, cfg.tmpl, http.StatusBadRequest, withMFAChallenge(withError(data, "Enter a verification code or recovery code"), mfaToken))
+		return
+	}
+
+	ipLocked, ipGeneration := s.checkAbuseLockByIP(w, cfg.abuseScope, r)
+	if ipLocked {
+		renderWithStatus(w, cfg.tmpl, http.StatusTooManyRequests, withMFAChallenge(withError(data, "Too many attempts. Please wait and try again."), mfaToken))
+		return
+	}
+	abuseIdentifier := "mfa:" + strconv.Itoa(user.ID)
+	locked, abuseGeneration := s.checkAbuseLock(w, cfg.abuseScope, abuseIdentifier, true, r)
+	if locked {
+		renderWithStatus(w, cfg.tmpl, http.StatusTooManyRequests, withMFAChallenge(withError(data, "Too many attempts. Please wait and try again."), mfaToken))
+		return
+	}
+
+	valid, err := s.verifySecondFactor(r.Context(), user.ID, totpCode, recoveryCode, now)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "MFA verification failed", "user_id", user.ID, "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	if !valid {
+		s.markAbuseFailure(cfg.abuseScope, abuseIdentifier, true, r, abuseGeneration)
+		s.recordAbuseAttemptByIP(cfg.abuseScope, r, ipGeneration)
+		renderWithStatus(w, cfg.tmpl, http.StatusUnauthorized, withMFAChallenge(withError(data, "Invalid authentication code"), mfaToken))
+		return
+	}
+	s.clearAbuseFailures(cfg.abuseScope, abuseIdentifier, true, r)
+
+	if user.Role == domain.RolePartner {
+		partnerID, err := s.store.PartnerIDForUser(r.Context(), user.ID)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "partner lookup failed", "error", err)
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+		if partnerID == 0 {
+			renderWithStatus(w, cfg.tmpl, http.StatusForbidden, withError(data, "This vendor account is suspended. Contact the marketplace team."))
+			return
+		}
+	}
+	if err := s.startSession(w, r, user.ID, user.PasswordHash); err != nil {
+		if errors.Is(err, db.ErrUserInactive) || errors.Is(err, db.ErrPasswordChanged) {
+			s.clearSessionCookie(w, r)
+			renderWithStatus(w, cfg.tmpl, http.StatusUnauthorized, withError(data, "Invalid credentials"))
+			return
+		}
+		slog.ErrorContext(r.Context(), "create session failed", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, safeNextPath(r.FormValue("next")), http.StatusFound)
+}
+
+func (s *Service) verifySecondFactor(ctx context.Context, userID int, totpCode, recoveryCode string, now time.Time) (bool, error) {
+	secret, enabled, lastStep, err := s.store.GetUserTOTP(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	if enabled && totpCode != "" {
+		step, matched := VerifyTOTPCode(secret, totpCode, now, lastStep)
+		if matched {
+			advanced, err := s.store.AdvanceTOTPStep(ctx, userID, step)
+			if err != nil {
+				return false, err
+			}
+			if advanced {
+				return true, nil
+			}
+		}
+	}
+
+	code := recoveryCode
+	if code == "" {
+		code = totpCode
+	}
+	if code == "" {
+		return false, nil
+	}
+	return s.store.ConsumeRecoveryCode(ctx, userID, HashRecoveryCode(code))
+}
+
+func withMFAChallenge(data any, token string) any {
+	switch d := data.(type) {
+	case LoginPageData:
+		d.MFARequired = true
+		d.MFAToken = token
+		return d
+	case AdminLoginPageData:
+		d.MFARequired = true
+		d.MFAToken = token
+		return d
+	default:
+		return data
+	}
 }
 
 // safeNextPath only allows same-site relative paths as post-login redirects,
