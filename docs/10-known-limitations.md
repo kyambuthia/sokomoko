@@ -37,11 +37,14 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
 
 - Appointments use a request-to-book flow. Requests are checked against the
   listing's timezone and weekly opening hours, and overlapping requested,
-  confirmed or in-progress appointments are blocked for each default
-  capacity-one resource. Customers can cancel future requests or confirmed
-  appointments; partners can respond and record start, completion or no-show.
-  Customers cannot select a resource, and service deposits or payments are not
-  collected.
+  confirmed or in-progress appointments are blocked for each capacity-one
+  resource. Customers can select an active resource when loading availability
+  or requesting an appointment; omitting `resource_id` uses the listing's first
+  active resource. Partners can list, create, rename and deactivate resources
+  through the JSON API, but must keep at least one active resource per listing.
+  Customers can cancel future requests or confirmed appointments; partners can
+  respond and record start, completion or no-show. Service deposits or payments
+  are not collected.
 - Locality search supports seller-entered neighbourhood/town text, built-in
   locality centroid geocoding, radius filtering (`radius_km`), and optional
   opt-in coordinates for distance sorting/display. There is no visual map

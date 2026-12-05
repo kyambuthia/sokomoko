@@ -3,10 +3,12 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/domain"
+	bookingsvc "github.com/kyambuthia/sokomoko/internal/service/booking"
 	partnersvc "github.com/kyambuthia/sokomoko/internal/service/partner"
 )
 
@@ -52,6 +54,21 @@ type categoryDTO struct {
 	Name string `json:"name"`
 }
 
+type partnerServiceResourceDTO struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+}
+
+type partnerServiceResourceInput struct {
+	Name string `json:"name"`
+}
+
+type partnerServiceResourcePatch struct {
+	Name   *string `json:"name"`
+	Active *bool   `json:"active"`
+}
+
 type partnerSummaryDTO struct {
 	NewCount        int `json:"new_count"`
 	InProgressCount int `json:"in_progress_count"`
@@ -79,6 +96,8 @@ func (h *Handler) registerPartnerRoutes(mux *http.ServeMux) {
 	mux.Handle(apiPrefix+"/partner/orders", h.role(partnerOps, http.HandlerFunc(h.partnerOrdersList)))
 	mux.Handle(apiPrefix+"/partner/orders/{id}", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerOrderUpdate)))))
 	mux.Handle(apiPrefix+"/partner/settings", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerSettings)))))
+	mux.Handle(apiPrefix+"/partner/services/{id}/resources", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerServiceResources)))))
+	mux.Handle(apiPrefix+"/partner/services/{id}/resources/{resourceID}", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerServiceResource)))))
 }
 
 func (h *Handler) partnerDashboard(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +188,97 @@ func (h *Handler) partnerProductPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeData(w, http.StatusOK, map[string]string{"message": "Product updated"})
+}
+
+func (h *Handler) partnerServiceResources(w http.ResponseWriter, r *http.Request) {
+	listingID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_service", "Service id must be a positive integer")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		resources, err := h.app.Bookings.ListResources(r.Context(), listingID, true)
+		if err != nil {
+			writeServiceResourceError(w, err)
+			return
+		}
+		items := make([]partnerServiceResourceDTO, 0, len(resources))
+		for _, resource := range resources {
+			items = append(items, mapPartnerServiceResource(resource))
+		}
+		writeData(w, http.StatusOK, struct {
+			Items []partnerServiceResourceDTO `json:"items"`
+		}{Items: items})
+	case http.MethodPost:
+		var input partnerServiceResourceInput
+		if err := decodeJSON(r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must include a resource name")
+			return
+		}
+		resource, err := h.app.Bookings.CreateResource(r.Context(), bookingActor(r), listingID, input.Name)
+		if err != nil {
+			writeServiceResourceError(w, err)
+			return
+		}
+		writeData(w, http.StatusCreated, mapPartnerServiceResource(resource))
+	default:
+		methodNotAllowed(w, http.MethodGet, http.MethodPost)
+	}
+}
+
+func (h *Handler) partnerServiceResource(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPatch {
+		methodNotAllowed(w, http.MethodPatch)
+		return
+	}
+	listingID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_service", "Service id must be a positive integer")
+		return
+	}
+	resourceID, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("resourceID")), 10, 64)
+	if err != nil || resourceID <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_resource", "Resource id must be a positive integer")
+		return
+	}
+	var patch partnerServiceResourcePatch
+	if err := decodeJSON(r, &patch); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must include resource fields")
+		return
+	}
+
+	name, active := "", false
+	if patch.Name == nil || patch.Active == nil {
+		resources, err := h.app.Bookings.ListResources(r.Context(), listingID, true)
+		if err != nil {
+			writeServiceResourceError(w, err)
+			return
+		}
+		found := false
+		for _, resource := range resources {
+			if resource.ID == resourceID {
+				name, active, found = resource.Name, resource.Active, true
+				break
+			}
+		}
+		if !found {
+			writeError(w, http.StatusNotFound, "resource_not_found", "Service resource not found")
+			return
+		}
+	}
+	if patch.Name != nil {
+		name = *patch.Name
+	}
+	if patch.Active != nil {
+		active = *patch.Active
+	}
+	resource, err := h.app.Bookings.UpdateResource(r.Context(), bookingActor(r), listingID, resourceID, name, active)
+	if err != nil {
+		writeServiceResourceError(w, err)
+		return
+	}
+	writeData(w, http.StatusOK, mapPartnerServiceResource(resource))
 }
 
 func (h *Handler) partnerOrdersList(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +377,10 @@ func mapPartnerSettings(settings partnersvc.StoreSettings) partnerSettingsDTO {
 	}
 }
 
+func mapPartnerServiceResource(resource bookingsvc.ServiceResource) partnerServiceResourceDTO {
+	return partnerServiceResourceDTO{ID: resource.ID, Name: resource.Name, Active: resource.Active}
+}
+
 func mapCategories(categories []partnersvc.Category) []categoryDTO {
 	items := make([]categoryDTO, 0, len(categories))
 	for _, category := range categories {
@@ -291,10 +405,33 @@ func writePartnerError(w http.ResponseWriter, err error) {
 	}
 }
 
+func writeServiceResourceError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, bookingsvc.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "This account cannot manage that service")
+	case errors.Is(err, bookingsvc.ErrInvalid):
+		writeError(w, http.StatusBadRequest, "invalid_resource", "Check the service resource details")
+	case errors.Is(err, domain.ErrServiceNotFound):
+		writeError(w, http.StatusNotFound, "resource_not_found", "Service or resource not found")
+	case errors.Is(err, bookingsvc.ErrLastActiveResource):
+		writeError(w, http.StatusConflict, "last_active_resource", "A service must keep at least one active resource")
+	default:
+		writeError(w, http.StatusInternalServerError, "resource_unavailable", "Unable to process service resources")
+	}
+}
+
 func partnerActor(r *http.Request) *partnersvc.Actor {
 	user := auth.GetUserFromContext(r.Context())
 	if user == nil {
 		return nil
 	}
 	return &partnersvc.Actor{ID: user.ID, Role: user.Role}
+}
+
+func bookingActor(r *http.Request) *bookingsvc.Actor {
+	user := auth.GetUserFromContext(r.Context())
+	if user == nil {
+		return nil
+	}
+	return &bookingsvc.Actor{ID: user.ID, Role: user.Role}
 }
