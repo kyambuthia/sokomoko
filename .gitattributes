@@ -1,0 +1,2 @@
+# Server-rendered templates are not the primary language
+*.html linguist-detectable=false

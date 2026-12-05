@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kyambuthia/sokomoko/internal/auth"
 )
 
 type Middleware func(http.Handler) http.Handler
@@ -88,11 +90,18 @@ func validRequestID(id string) bool {
 
 // RequestLogger emits one structured access log line per request.
 func RequestLogger() Middleware {
+	return RequestLoggerWithTraffic(nil)
+}
+
+// RequestLoggerWithTraffic emits one structured access log line per request
+// and optionally records bounded traffic rollup counts.
+func RequestLoggerWithTraffic(traffic *TrafficCollector) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(rec, r)
+			traffic.Record(r, rec.status)
 			slog.LogAttrs(r.Context(), slog.LevelInfo, "http request",
 				slog.String("method", boundedRequestLogField(r.Method)),
 				slog.String("path", boundedRequestLogField(requestLogPath(r.URL.Path))),
@@ -100,9 +109,76 @@ func RequestLogger() Middleware {
 				slog.Int("status", rec.status),
 				slog.Duration("duration", time.Since(start)),
 				slog.String("request_id", RequestIDFromContext(r.Context())),
+				slog.String("client_kind", ClassifyClientKind(r)),
 			)
 		})
 	}
+}
+
+// ClassifyClientKind maps an HTTP request to a bounded client_kind label
+// (agent_token, browser, api_client, crawler) for logs and metrics.
+func ClassifyClientKind(r *http.Request) string {
+	if r == nil {
+		return ClientKindBrowser
+	}
+	if auth.GetAPITokenFromContext(r.Context()) != nil || hasSMKBearerHeader(r) {
+		return ClientKindAgentToken
+	}
+	ua := strings.ToLower(strings.TrimSpace(r.Header.Get("User-Agent")))
+	if isCrawlerUserAgent(ua) {
+		return ClientKindCrawler
+	}
+	if isAPIClientRequest(r, ua) {
+		return ClientKindAPIClient
+	}
+	return ClientKindBrowser
+}
+
+func hasSMKBearerHeader(r *http.Request) bool {
+	for _, raw := range r.Header.Values("Authorization") {
+		scheme, rest, ok := strings.Cut(strings.TrimSpace(raw), " ")
+		if ok && strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(strings.TrimSpace(rest), "smk_") {
+			return true
+		}
+	}
+	return false
+}
+
+func isCrawlerUserAgent(ua string) bool {
+	if ua == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"bot", "crawler", "spider", "slurp",
+		"facebookexternalhit", "anthropic-ai",
+	} {
+		if strings.Contains(ua, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func isAPIClientRequest(r *http.Request, ua string) bool {
+	for _, marker := range []string{
+		"curl/", "wget/", "httpie/", "python-requests/", "python-httpx/",
+		"httpx/", "go-http-client/", "aiohttp/", "okhttp/", "axios/",
+		"node-fetch/", "undici", "postmanruntime/", "insomnia/",
+	} {
+		if strings.Contains(ua, marker) {
+			return true
+		}
+	}
+	hasBrowserFetch := r.Header.Get("Sec-Fetch-Site") != "" ||
+		r.Header.Get("Sec-Fetch-Mode") != "" ||
+		strings.Contains(ua, "mozilla/")
+	if hasBrowserFetch {
+		return false
+	}
+	if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/") {
+		return true
+	}
+	return strings.Contains(strings.ToLower(r.Header.Get("Accept")), "application/json")
 }
 
 const maxRequestLogFieldBytes = 256
@@ -151,7 +227,7 @@ func Recoverer() Middleware {
 // SecurityHeadersWithProxy trusts forwarded protocol only when the application
 // is reachable exclusively through a proxy that overwrites that header.
 func SecurityHeadersWithProxy(trustProxy bool) Middleware {
-	csp := "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	csp := "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
@@ -210,7 +286,7 @@ func canonicalHost(host string) string {
 		return host
 	}
 	parsed, err := url.Parse("//" + host)
-	if err != nil {
+	if err != nil || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return ""
 	}
 	return parsed.Hostname()

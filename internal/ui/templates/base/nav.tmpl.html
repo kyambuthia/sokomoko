@@ -28,69 +28,83 @@
 </nav>
 {{ end }}
 
-{{ define "admin-nav" }}
-<nav class="ws-nav" aria-label="Admin">
-  <div class="ws-nav__list">
-    <a class="ws-nav__link" href="/" {{ if eq .Title "Admin Dashboard" }}aria-current="page"{{ end }}>{{ icon "dashboard" }}<span class="ws-nav__flyout">Overview</span></a>
-    <span class="ws-nav__sep" aria-hidden="true"></span>
-    <a class="ws-nav__link" href="/orders" {{ if eq .Title "Order Management" }}aria-current="page"{{ end }}>{{ icon "orders" }}<span class="ws-nav__flyout">Orders</span></a>
-    <a class="ws-nav__link" href="/deliveries" {{ if eq .Title "Delivery Management" }}aria-current="page"{{ end }}>{{ icon "truck" }}<span class="ws-nav__flyout">Deliveries</span></a>
-    <a class="ws-nav__link" href="/products" {{ if eq .Title "Product Management" }}aria-current="page"{{ end }}>{{ icon "box" }}<span class="ws-nav__flyout">Products</span></a>
-    <a class="ws-nav__link" href="/categories" {{ if eq .Title "Categories" }}aria-current="page"{{ end }}>{{ icon "category" }}<span class="ws-nav__flyout">Categories</span></a>
-    <a class="ws-nav__link" href="/reports" {{ if eq .Title "Sales Reports" }}aria-current="page"{{ end }}>{{ icon "chart" }}<span class="ws-nav__flyout">Reports</span></a>
-    {{ if eq (field . "Role") "admin" }}
-    <span class="ws-nav__sep" aria-hidden="true"></span>
-    <a class="ws-nav__link" href="/payments" {{ if eq .Title "Payments" }}aria-current="page"{{ end }}>{{ icon "wallet" }}<span class="ws-nav__flyout">Payments</span></a>
-    <a class="ws-nav__link" href="/partners" {{ if eq .Title "Partners" }}aria-current="page"{{ end }}>{{ icon "store" }}<span class="ws-nav__flyout">Partners</span></a>
-    <a class="ws-nav__link" href="/team" {{ if eq .Title "Team Management" }}aria-current="page"{{ end }}>{{ icon "users" }}<span class="ws-nav__flyout">Team</span></a>
-    <a class="ws-nav__link" href="/staff/signup" {{ if eq .Title "Staff Account Setup" }}aria-current="page"{{ end }}>{{ icon "user-plus" }}<span class="ws-nav__flyout">Add staff</span></a>
-    <a class="ws-nav__link" href="/audit" {{ if eq .Title "Audit Log" }}aria-current="page"{{ end }}>{{ icon "audit" }}<span class="ws-nav__flyout">Audit</span></a>
-    <a class="ws-nav__link" href="/message-reports" {{ if eq .Title "Message reports" }}aria-current="page"{{ end }}>{{ icon "flag" }}<span class="ws-nav__flyout">Message reports</span></a>
+{{/* Workspace navigation. The rail (desktop) lists every link; phones open the same
+   links from the Menu button in the top bar (the ws-sheet dialog).
+   ws-link dict: Mode (rail, sheet), Href, Icon, Label, Cur. */}}
+{{ define "ws-link" }}{{ if eq .Mode "rail" }}<a href="{{ .Href }}" {{ if .Cur }}aria-current="page"{{ end }}>{{ icon .Icon }}<span class="rail__label">{{ .Label }}</span></a>{{ else }}<a href="{{ .Href }}" {{ if .Cur }}aria-current="page"{{ end }}>{{ icon .Icon }}{{ .Label }}</a>{{ end }}{{ end }}
+
+{{/* dict: Label, Page, Kind (admin, partner, courier). */}}
+{{ define "ws-nav" }}
+<nav class="rail rail--ws" aria-label="{{ .Label }}">
+  <a class="rail__brand" href="/" aria-label="sokomoko {{ .Label }}">{{ template "brand" . }}</a>
+  <div class="rail__links">
+    {{ template "ws-links" dict "Kind" $.Kind "Page" $.Page "Mode" "rail" }}
+  </div>
+  <div class="rail__foot">
+    {{ template "theme-toggle" }}
+    {{ if .Page.CSRFToken }}
+    <a class="btn btn-icon" href="/password" aria-label="Change password" title="Change password">{{ icon "settings" }}</a>
+    <form action="/logout" method="POST" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ .Page.CSRFToken }}">
+      <button type="submit" class="btn btn-icon" aria-label="Sign out">{{ icon "logout" }}</button>
+    </form>
     {{ end }}
-    <span class="ws-nav__spacer" aria-hidden="true"></span>
-    <span class="ws-nav__sep" aria-hidden="true"></span>
-    <ui-rail-toggle>
-      <button type="button" class="ws-nav__link ws-nav__toggle" aria-pressed="false" aria-label="Show navigation labels" hidden>{{ icon "menu" }}<span class="ws-nav__flyout">Show labels</span></button>
-    </ui-rail-toggle>
-    <a class="ws-nav__link ws-nav__link--quiet" href="/storefront">{{ icon "external" }}<span class="ws-nav__flyout">Storefront</span></a>
   </div>
 </nav>
+<dialog class="ws-sheet" id="ws-sheet" aria-label="Menu">
+  <div class="ws-sheet__head">
+    <strong>Menu</strong>
+    <button type="button" class="btn btn-icon" data-sheet-close aria-label="Close">{{ icon "x" }}</button>
+  </div>
+  <div class="ws-sheet__links">
+    {{ template "ws-links" dict "Kind" $.Kind "Page" $.Page "Mode" "sheet" }}
+    {{ if .Page.CSRFToken }}
+    <a href="/password">{{ icon "settings" }}Change password</a>
+    <form action="/logout" method="POST" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ .Page.CSRFToken }}">
+      <button type="submit" class="ws-sheet__btn">{{ icon "logout" }}Sign out</button>
+    </form>
+    {{ end }}
+  </div>
+</dialog>
 {{ end }}
 
-{{ define "partner-nav" }}
-<nav class="ws-nav" aria-label="Partner">
-  <div class="ws-nav__list">
-    <a class="ws-nav__link" href="/dashboard" {{ if eq .Title "Partner Dashboard" }}aria-current="page"{{ end }}>{{ icon "dashboard" }}<span class="ws-nav__flyout">Overview</span></a>
-    <span class="ws-nav__sep" aria-hidden="true"></span>
-    {{ if eq (field . "Role") "partner" }}<a class="ws-nav__link" href="/messages" {{ if eq .Title "Messages" }}aria-current="page"{{ end }}>{{ icon "users" }}<span class="ws-nav__flyout">Messages</span></a>{{ end }}
-    <a class="ws-nav__link" href="/orders" {{ if eq .Title "Partner Orders" }}aria-current="page"{{ end }}>{{ icon "orders" }}<span class="ws-nav__flyout">Orders</span></a>
-    {{ if eq (field . "Role") "partner" }}<a class="ws-nav__link" href="/service-bookings" {{ if eq .Title "Appointment Requests" }}aria-current="page"{{ end }}>{{ icon "calendar" }}<span class="ws-nav__flyout">Appointments</span></a>{{ end }}
-    <span class="ws-nav__sep" aria-hidden="true"></span>
-    <a class="ws-nav__link" href="/products" {{ if eq .Title "Partner Products" }}aria-current="page"{{ end }}>{{ icon "box" }}<span class="ws-nav__flyout">Products</span></a>
-    {{ if eq (field . "Role") "partner" }}<a class="ws-nav__link" href="/services" {{ if eq .Title "Services" }}aria-current="page"{{ end }}>{{ icon "store" }}<span class="ws-nav__flyout">Services</span></a>{{ end }}
-    <a class="ws-nav__link" href="/products/new" {{ if eq .Title "Add Product" }}aria-current="page"{{ end }}>{{ icon "plus" }}<span class="ws-nav__flyout">Add product</span></a>
-    <a class="ws-nav__link" href="/setup" {{ if eq .Title "Store Setup" }}aria-current="page"{{ end }}>{{ icon "settings" }}<span class="ws-nav__flyout">Store</span></a>
-    <span class="ws-nav__spacer" aria-hidden="true"></span>
-    <span class="ws-nav__sep" aria-hidden="true"></span>
-    <ui-rail-toggle>
-      <button type="button" class="ws-nav__link ws-nav__toggle" aria-pressed="false" aria-label="Show navigation labels" hidden>{{ icon "menu" }}<span class="ws-nav__flyout">Show labels</span></button>
-    </ui-rail-toggle>
-    <a class="ws-nav__link ws-nav__link--quiet" href="/storefront">{{ icon "external" }}<span class="ws-nav__flyout">Storefront</span></a>
-  </div>
-</nav>
+{{ define "ws-links" }}{{ if eq .Kind "admin" }}{{ template "admin-links" . }}{{ else if eq .Kind "partner" }}{{ template "partner-links" . }}{{ else }}{{ template "courier-links" . }}{{ end }}{{ end }}
+
+{{ define "admin-nav" }}{{ template "ws-nav" dict "Label" "Admin" "Page" . "Kind" "admin" }}{{ end }}
+{{ define "admin-links" }}{{ $p := .Page }}{{ $m := .Mode }}
+{{ template "ws-link" dict "Mode" $m "Href" "/" "Icon" "dashboard" "Label" "Overview" "Cur" (eq $p.Title "Admin Dashboard") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/orders" "Icon" "orders" "Label" "Orders" "Cur" (eq $p.Title "Order Management") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/deliveries" "Icon" "truck" "Label" "Deliveries" "Cur" (eq $p.Title "Delivery Management") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/products" "Icon" "box" "Label" "Products" "Cur" (eq $p.Title "Product Management") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/reports" "Icon" "chart" "Label" "Reports" "Cur" (eq $p.Title "Sales Reports") }}
+{{ if eq (field $p "Role") "admin" }}
+{{ template "ws-link" dict "Mode" $m "Href" "/payments" "Icon" "wallet" "Label" "Payments" "Cur" (eq $p.Title "Payments") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/partners" "Icon" "store" "Label" "Partners" "Cur" (eq $p.Title "Partners") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/team" "Icon" "users" "Label" "Team" "Cur" (eq $p.Title "Team Management") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/audit" "Icon" "audit" "Label" "Audit" "Cur" (eq $p.Title "Audit Log") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/message-reports" "Icon" "users" "Label" "Message reports" "Cur" (eq $p.Title "Message reports") }}
+{{ end }}
+{{ template "ws-link" dict "Mode" $m "Href" "/storefront" "Icon" "external" "Label" "Storefront" "Cur" false }}
 {{ end }}
 
-{{ define "courier-nav" }}
-<nav class="ws-nav" aria-label="Courier">
-  <div class="ws-nav__list">
-    <a class="ws-nav__link" href="/deliveries" {{ if eq .Title "My Deliveries" }}aria-current="page"{{ end }}>{{ icon "truck" }}<span class="ws-nav__flyout">My deliveries</span></a>
-    <a class="ws-nav__link" href="/messages" {{ if eq .Title "Messages" }}aria-current="page"{{ end }}>{{ icon "users" }}<span class="ws-nav__flyout">Messages</span></a>
-    <span class="ws-nav__spacer" aria-hidden="true"></span>
-    <span class="ws-nav__sep" aria-hidden="true"></span>
-    <ui-rail-toggle>
-      <button type="button" class="ws-nav__link ws-nav__toggle" aria-pressed="false" aria-label="Show navigation labels" hidden>{{ icon "menu" }}<span class="ws-nav__flyout">Show labels</span></button>
-    </ui-rail-toggle>
-    <a class="ws-nav__link ws-nav__link--quiet" href="/storefront">{{ icon "external" }}<span class="ws-nav__flyout">Storefront</span></a>
-  </div>
-</nav>
+{{ define "partner-nav" }}{{ template "ws-nav" dict "Label" "Partner" "Page" . "Kind" "partner" }}{{ end }}
+{{ define "partner-links" }}{{ $p := .Page }}{{ $m := .Mode }}{{ $partner := eq (field $p "Role") "partner" }}
+{{ template "ws-link" dict "Mode" $m "Href" "/dashboard" "Icon" "dashboard" "Label" "Overview" "Cur" (eq $p.Title "Partner Dashboard") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/orders" "Icon" "orders" "Label" "Orders" "Cur" (eq $p.Title "Partner Orders") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/products" "Icon" "box" "Label" "Products" "Cur" (eq $p.Title "Partner Products") }}
+{{ if $partner }}
+{{ template "ws-link" dict "Mode" $m "Href" "/messages" "Icon" "users" "Label" "Messages" "Cur" (eq $p.Title "Messages") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/services" "Icon" "store" "Label" "Services" "Cur" (eq $p.Title "Services") }}
+{{ end }}
+{{ template "ws-link" dict "Mode" $m "Href" "/products/new" "Icon" "plus" "Label" "Add product" "Cur" (eq $p.Title "Add Product") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/setup" "Icon" "settings" "Label" "Store" "Cur" (eq $p.Title "Store Setup") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/storefront" "Icon" "external" "Label" "Storefront" "Cur" false }}
+{{ end }}
+
+{{ define "courier-nav" }}{{ template "ws-nav" dict "Label" "Courier" "Page" . "Kind" "courier" }}{{ end }}
+{{ define "courier-links" }}{{ $p := .Page }}{{ $m := .Mode }}
+{{ template "ws-link" dict "Mode" $m "Href" "/deliveries" "Icon" "truck" "Label" "My deliveries" "Cur" (eq $p.Title "My Deliveries") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/messages" "Icon" "users" "Label" "Messages" "Cur" (eq $p.Title "Messages") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/storefront" "Icon" "external" "Label" "Storefront" "Cur" false }}
 {{ end }}

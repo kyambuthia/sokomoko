@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
+	"github.com/kyambuthia/sokomoko/internal/auth"
+	"github.com/kyambuthia/sokomoko/internal/domain"
 	"github.com/kyambuthia/sokomoko/internal/money"
 	catalogsvc "github.com/kyambuthia/sokomoko/internal/service/catalog"
 )
@@ -64,6 +66,9 @@ func (m *mockCatalogService) ProductCount(context.Context, catalogsvc.Filter) (i
 	return 0, nil
 }
 func (m *mockCatalogService) ActiveStore(context.Context, string) (*catalogsvc.Partner, error) {
+	return nil, nil
+}
+func (m *mockCatalogService) ActiveStores(context.Context) ([]catalogsvc.Partner, error) {
 	return nil, nil
 }
 
@@ -199,7 +204,7 @@ func TestCatalogEndpoints(t *testing.T) {
 		// POST rejected
 		postRec := httptest.NewRecorder()
 		h.catalogProducts(postRec, httptest.NewRequest(http.MethodPost, apiPrefix+"/catalog/products", nil))
-		if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("Allow") != http.MethodGet {
+		if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("Allow") != "GET, HEAD" {
 			t.Fatalf("POST status=%d allow=%q", postRec.Code, postRec.Header().Get("Allow"))
 		}
 
@@ -215,6 +220,21 @@ func TestCatalogEndpoints(t *testing.T) {
 		data := decodeEnvelope[catalogListDTO](t, rec)
 		if data.Total != 1 || len(data.Items) != 1 || data.Items[0].Slug != "brass-lamp" || data.Items[0].PriceMinor != 1500 {
 			t.Fatalf("unexpected catalog list DTO: %+v", data)
+		}
+
+		for _, badURL := range []string{
+			apiPrefix + "/catalog/products?page=abc",
+			apiPrefix + "/catalog/products?limit=xyz",
+			apiPrefix + "/catalog/products?page=1.5",
+		} {
+			badRec := httptest.NewRecorder()
+			h.catalogProducts(badRec, httptest.NewRequest(http.MethodGet, badURL, nil))
+			if badRec.Code != http.StatusBadRequest {
+				t.Fatalf("%s status = %d; want 400", badURL, badRec.Code)
+			}
+			if errBody := decodeErrEnvelope(t, badRec); errBody.Code != "invalid_pagination" {
+				t.Fatalf("%s error code = %q; want invalid_pagination", badURL, errBody.Code)
+			}
 		}
 	})
 
@@ -243,6 +263,24 @@ func TestCatalogEndpoints(t *testing.T) {
 		}
 		if errBody := decodeErrEnvelope(t, errRec); errBody.Code != "search_unavailable" {
 			t.Fatalf("error code = %q; want search_unavailable", errBody.Code)
+		}
+
+		for _, rawURL := range []string{
+			apiPrefix + "/catalog/search?q=%00",
+			apiPrefix + "/catalog/search?q=lamp%00",
+			apiPrefix + "/catalog/search?q=%FF",
+			apiPrefix + "/catalog/search?q=%C3%28",
+			apiPrefix + "/catalog/search?category=%00",
+			apiPrefix + "/catalog/search?category=%FF",
+		} {
+			badRec := httptest.NewRecorder()
+			h.catalogSearch(badRec, httptest.NewRequest(http.MethodGet, rawURL, nil))
+			if badRec.Code != http.StatusBadRequest {
+				t.Fatalf("%s status = %d; want 400", rawURL, badRec.Code)
+			}
+			if errBody := decodeErrEnvelope(t, badRec); errBody.Code != "invalid_query" {
+				t.Fatalf("%s error code = %q; want invalid_query", rawURL, errBody.Code)
+			}
 		}
 	})
 
@@ -288,4 +326,121 @@ func TestCatalogEndpoints(t *testing.T) {
 			t.Fatalf("unexpected product DTO: %+v", dto)
 		}
 	})
+}
+
+func TestDemoMode_CheckoutRequiresAuthAndWriteGuardBlocksMutations(t *testing.T) {
+	h := &Handler{app: &app.App{DemoMode: true, Auth: &auth.Service{}}}
+
+	mux := http.NewServeMux()
+	Register(h.app, mux)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, apiPrefix+"/checkout", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated demo checkout status = %d; want 401", rec.Code)
+	}
+
+	called := false
+	guarded := h.demoWriteDisabled(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	getRec := httptest.NewRecorder()
+	guarded.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, apiPrefix+"/partner/services", nil))
+	if !called || getRec.Code != http.StatusOK {
+		t.Fatalf("GET demoWriteDisabled called=%v status=%d; want true/200", called, getRec.Code)
+	}
+
+	called = false
+	postRec := httptest.NewRecorder()
+	guarded.ServeHTTP(postRec, httptest.NewRequest(http.MethodPost, apiPrefix+"/partner/services", nil))
+	if called || postRec.Code != http.StatusForbidden {
+		t.Fatalf("POST demoWriteDisabled called=%v status=%d; want false/403", called, postRec.Code)
+	}
+}
+
+func TestRequireJSONContentType(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(app.New(app.Dependencies{
+		Auth: &stubAuthService{user: &auth.User{ID: 1, Username: "alice", Email: "a@b.c", Role: domain.RoleUser}},
+	}), mux)
+
+	t.Run("rejects text/plain body with 415", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, apiPrefix+"/auth/login", strings.NewReader(`{"username":"a","password":"b"}`))
+		req.Header.Set("Content-Type", "text/plain")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnsupportedMediaType {
+			t.Fatalf("status = %d, want 415; body=%s", rec.Code, rec.Body.String())
+		}
+		if errBody := decodeErrEnvelope(t, rec); errBody.Code != "unsupported_media_type" {
+			t.Fatalf("error code = %q, want unsupported_media_type", errBody.Code)
+		}
+	})
+
+	t.Run("rejects missing Content-Type when body is sent with 415", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPatch, apiPrefix+"/me", strings.NewReader(`{"username":"bob","email":"b@b.c"}`))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnsupportedMediaType {
+			t.Fatalf("status = %d, want 415; body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("allows application/json with charset=utf-8 and bodyless POST", func(t *testing.T) {
+		logoutMux := http.NewServeMux()
+		Register(app.New(app.Dependencies{
+			Auth: &mockAPIAuth{
+				stubAuthService: stubAuthService{user: &auth.User{ID: 1, Username: "alice", Email: "a@b.c", Role: domain.RoleUser}},
+			},
+		}), logoutMux)
+		req := httptest.NewRequest(http.MethodPost, apiPrefix+"/auth/logout", nil)
+		rec := httptest.NewRecorder()
+		logoutMux.ServeHTTP(rec, req)
+		if rec.Code == http.StatusUnsupportedMediaType {
+			t.Fatalf("bodyless POST should not return 415")
+		}
+
+		h := &Handler{app: &app.App{}}
+		called := false
+		wrapped := h.requireJSON(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		reqJSON := httptest.NewRequest(http.MethodPatch, apiPrefix+"/me", strings.NewReader(`{"username":"bob"}`))
+		reqJSON.Header.Set("Content-Type", "application/json; charset=utf-8")
+		recJSON := httptest.NewRecorder()
+		wrapped.ServeHTTP(recJSON, reqJSON)
+		if !called || recJSON.Code != http.StatusOK {
+			t.Fatalf("called=%v status=%d, want true/200", called, recJSON.Code)
+		}
+	})
+}
+
+func TestDemoMode_PatchMeChecksAuthThenDemoBeforeValidation(t *testing.T) {
+	unauthMux := http.NewServeMux()
+	Register(app.New(app.Dependencies{DemoMode: true, Auth: &auth.Service{}}), unauthMux)
+	unauthReq := httptest.NewRequest(http.MethodPatch, apiPrefix+"/me", strings.NewReader(`{"username":""}`))
+	unauthReq.Header.Set("Content-Type", "application/json")
+	unauthRec := httptest.NewRecorder()
+	unauthMux.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated PATCH /api/v1/me status = %d, want 401", unauthRec.Code)
+	}
+
+	authMux := http.NewServeMux()
+	Register(app.New(app.Dependencies{
+		DemoMode: true,
+		Auth:     &stubAuthService{user: &auth.User{ID: 1, Username: "demo", Email: "demo@example.com", Role: domain.RoleUser}},
+	}), authMux)
+	authReq := httptest.NewRequest(http.MethodPatch, apiPrefix+"/me", strings.NewReader(`{"username":"","email":"bad"}`))
+	authReq.Header.Set("Content-Type", "application/json")
+	authRec := httptest.NewRecorder()
+	authMux.ServeHTTP(authRec, authReq)
+	if authRec.Code != http.StatusForbidden {
+		t.Fatalf("authenticated demo PATCH /api/v1/me status = %d, want 403; body=%s", authRec.Code, authRec.Body.String())
+	}
+	if errBody := decodeErrEnvelope(t, authRec); errBody.Code != "demo_mode" {
+		t.Fatalf("error code = %q, want demo_mode", errBody.Code)
+	}
 }

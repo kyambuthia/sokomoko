@@ -74,11 +74,11 @@ func (h *Handler) registerPartnerRoutes(mux *http.ServeMux) {
 
 	mux.Handle(apiPrefix+"/partner/{$}", h.role(partnerOps, http.HandlerFunc(h.partnerDashboard)))
 	mux.Handle(apiPrefix+"/partner/dashboard", h.role(partnerOps, http.HandlerFunc(h.partnerDashboard)))
-	mux.Handle(apiPrefix+"/partner/products", h.role(partnerOps, http.HandlerFunc(h.partnerProducts)))
-	mux.Handle(apiPrefix+"/partner/products/{id}", h.role(partnerOps, http.HandlerFunc(h.partnerProductPatch)))
+	mux.Handle(apiPrefix+"/partner/products", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerProducts)))))
+	mux.Handle(apiPrefix+"/partner/products/{id}", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerProductPatch)))))
 	mux.Handle(apiPrefix+"/partner/orders", h.role(partnerOps, http.HandlerFunc(h.partnerOrdersList)))
-	mux.Handle(apiPrefix+"/partner/orders/{id}", h.role(partnerOps, http.HandlerFunc(h.partnerOrderUpdate)))
-	mux.Handle(apiPrefix+"/partner/settings", h.role(partnerOps, http.HandlerFunc(h.partnerSettings)))
+	mux.Handle(apiPrefix+"/partner/orders/{id}", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerOrderUpdate)))))
+	mux.Handle(apiPrefix+"/partner/settings", h.role(partnerOps, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerSettings)))))
 }
 
 func (h *Handler) partnerDashboard(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +101,10 @@ func (h *Handler) partnerDashboard(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) partnerProducts(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		page, limit := pageParams(r)
+		page, limit, ok := parsePageParams(w, r)
+		if !ok {
+			return
+		}
 		data, total, err := h.app.Partner.ProductsPageForActor(r.Context(), partnerActor(r), page, limit)
 		if err != nil {
 			writePartnerError(w, err)
@@ -173,7 +176,10 @@ func (h *Handler) partnerOrdersList(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	page, limit := pageParams(r)
+	page, limit, ok := parsePageParams(w, r)
+	if !ok {
+		return
+	}
 	data, total, err := h.app.Partner.OrdersPageForActor(r.Context(), partnerActor(r), strings.TrimSpace(r.URL.Query().Get("status")), page, limit)
 	if err != nil {
 		writePartnerError(w, err)

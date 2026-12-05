@@ -17,11 +17,14 @@ func serviceActor(r *http.Request) *directorysvc.Actor {
 	return &directorysvc.Actor{ID: u.ID, Role: u.Role}
 }
 func (h *Handler) serviceList(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		methodNotAllowed(w, http.MethodGet)
+	w, ok := requireGetOrHead(w, r)
+	if !ok {
 		return
 	}
-	page, limit := pageParams(r)
+	page, limit, ok := parsePageParams(w, r)
+	if !ok {
+		return
+	}
 	partnerID := 0
 	if raw := r.URL.Query().Get("partner_id"); raw != "" {
 		var err error
@@ -66,7 +69,15 @@ func (h *Handler) serviceList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	items, total, err := h.app.Directory.Browse(r.Context(), directorysvc.ServiceFilter{PartnerID: partnerID, Query: r.URL.Query().Get("q"), Category: r.URL.Query().Get("category"), Area: r.URL.Query().Get("area"), DeliveryMode: r.URL.Query().Get("delivery_mode"), HasHours: hasHours, Lat: lat, Lng: lng, RadiusKM: radiusKM, Limit: limit}, page)
+	q := r.URL.Query().Get("q")
+	category := r.URL.Query().Get("category")
+	area := r.URL.Query().Get("area")
+	deliveryMode := r.URL.Query().Get("delivery_mode")
+	if !isValidSearchText(q) || !isValidSearchText(category) || !isValidSearchText(area) || !isValidSearchText(deliveryMode) {
+		writeError(w, http.StatusBadRequest, "invalid_query", "Search query must be valid UTF-8 without NUL bytes")
+		return
+	}
+	items, total, err := h.app.Directory.Browse(r.Context(), directorysvc.ServiceFilter{PartnerID: partnerID, Query: q, Category: category, Area: area, DeliveryMode: deliveryMode, HasHours: hasHours, Lat: lat, Lng: lng, RadiusKM: radiusKM, Limit: limit}, page)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -74,8 +85,8 @@ func (h *Handler) serviceList(w http.ResponseWriter, r *http.Request) {
 	writeServicePage(w, items, total, page, limit)
 }
 func (h *Handler) serviceDetail(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		methodNotAllowed(w, http.MethodGet)
+	w, ok := requireGetOrHead(w, r)
+	if !ok {
 		return
 	}
 	v, err := h.app.Directory.Public(r.Context(), r.PathValue("slug"))
@@ -88,7 +99,10 @@ func (h *Handler) serviceDetail(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ownServices(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		page, limit := pageParams(r)
+		page, limit, ok := parsePageParams(w, r)
+		if !ok {
+			return
+		}
 		items, total, err := h.app.Directory.OwnByState(r.Context(), serviceActor(r), r.URL.Query().Get("state"), page, limit)
 		if err != nil {
 			writeServiceError(w, err)
@@ -114,7 +128,7 @@ func (h *Handler) ownServices(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ownService(w http.ResponseWriter, r *http.Request) {
 	id, ok := parsePositiveID(r.PathValue("id"))
 	if !ok {
-		writeServiceError(w, directorysvc.ErrServiceNotFound)
+		writeError(w, http.StatusBadRequest, "invalid_service", "Service id must be a positive integer")
 		return
 	}
 	switch r.Method {

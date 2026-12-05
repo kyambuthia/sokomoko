@@ -4,9 +4,10 @@
 {{ define "main-area" }}
 <div class="stack">
   <div class="page-head">
-    <div>
+    <div class="page-head__title">
       <h1>{{ .StoreName }}</h1>
-      <p class="muted small">{{ .Username }} · {{ .Role }}</p>
+      <p class="page-head__sub">{{ .Username }} · {{ .Role }}{{ if .ContactEmail }} · {{ .ContactEmail }}{{ end }}</p>
+      {{ if .Description }}<p class="small muted">{{ .Description }}</p>{{ end }}
     </div>
     <a class="btn btn-sm" href="/products/new">{{ icon "plus" }}Add product</a>
   </div>
@@ -17,9 +18,10 @@
     <div class="stat"><dt>{{ icon "orders" }} New</dt><dd>{{ .NewOrders }}</dd></div>
     <div class="stat"><dt>{{ icon "clock" }} In progress</dt><dd>{{ .InProgressOrders }}</dd></div>
     <div class="stat"><dt>{{ icon "truck" }} Dispatched</dt><dd>{{ .DispatchedOrders }}</dd></div>
+    <div class="stat"><dt>{{ icon "check" }} Completed</dt><dd>{{ .CompletedOrders }}</dd></div>
     <div class="stat"><dt>{{ icon "box" }} Products</dt><dd>{{ .ProductCount }}</dd></div>
   </dl>
-  <nav class="ws-quick ws-quick--3" aria-label="Shortcuts">
+  <nav class="ws-quick" aria-label="Shortcuts">
     <a class="ws-quick__item" href="/orders">
       <span class="ws-quick__icon">{{ icon "orders" }}</span>
       <span class="ws-quick__body"><span class="ws-quick__title">Orders</span><span class="ws-quick__desc">Fulfil new and in-progress orders</span></span>
@@ -30,6 +32,23 @@
       <span class="ws-quick__body"><span class="ws-quick__title">Products</span><span class="ws-quick__desc">Edit listings, prices, and stock</span></span>
       <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
     </a>
+    {{ if eq .Role "partner" }}
+    <a class="ws-quick__item" href="/services">
+      <span class="ws-quick__icon">{{ icon "store" }}</span>
+      <span class="ws-quick__body"><span class="ws-quick__title">Services</span><span class="ws-quick__desc">Publish and update service listings</span></span>
+      <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+    </a>
+    <a class="ws-quick__item" href="/service-bookings">
+      <span class="ws-quick__icon">{{ icon "calendar" }}</span>
+      <span class="ws-quick__body"><span class="ws-quick__title">Appointments</span><span class="ws-quick__desc">Respond to booking requests</span></span>
+      <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+    </a>
+    <a class="ws-quick__item" href="/messages">
+      <span class="ws-quick__icon">{{ icon "users" }}</span>
+      <span class="ws-quick__body"><span class="ws-quick__title">Messages</span><span class="ws-quick__desc">Talk to buyers about orders</span></span>
+      <span class="ws-quick__chevron">{{ icon "chevron-right" }}</span>
+    </a>
+    {{ end }}
     <a class="ws-quick__item" href="/setup">
       <span class="ws-quick__icon">{{ icon "settings" }}</span>
       <span class="ws-quick__body"><span class="ws-quick__title">Store</span><span class="ws-quick__desc">View store name and contact details</span></span>

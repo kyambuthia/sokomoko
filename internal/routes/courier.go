@@ -20,12 +20,14 @@ type CourierDashboardData struct {
 	CSRFToken  string
 	Message    string
 	Error      string
+	Summary    logisticsvc.CourierJobSummary
 	Deliveries []logisticsvc.CourierDelivery
 }
 
 func RegisterCourier(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	mux.HandleFunc("/healthz", Health())
 	mux.HandleFunc("/readyz", Ready(a))
+	mux.HandleFunc("/favicon.ico", Favicon())
 	mux.Handle("/static/", Static(a.StaticFS))
 	mux.HandleFunc("/storefront", redirectToSiblingWithProxyTrust("", "/", trustProxyHeaders))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -41,9 +43,9 @@ func RegisterCourier(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	})
 	mux.HandleFunc("/login", a.Auth.CourierLogin(a.Templates.AdminLogin))
 	mux.HandleFunc("/logout", a.Auth.Logout())
-	mux.Handle("/password", withRole(a, domain.RoleCourier, a.Auth.PasswordChange(a.Templates.PasswordChange, "/password", "/deliveries")))
+	mux.Handle("/password", withRole(a, domain.RoleCourier, demoReadOnly(a, "/password", a.Auth.PasswordChange(a.Templates.PasswordChange, "/password", "/deliveries"))))
 	mux.Handle("/deliveries", withRole(a, domain.RoleCourier, CourierDeliveries(a)))
-	mux.Handle("/deliveries/", withRole(a, domain.RoleCourier, CourierDeliveryUpdate(a)))
+	mux.Handle("/deliveries/", withRole(a, domain.RoleCourier, demoReadOnly(a, "/deliveries", CourierDeliveryUpdate(a))))
 	mux.Handle("/password-reset/", http.NotFoundHandler())
 	registerMessaging(a, mux, "courier", []string{domain.RoleCourier})
 }
@@ -58,7 +60,8 @@ func CourierDeliveries(a *app.App) http.HandlerFunc {
 		if view == "" {
 			view = "all"
 		}
-		jobs, err := a.Logistics.JobsByView(r.Context(), logisticsActorFromContext(r), view)
+		actor := logisticsActorFromContext(r)
+		jobs, err := a.Logistics.JobsByView(r.Context(), actor, view)
 		if errors.Is(err, logisticsvc.ErrInvalidCourierView) {
 			http.Error(w, "Invalid delivery view", http.StatusBadRequest)
 			return
@@ -67,9 +70,14 @@ func CourierDeliveries(a *app.App) http.HandlerFunc {
 			http.Error(w, "Unable to load deliveries", http.StatusInternalServerError)
 			return
 		}
+		summary, err := a.Logistics.JobsSummary(r.Context(), actor)
+		if err != nil {
+			http.Error(w, "Unable to load deliveries", http.StatusInternalServerError)
+			return
+		}
 		user := auth.GetUserFromContext(r.Context())
 		data := CourierDashboardData{
-			View: view, Title: "My Deliveries", CSRFToken: a.Auth.CSRFToken(r), Deliveries: jobs,
+			View: view, Title: "My Deliveries", CSRFToken: a.Auth.CSRFToken(r), Summary: summary, Deliveries: jobs,
 		}
 		if user != nil {
 			data.Username = user.Username

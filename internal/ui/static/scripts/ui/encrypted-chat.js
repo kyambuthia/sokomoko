@@ -1,5 +1,6 @@
 import { api } from "./core.js";
 import { EncryptedStore, cryptoOperation, randomID, signedRequest } from "./encrypted-store.js";
+import { formatLocationPin, parseLocationPin } from "./osm-map.js";
 
 const textNode=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
 const groupID=(conversation,s)=>`sokomoko:${conversation}:${s.id}:${s.roster_hash}`;
@@ -21,6 +22,30 @@ export class UIEncryptedChat extends HTMLElement {
   this.querySelector("[data-enroll]").addEventListener("click",()=>this.task(()=>this.enroll()),options);
   this.querySelector("[data-trust-roster]")?.addEventListener("click",()=>this.task(()=>this.trust()),options);
   this.querySelector("[data-encrypted-compose]")?.addEventListener("submit",e=>{e.preventDefault();this.task(()=>this.send());},options);
+  const locDialog=this.querySelector("[data-location-dialog]");
+  const locMap=locDialog?.querySelector("ui-osm-map");
+  const locCoords=locDialog?.querySelector("[data-location-coords]");
+  const locNote=locDialog?.querySelector("[data-location-note]");
+  this.querySelector("[data-location-open]")?.addEventListener("click",()=>{
+   if(!locDialog)return;
+   locDialog.showModal();
+   locMap?.refresh();
+  },options);
+  locDialog?.addEventListener("click",e=>{
+   if(e.target===locDialog||e.target.closest("[data-location-close]"))locDialog.close();
+  },options);
+  locMap?.addEventListener("change",e=>{
+   if(locCoords)locCoords.textContent=`${e.detail.lat.toFixed(6)}, ${e.detail.lng.toFixed(6)}`;
+  },options);
+  this.querySelector("[data-location-send]")?.addEventListener("click",()=>{
+   if(!locMap)return;
+   const pinText=formatLocationPin(locMap.lat,locMap.lng,locNote?.value||"");
+   this.task(async()=>{
+    await this.sendText(pinText);
+    if(locNote)locNote.value="";
+    locDialog?.close();
+   });
+  },options);
   const encInput=this.querySelector("#encrypted-body");
   if(encInput){
    const resize=()=>{encInput.style.height="auto";encInput.style.height=Math.min(encInput.scrollHeight,180)+"px";};
@@ -42,7 +67,7 @@ export class UIEncryptedChat extends HTMLElement {
   if(!this.active)return;
   if(this.busy){if(!background)this.queued=fn;return;}this.busy=true;
   const previousDelay=this.delay||5000;
-  try{this.delay=5000;await fn();}catch(error){this.status.textContent=error.message;this.delay=Math.min(previousDelay*2,60000);
+  try{this.delay=5000;await fn();}catch(error){this.setStatus(error.message,true);this.delay=Math.min(previousDelay*2,60000);
    if([401,403,404].includes(error.status)){this.querySelector("[data-encrypted-history]")?.replaceChildren();this.querySelector("[data-encrypted-compose]")?.setAttribute("hidden","");this.querySelector("[data-encrypted-content]").hidden=true;}
   }finally{this.busy=false;clearTimeout(this.timer);if(this.queued){const next=this.queued;this.queued=null;await this.task(next);return;}if(this.active&&!document.hidden)this.timer=setTimeout(()=>this.task(()=>this.refresh(),true),this.delay||5000);}
  }
@@ -115,16 +140,36 @@ export class UIEncryptedChat extends HTMLElement {
   }
   return result.device.approved&&!result.device.revoked;
  }
+ setStatus(text,showBanner=false){
+  if(!this.status)return;
+  this.status.textContent=text;
+  const wrap=this.status.closest(".chat-status");
+  if(wrap)wrap.hidden=!showBanner;
+ }
  async refresh(){
+  let needsEnroll=false;
   await this.store.locked(async(data,save)=>{
-   this.querySelector("[data-device-enroll]").hidden=!!data;
-   if(!data){this.status.textContent="Set up this browser to use encrypted messages.";return;}
+   if(!data){needsEnroll=true;return;}
+   this.querySelector("[data-device-enroll]").hidden=true;
    if(!data.registered)await this.register(data,save);
-   if(!await this.devices(data,save)){this.querySelector("[data-device-panel]").open=true;this.status.textContent="This browser needs approval from an existing device.";return;}
+   if(!await this.devices(data,save)){
+    const panel=this.querySelector("[data-device-panel]");
+    if(panel){panel.hidden=false;panel.open=true;}
+    this.setStatus("This browser needs approval from an existing device.",true);
+    return;
+   }
    await this.flush(data,save);await this.replenish(data,save);
    this.querySelector("[data-encrypted-content]").hidden=false;
-   if(this.conversation)await this.thread(data,save);else this.status.textContent="Device ready. Keys stay in this browser.";
+   if(this.conversation)await this.thread(data,save);else this.setStatus("",false);
   });
+  if(needsEnroll&&!this._autoEnrolled){
+   this._autoEnrolled=true;
+   try{await this.enroll();return;}
+   catch(err){
+    this.querySelector("[data-device-enroll]").hidden=false;
+    this.setStatus(err?.message||"Set up this browser to use encrypted messages.",true);
+   }
+  }
  }
  async openConversation(form){
   const target={};for(const [key,value]of new FormData(form))target[key]=key==="handle"?value:Number(value);
@@ -157,7 +202,7 @@ export class UIEncryptedChat extends HTMLElement {
   data.history[this.conversation]||=[];
   for(const event of response.events||[]){
    const s=sessions.get(event.session_id);
-   if(!data.trusted[s.roster_hash]){await this.rosterDisplay({devices:s.roster,hash:s.roster_hash,ready:true});this.roster={devices:s.roster,hash:s.roster_hash,ready:true};this.status.textContent="Review the devices for earlier encrypted messages.";return;}
+   if(!data.trusted[s.roster_hash]){await this.rosterDisplay({devices:s.roster,hash:s.roster_hash,ready:true});this.roster={devices:s.roster,hash:s.roster_hash,ready:true};this.setStatus("Review the devices for earlier encrypted messages.",true);return;}
    const sender=s.roster.find(d=>d.id===event.device_id);if(!sender)throw new Error("Unknown sender device.");
    let body;
    if(event.device_id===data.deviceID){body=data.outgoing[event.nonce]?.text;}
@@ -179,7 +224,8 @@ export class UIEncryptedChat extends HTMLElement {
   const needsExisting=result.session&&result.session.roster_hash!==result.roster.hash&&!result.session.roster.some(d=>d.id===data.deviceID);
   const ready=!needsExisting&&data.trusted[result.roster.hash]&&result.roster.ready&&!c.closed&&!c.blocked&&(c.can_send||canIntro);
   compose.hidden=!ready;
-  this.status.textContent=needsExisting?"An existing participant device must start the updated encrypted session before this new browser can send.":!result.roster.ready?"Your contact needs to set up an approved device and publish keys before you can send.":c.blocked?"Messaging is blocked for this contact.":c.closed?"This conversation is closed.":c.state==="pending"&&!canIntro?"Waiting for the message request to be accepted.":ready?"End-to-end encryption is ready on this device.":"Review and verify the conversation devices.";
+  const notice=needsExisting?"An existing participant device must start the updated encrypted session before this new browser can send.":!result.roster.ready?"Your contact needs to set up an approved device and publish keys before you can send.":c.blocked?"Messaging is blocked for this contact.":c.closed?"This conversation is closed.":c.state==="pending"&&!canIntro?"Waiting for the message request to be accepted.":ready?"":"Review and verify the conversation devices.";
+  this.setStatus(notice,!!notice);
   if(response.more)this.delay=250;
  }
  async session(data,save){
@@ -196,7 +242,13 @@ export class UIEncryptedChat extends HTMLElement {
   return response.session;
  }
  async send(){
-  const input=this.querySelector("#encrypted-body");const text=input.value.trim();if(!text||Array.from(text).length>4000||new TextEncoder().encode(text).length>16000)throw new Error("Use a message of 1–4,000 characters.");
+  const input=this.querySelector("#encrypted-body");const text=input.value.trim();
+  await this.sendText(text);
+  input.value="";
+  input.style.height="auto";
+ }
+ async sendText(rawText){
+  const text=String(rawText||"").trim();if(!text||Array.from(text).length>4000||new TextEncoder().encode(text).length>16000)throw new Error("Use a message of 1–4,000 characters.");
   await this.store.locked(async(data,save)=>{
    const resumed=data.outbox?.text===text;await this.flush(data,save);if(resumed)return;await this.thread(data,save);const s=await this.session(data,save);
    // A self-update contributes fresh entropy before each application message.
@@ -209,7 +261,7 @@ export class UIEncryptedChat extends HTMLElement {
    previousState=data.state;
    const result=await cryptoOperation(data.state,"send",{group:groupID(this.conversation,s),text});verifyMembers(result,s.roster);data.state=result.state;
    await this.enqueue(data,save,"send",{conversation_id:this.conversation,session_id:s.id,roster_hash:s.roster_hash,kind:"message",after:data.last?.[s.id]||0,ciphertext:result.message},{text,sessionID:s.id,previousState});
-  });input.value="";await this.refresh();
+  });await this.refresh();
  }
  renderHistory(messages){
   const stamp=`${messages.length}:${messages.at(-1)?.id||0}`;
@@ -218,13 +270,28 @@ export class UIEncryptedChat extends HTMLElement {
   for(const m of messages){
    const li=textNode("li","",`chat-message${m.mine?" chat-message--mine":""}`);
    const meta=textNode("div","","chat-message__meta");meta.append(textNode("strong",`@${m.sender}`),textNode("time",new Date(m.time).toLocaleString()));
-   li.append(meta,textNode("p",m.body,"chat-message__body"));
+   const pin=parseLocationPin(m.body);
+   if(pin){
+    const card=textNode("div","","chat-location stack-sm");
+    const map=document.createElement("ui-osm-map");
+    map.setAttribute("lat",pin.lat.toFixed(6));map.setAttribute("lng",pin.lng.toFixed(6));map.setAttribute("zoom","16");map.setAttribute("readonly","");
+    const info=textNode("div","","row-between");
+    info.append(textNode("span",`${pin.lat.toFixed(6)}, ${pin.lng.toFixed(6)}`,"tiny muted"));
+    const link=textNode("a","Open in OpenStreetMap","btn btn-secondary btn-sm");
+    link.href=pin.url;link.target="_blank";link.rel="noopener noreferrer";
+    info.append(link);
+    card.append(map,info);
+    if(pin.note)card.append(textNode("p",pin.note,"small"));
+    li.append(meta,card);
+   }else{
+    li.append(meta,textNode("p",m.body,"chat-message__body"));
+   }
    if(m.reportable){const details=document.createElement("details");details.append(textNode("summary","Report"));
     const form=document.createElement("form");form.className="stack-sm";form.append(textNode("p","Reporting will disclose the text shown above to moderators. This is a recipient-provided disclosure, not independent proof of authorship.","tiny"));
     const label=textNode("label","Reason");const select=document.createElement("select");select.className="select";
     for(const reason of ["spam","harassment","scam","personal_information","other"]){const o=textNode("option",reason.replaceAll("_"," "));o.value=reason;select.append(o);}label.append(select);form.append(label);
     const button=textNode("button","Share this message with moderators","btn btn-secondary btn-sm");button.type="submit";form.append(button);
-    form.addEventListener("submit",e=>{e.preventDefault();this.task(async()=>{await this.store.locked(async(data,save)=>this.enqueue(data,save,"report",{conversation_id:this.conversation,event_id:m.id,reason:select.value,disclosed_text:m.body}));this.status.textContent="Selected message disclosed to moderators.";details.open=false;});},{signal:this.events.signal});details.append(form);li.append(details);
+    form.addEventListener("submit",e=>{e.preventDefault();this.task(async()=>{await this.store.locked(async(data,save)=>this.enqueue(data,save,"report",{conversation_id:this.conversation,event_id:m.id,reason:select.value,disclosed_text:m.body}));this.setStatus("Selected message disclosed to moderators.",true);details.open=false;});},{signal:this.events.signal});details.append(form);li.append(details);
    }list.append(li);
   }
   const last=this.querySelector("[data-encrypted-history]")?.lastElementChild;

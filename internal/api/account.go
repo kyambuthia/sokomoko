@@ -19,11 +19,12 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet {
 		writeData(w, http.StatusOK, struct {
-			ID       int    `json:"id"`
-			Username string `json:"username"`
-			Email    string `json:"email"`
-			Role     string `json:"role"`
-		}{ID: user.ID, Username: user.Username, Email: user.Email, Role: user.Role})
+			ID        int    `json:"id"`
+			Username  string `json:"username"`
+			Email     string `json:"email"`
+			Role      string `json:"role"`
+			CSRFToken string `json:"csrf_token,omitempty"`
+		}{ID: user.ID, Username: user.Username, Email: user.Email, Role: user.Role, CSRFToken: h.app.Auth.CSRFToken(r)})
 		return
 	}
 	if r.Method != http.MethodPatch {
@@ -69,7 +70,10 @@ func (h *Handler) accountOrders(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
 		return
 	}
-	page, limit := pageParams(r)
+	page, limit, ok := parsePageParams(w, r)
+	if !ok {
+		return
+	}
 	orders, total, err := h.app.Account.OrdersForUserPage(r.Context(), uid, page, limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "orders_unavailable", "Unable to load orders")

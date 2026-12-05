@@ -8,6 +8,7 @@ All routes are registered in `internal/routes/register.go` (HTML) and
 | `GET/HEAD /healthz` | Process liveness. Always `200 ok`. |
 | `GET/HEAD /readyz` | Database ping with a 2 s deadline. `503` while draining or when the database is unreachable. |
 | `GET/HEAD /metrics` | Prometheus HTTP and Go runtime metrics; Bearer token required when enabled, otherwise `404`. |
+| `GET/HEAD /favicon.ico` | Redirects (`302`) to the bundled SVG icon under `/static/`. |
 | `/static/...` | Embedded assets. In development, files under `internal/ui/static/` on disk take precedence. |
 
 Workspace pages link to other hosts through the `/storefront`, `/catalog`, and
@@ -24,6 +25,9 @@ session, otherwise redirect to `/login?next=...`), or a list of roles.
 | --- | --- | --- | --- | --- |
 | `/` | GET | public | `Root` | Home page and catalog |
 | `/products/<slug>` | GET | public | `ProductDetail` | 404 for unknown slugs |
+| `/sitemap.xml` | GET, HEAD | public | `Sitemap` | XML sitemap of public storefront pages, products, and services; cached 5 min |
+| `/robots.txt` | GET, HEAD | public | `RobotsTxt` | Crawler directives and sitemap link; cached 5 min |
+| `/llms.txt` | GET, HEAD | public | `LLMsTxt` | Concise machine-readable guide for AI agents and API clients; cached 5 min |
 | `/media/product-images/<id>` | GET, HEAD | public | `ProductImage` | Uploaded image bytes; 404 if the product or partner is inactive |
 | `/media/product-videos/<id>` | GET, HEAD | public | `ProductVideo` | Uploaded MP4/WebM video with byte-range support; 404 if the product or partner is inactive |
 | `/search` | GET | public | `Search` | `q`, `category`, `page`; 24 products per page |
@@ -42,6 +46,8 @@ session, otherwise redirect to `/login?next=...`), or a list of roles.
 | `/cart/remove` | POST | signed in | `CartRemove` | |
 | `/checkout` | GET, POST | signed in | `Checkout` | See below |
 | `/account` | GET | signed in | `Account` | Recent appointment requests and order history; orders are newest first, 20 per page (`?page=`) |
+| `/account/tokens` | POST | signed in | `AccountTokenCreate` | Self-serve creation of `smk_` API tokens (raw token shown once via short-lived `HttpOnly` cookie; disabled in demo mode) |
+| `/account/tokens/<id>/revoke` | POST | signed in | `AccountTokenRevoke` | Revokes an own API token (disabled in demo mode) |
 | `/account/service-bookings` | GET, HEAD | user | `AccountServiceBookings` | Complete appointment history, 20 per page (`?page=`) |
 | `/account/orders/<id>/cancel` | POST | signed in | `AccountOrderCancel` | Own order, while `pending`, partner status `new`, and unpaid |
 | `/account/bookings/<id>/cancel` | POST | user | `AccountBookingCancel` | Cancels the user's own future requested or confirmed service appointment |
@@ -106,7 +112,7 @@ address as a draft and re-renders the form with `422`.
 | `/` | GET | admin, staff | `AdminDashboard` |
 | `/products` | GET | admin, staff | `AdminProducts` (50 per page, `?page=`) |
 | `/orders` | GET, POST | admin, staff (POST needs admin) | `AdminOrders` (50 per page, `?page=`; updates keep the current page) |
-| `/reports` | GET | admin, staff | `AdminReports` |
+| `/reports` | GET | admin, staff | `AdminReports` (sales summary plus Traffic & Agents 24 h / 7 d rollups and active API token count) |
 | `/deliveries` | GET, POST | admin, staff | `AdminDeliveries` (50 pending orders per page; counts include non-cancelled orders; POST assigns couriers) |
 | `/couriers/new` | GET, POST | admin | `auth.CourierSignUp` (create a courier account with username and initial password; no email) |
 | `/courier` | GET | public | Redirect to the courier host's `/login` |
@@ -173,26 +179,42 @@ cannot reassign an order or view another courier's jobs.
 ## JSON API (`/api/v1`)
 
 Served under `/api/v1` on the storefront, admin, partner, and courier hosts.
-The docs host serves the public guide only. The API uses the same session
-cookie as the HTML pages; there are no API keys or bearer tokens.
+The docs host serves the public guide only. The API accepts either the same
+session cookie as the HTML pages or `Authorization: Bearer smk_...` API tokens
+(`bearerAuth` in OpenAPI).
+
+`GET /api/v1/openapi.json` returns an OpenAPI 3.1 index of every path and
+method, including `requestBody` schemas for core auth, token, cart, checkout,
+and booking mutations, plus `bearerAuth` security metadata. It is public and
+cached for five minutes (`Cache-Control: public, max-age=300`), and is linked
+from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 
 ### Conventions
 
 - Success: `{"data": ...}`. Error: `{"error": {"code": "...", "message": "..."}}`.
 - Request bodies are JSON, at most 1 MiB, one object, unknown fields rejected.
+  Unsafe methods (`POST`, `PUT`, `PATCH`, `DELETE`) carrying a body or
+  `Content-Type` header must use `application/json` (optional `charset=utf-8`)
+  or receive `415 unsupported_media_type`.
 - Unsafe methods need the CSRF token in `X-CSRF-Token` (the pages expose it in
-  `<meta name="csrf-token">`).
-- Unauthenticated calls get `401 authentication_required`, never a redirect.
+  `<meta name="csrf-token">`), unless authenticated with a valid
+  `Authorization: Bearer smk_...` API token.
+- Unauthenticated calls get `401 authentication_required` (or `401 invalid_token`
+  for an invalid, expired, or revoked Bearer token), never a redirect.
 - Responses are `Cache-Control: no-store`, except public catalog reads
   (`public, max-age=30`, search `max-age=15`).
 - Lists that paginate take `page` (from 1) and `limit` (default 20, max 50).
+  Catalog product lists and search add `has_more` (`page * limit < total`) to
+  `{items, page, limit, total}`. Other paginated endpoints return the envelope
+  shown in their row.
 
 ### Endpoints
 
 | Method and path | Access | Purpose |
 | --- | --- | --- |
-| `GET /catalog/products` | public | Paginated product list: `{items, page, limit, total}` |
-| `GET /catalog/products/<slug>` | public | One product |
+| `GET /openapi.json` | public | OpenAPI 3.1 index of these paths and methods |
+| `GET /catalog/products` | public | Paginated product list: `{items, page, limit, total, has_more}`; items include `store_name` and `store_slug` when attached to a partner store |
+| `GET /catalog/products/<slug>` | public | One product (includes `store_name` and `store_slug` when attached to a partner store) |
 | `GET /catalog/services?q=&category=&area=&delivery_mode=&partner_id=&has_hours=` | public | Published services; optional `has_hours=true` filter; `{items, page, limit, total}`; limit 1–50, page 1–1000 |
 | `GET /catalog/services/<slug>` | public | Published service details; 404 for private, archived or suspended-shop listings |
 | `GET /catalog/services/<slug>/availability?date=YYYY-MM-DD` | public | Advisory 15-minute local start suggestions; includes listing version and timezone; booking requests recheck availability |
@@ -205,8 +227,18 @@ cookie as the HTML pages; there are no API keys or bearer tokens.
 | `PATCH /partner/services/<id>` | partner | Full editable field replacement plus current version; stale version returns 409 |
 | `GET /partner/service-bookings?page=&limit=` | partner | Own shop appointment queue, paginated |
 | `POST /partner/service-bookings/<id>/status` | partner | Update with {action, version}; supports confirm, reject, cancel, start, complete and no_show; returns 204 |
-| `GET /catalog/search?q=&category=` | public | Paginated product search; category may be used without `q`; `{items, page, limit, total}` |
-| `GET /me` | signed in | Current user |
+| `GET /catalog/search?q=&category=` | public | Paginated product search; category may be used without `q`; `{items, page, limit, total, has_more}` |
+| `GET /catalog/categories` | public | Active categories as `{name, slug}`; cached 60 s |
+| `GET /catalog/stores/<slug>` | public | Active store profile with up to 48 products and 24 services, plus `product_total` and `service_total`; `404 store_not_found` for unknown or inactive stores |
+| `POST /auth/login` | public | `{username, password}`; the host picks the role set (`admin.` admin and staff, `partner.` workspace roles, `courier.` courier, storefront customer) and returns the user with a `csrf_token` |
+| `POST /auth/signup` | public | Create a customer from `{username, email, password}`, start a session (`session_token` cookie), and return `{id, username, email, role, csrf_token}` (`201`); `403 demo_mode` on the demo instance |
+| `POST /auth/logout` | signed in | Revoke the current session; returns `{logged_out: true}` |
+| `GET /me` | signed in | Current user and `csrf_token` |
+| `PATCH /me` | signed in | Update `{username, email}`; `409 profile_conflict` when either is taken |
+| `PATCH /me/password` | signed in | `{current_password, new_password}`; revokes the other sessions and returns a fresh `csrf_token`; `403 demo_mode` on the demo instance |
+| `GET /me/tokens` | signed in | List own API tokens (`id, name, token_prefix, client_type, last_used_at, expires_at, revoked_at, created_at`) |
+| `POST /me/tokens` | signed in | Create an API token from `{name, client_type?, expires_in_days?}`; returns `201` with the one-time `smk_...` `token` |
+| `DELETE /me/tokens/<id>` | signed in | Revoke an own API token; returns `{id, revoked: true}` |
 | `GET /cart` | signed in | Cart lines and subtotal |
 | `POST /cart/items` | signed in | Add `{product_id, quantity}` |
 | `PATCH /cart/items/<product_id>` | signed in | Set `{quantity}` |
@@ -224,10 +256,22 @@ cookie as the HTML pages; there are no API keys or bearer tokens.
 | `GET /admin/products` | admin, staff | Product list |
 | `GET /admin/orders` | admin, staff | All orders |
 | `PATCH /admin/orders/<id>` | admin | Set `{status, partner_status, delivery_status, delivery_notice}` |
-| `GET /admin/reports` | admin, staff | Sales report |
+| `GET /admin/reports` | admin, staff | Sales report and `traffic` summary (`active_api_tokens`, `last_24h`, `last_7d` by `client_kind` and `surface`) |
 | `GET /admin/team` | admin | Team members: `{items, page, limit, total}`; `q` searches username or email |
 | `DELETE /admin/team/<id>` | admin | Deactivate a user |
 | `GET /admin/audit` | admin | Audit log |
+| `GET /admin/categories` | admin, staff | Categories with product counts |
+| `POST /admin/categories` | admin, staff | Create from `{name, slug, description}` |
+| `PATCH /admin/categories/<id>` | admin, staff | Update `{name, slug, description}`; duplicates return `409 duplicate_category` |
+| `DELETE /admin/categories/<id>` | admin, staff | Delete a category |
+| `GET /admin/partners` | admin | Partners and their accounts |
+| `POST /admin/partners` | admin | Create from `{name, slug, contact_email}` |
+| `PATCH /admin/partners/<id>` | admin | Update `{name, contact_email}`; duplicates return `409 duplicate_partner` |
+| `POST /admin/partners/accounts` | admin | Create a partner login from `{partner_id, username, email, password}` |
+| `POST /admin/team/<id>/reactivate` | admin | Reactivate a deactivated user |
+| `GET /admin/message-reports` | admin | Reported message threads |
+| `POST /admin/message-reports/<id>/resolve` | admin | Mark a report resolved |
+| `GET /admin/payments` | admin | Pricing, providers and payment exceptions |
 | `GET /partner/dashboard` | admin, staff, partner | Dashboard data |
 | `GET /partner/products` | admin, staff, partner | Products and categories |
 | `POST /partner/products` | admin, staff, partner | Create a product |
@@ -236,10 +280,15 @@ cookie as the HTML pages; there are no API keys or bearer tokens.
 | `PATCH /partner/orders/<id>` | admin, staff, partner | Update `{partner_status, delivery_status, delivery_notice}` |
 | `GET /admin/deliveries` | admin, staff | Shipped orders awaiting delivery and active courier accounts with `active_deliveries` and `failed_deliveries` counts; excludes prices and payment data |
 | `POST /admin/deliveries/assign` | admin, staff | Assign `{order_id, courier_id}`; only shipped orders can be assigned, and picked-up deliveries cannot be reassigned |
-| `GET /courier/deliveries` | courier | Own delivery assignments and delivered history; optional `view=all|active|completed`; completed `delivery_address` is empty |
+| `GET /courier/deliveries` | courier | Own delivery assignments and delivered history; optional `view=all\|active\|completed`; completed `delivery_address` is empty |
 | `PATCH /courier/deliveries/<id>` | courier | Update `{status, note}` through `picked_up`, `out_for_delivery`, `delivered`, or `delivery_failed` |
 | `GET /partner/settings` | admin, staff, partner | Store settings (`404 store_not_configured` if unset) |
 | `PATCH /partner/settings` | admin, staff | Save store settings |
+
+On the demo instance, admin, staff and partner writes above return
+`403 demo_mode`, as do checkout, service booking requests and cancellations,
+order cancellation, and password changes. Reads, cart changes, and `PATCH /me`
+stay available.
 
 When `status` is `delivery_failed`, `note` must be one of `Recipient
 unavailable`, `Address issue`, `Item damaged`, `Recipient declined`, or

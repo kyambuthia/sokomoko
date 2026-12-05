@@ -14,8 +14,8 @@ import { UIThemeToggle } from "./ui/theme-toggle.js";
 import { UIEncryptedChat } from "./ui/encrypted-chat.js";
 import { UIMessages } from "./ui/messages.js";
 import { UILiveRegion } from "./ui/live.js";
-import { UIRailToggle, revealCurrentChip, revealCurrentNav } from "./ui/nav.js";
 import { toast } from "./ui/core.js";
+import { UIOsmMap } from "./ui/osm-map.js";
 import { UICategoryNav, UICharCounter, UICopy, UICountdown, UIRelativeTime, UITableFilter } from "./ui/widgets.js";
 
 const components = {
@@ -33,10 +33,10 @@ const components = {
  "ui-encrypted-chat": UIEncryptedChat,
   "ui-live-region": UILiveRegion,
   "ui-order-progress": UIOrderProgress,
+  "ui-osm-map": UIOsmMap,
   "ui-password": UIPassword,
   "ui-payment-status": UIPaymentStatus,
   "ui-quantity": UIQuantity,
-  "ui-rail-toggle": UIRailToggle,
   "ui-relative-time": UIRelativeTime,
   "ui-search": UISearch,
   "ui-service-location": UIServiceLocation,
@@ -49,16 +49,20 @@ for (const [name, component] of Object.entries(components)) {
   if (!customElements.get(name)) customElements.define(name, component);
 }
 
-const revealNav = () => {
-  document.querySelectorAll(".ws-nav").forEach(revealCurrentNav);
-  document.querySelectorAll(".chips").forEach(revealCurrentChip);
+// Centre the selected filter chip when a server-rendered filter starts
+// off-screen on a narrow viewport.
+const revealCurrentChip = (chips) => {
+  const current = chips.querySelector('[aria-current="page"]');
+  if (!current || chips.scrollWidth <= chips.clientWidth) return;
+  chips.scrollLeft = Math.max(0, current.offsetLeft - (chips.clientWidth - current.offsetWidth) / 2);
 };
+const revealChips = () => document.querySelectorAll(".chips").forEach(revealCurrentChip);
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", revealNav, { once: true });
+  document.addEventListener("DOMContentLoaded", revealChips, { once: true });
 } else {
-  revealNav();
+  revealChips();
 }
-window.addEventListener("resize", revealNav);
+window.addEventListener("resize", revealChips);
 
 // Components that save through the API reload the server-rendered page. A
 // one-shot session message replaces the flash a plain form post would set.
@@ -83,4 +87,22 @@ document.addEventListener("submit", (event) => {
   }
   form.dataset.submitted = "true";
   form.querySelectorAll('[type="submit"]').forEach((button) => button.setAttribute("aria-busy", "true"));
+});
+
+// Workspace bottom sheet: a trigger opens the <dialog>; the close button, a
+// backdrop click and Escape (native) close it.
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const opener = target.closest("[data-sheet-open]");
+  if (opener) {
+    const sheet = document.getElementById(opener.getAttribute("data-sheet-open"));
+    if (sheet instanceof HTMLDialogElement && !sheet.open) sheet.showModal();
+    return;
+  }
+  if (target.closest("[data-sheet-close]")) {
+    target.closest("dialog")?.close();
+    return;
+  }
+  if (target instanceof HTMLDialogElement && target.classList.contains("ws-sheet")) target.close();
 });

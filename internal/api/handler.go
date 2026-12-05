@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -38,53 +39,63 @@ func Register(a *app.App, mux *http.ServeMux) {
 	mux.HandleFunc("/", h.notFound)
 	mux.HandleFunc(apiPrefix, h.notFound)
 	mux.HandleFunc(apiPrefix+"/", h.notFound)
+	mux.HandleFunc(apiPrefix+"/openapi.json", h.openAPI)
 
 	// Service discovery and seller-owned offerings.
 	mux.HandleFunc(apiPrefix+"/catalog/services", h.serviceList)
 	mux.HandleFunc(apiPrefix+"/catalog/services/{slug}", h.serviceDetail)
 	mux.HandleFunc(apiPrefix+"/catalog/services/{slug}/availability", h.serviceAvailability)
-	mux.Handle(apiPrefix+"/services/{slug}/bookings", h.role([]string{domain.RoleUser}, http.HandlerFunc(h.createServiceBooking)))
+	mux.Handle(apiPrefix+"/services/{slug}/bookings", h.role([]string{domain.RoleUser}, h.requireJSON(http.HandlerFunc(h.createServiceBooking))))
 	mux.Handle(apiPrefix+"/account/service-bookings", h.role([]string{domain.RoleUser}, http.HandlerFunc(h.accountServiceBookings)))
-	mux.Handle(apiPrefix+"/account/service-bookings/{id}/cancel", h.role([]string{domain.RoleUser}, http.HandlerFunc(h.cancelServiceBooking)))
-	mux.Handle(apiPrefix+"/partner/services", h.role([]string{domain.RolePartner}, http.HandlerFunc(h.ownServices)))
-	mux.Handle(apiPrefix+"/partner/services/{id}", h.role([]string{domain.RolePartner}, http.HandlerFunc(h.ownService)))
+	mux.Handle(apiPrefix+"/account/service-bookings/{id}/cancel", h.role([]string{domain.RoleUser}, h.demoWriteDisabled(http.HandlerFunc(h.cancelServiceBooking))))
+	mux.Handle(apiPrefix+"/partner/services", h.role([]string{domain.RolePartner}, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.ownServices)))))
+	mux.Handle(apiPrefix+"/partner/services/{id}", h.role([]string{domain.RolePartner}, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.ownService)))))
 	mux.Handle(apiPrefix+"/partner/service-bookings", h.role([]string{domain.RolePartner}, http.HandlerFunc(h.partnerServiceBookings)))
-	mux.Handle(apiPrefix+"/partner/service-bookings/{id}/status", h.role([]string{domain.RolePartner}, http.HandlerFunc(h.partnerServiceBookingAction)))
+	mux.Handle(apiPrefix+"/partner/service-bookings/{id}/status", h.role([]string{domain.RolePartner}, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.partnerServiceBookingAction)))))
 
 	// Public catalog reads.
 	mux.HandleFunc(apiPrefix+"/catalog/products", h.catalogProducts)
 	mux.HandleFunc(apiPrefix+"/catalog/products/", h.catalogProduct)
 	mux.HandleFunc(apiPrefix+"/catalog/search", h.catalogSearch)
+	mux.HandleFunc(apiPrefix+"/catalog/categories", h.catalogCategories)
+	mux.HandleFunc(apiPrefix+"/catalog/stores", h.catalogStores)
+	mux.HandleFunc(apiPrefix+"/catalog/stores/{slug}", h.catalogStore)
 
 	// Customer session and commerce APIs.
-	mux.Handle(apiPrefix+"/me", h.authenticated(http.HandlerFunc(h.me)))
-	mux.Handle(apiPrefix+"/encrypted-chat", h.authenticated(http.HandlerFunc(h.encryptedChat)))
-	mux.Handle(apiPrefix+"/messages", h.authenticated(http.HandlerFunc(h.messages)))
+	mux.Handle(apiPrefix+"/auth/login", h.requireJSON(http.HandlerFunc(h.authLogin)))
+	mux.Handle(apiPrefix+"/auth/signup", h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.authSignUp))))
+	mux.Handle(apiPrefix+"/auth/logout", h.authenticated(http.HandlerFunc(h.authLogout)))
+	mux.Handle(apiPrefix+"/me", h.authenticated(h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.me)))))
+	mux.Handle(apiPrefix+"/me/password", h.authenticated(h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.mePassword)))))
+	mux.Handle(apiPrefix+"/me/tokens", h.authenticated(h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.meTokens)))))
+	mux.Handle(apiPrefix+"/me/tokens/{id}", h.authenticated(h.demoWriteDisabled(http.HandlerFunc(h.meToken))))
+	mux.Handle(apiPrefix+"/encrypted-chat", h.authenticated(h.requireJSON(http.HandlerFunc(h.encryptedChat))))
+	mux.Handle(apiPrefix+"/messages", h.authenticated(h.requireJSON(http.HandlerFunc(h.messages))))
 	mux.Handle(apiPrefix+"/messages/contacts", h.authenticated(http.HandlerFunc(h.messageContacts)))
 	mux.Handle(apiPrefix+"/messages/{id}", h.authenticated(http.HandlerFunc(h.messageThread)))
-	mux.Handle(apiPrefix+"/messages/{id}/send", h.authenticated(http.HandlerFunc(h.messageSend)))
-	mux.Handle(apiPrefix+"/messages/{id}/action", h.authenticated(http.HandlerFunc(h.messageAction)))
+	mux.Handle(apiPrefix+"/messages/{id}/send", h.authenticated(h.requireJSON(http.HandlerFunc(h.messageSend))))
+	mux.Handle(apiPrefix+"/messages/{id}/action", h.authenticated(h.requireJSON(http.HandlerFunc(h.messageAction))))
 	mux.Handle(apiPrefix+"/cart", h.authenticated(http.HandlerFunc(h.cart)))
-	mux.Handle(apiPrefix+"/cart/items", h.authenticated(http.HandlerFunc(h.cartItemCreate)))
-	mux.Handle(apiPrefix+"/cart/items/", h.authenticated(http.HandlerFunc(h.cartItem)))
+	mux.Handle(apiPrefix+"/cart/items", h.authenticated(h.requireJSON(http.HandlerFunc(h.cartItemCreate))))
+	mux.Handle(apiPrefix+"/cart/items/", h.authenticated(h.requireJSON(http.HandlerFunc(h.cartItem))))
 	if a.DemoMode {
-		mux.HandleFunc(apiPrefix+"/checkout", h.demoCheckoutDisabled)
-		mux.HandleFunc(apiPrefix+"/checkout/", h.demoCheckoutDisabled)
+		mux.Handle(apiPrefix+"/checkout", h.authenticated(http.HandlerFunc(h.demoCheckoutDisabled)))
+		mux.Handle(apiPrefix+"/checkout/", h.authenticated(http.HandlerFunc(h.demoCheckoutDisabled)))
 	} else {
-		mux.Handle(apiPrefix+"/checkout", h.authenticated(http.HandlerFunc(h.checkout)))
-		mux.Handle(apiPrefix+"/checkout/", h.authenticated(http.HandlerFunc(h.checkoutSession)))
+		mux.Handle(apiPrefix+"/checkout", h.authenticated(h.requireJSON(http.HandlerFunc(h.checkout))))
+		mux.Handle(apiPrefix+"/checkout/", h.authenticated(h.requireJSON(http.HandlerFunc(h.checkoutSession))))
 	}
 	mux.Handle(apiPrefix+"/account/orders", h.authenticated(http.HandlerFunc(h.accountOrders)))
-	mux.Handle(apiPrefix+"/account/orders/", h.authenticated(http.HandlerFunc(h.accountOrder)))
+	mux.Handle(apiPrefix+"/account/orders/", h.authenticated(h.demoWriteDisabled(http.HandlerFunc(h.accountOrder))))
 
 	// Workspace APIs. Role checks are applied per resource so one mux can be
 	// used on storefront, admin, and partner hosts without duplicating routes.
 	h.registerAdminRoutes(mux)
 	h.registerPartnerRoutes(mux)
 	mux.Handle(apiPrefix+"/admin/deliveries", h.role([]string{domain.RoleAdmin, domain.RoleStaff}, http.HandlerFunc(h.adminCourierDeliveries)))
-	mux.Handle(apiPrefix+"/admin/deliveries/assign", h.role([]string{domain.RoleAdmin, domain.RoleStaff}, http.HandlerFunc(h.adminCourierAssign)))
+	mux.Handle(apiPrefix+"/admin/deliveries/assign", h.role([]string{domain.RoleAdmin, domain.RoleStaff}, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.adminCourierAssign)))))
 	mux.Handle(apiPrefix+"/courier/deliveries", h.role([]string{domain.RoleCourier}, http.HandlerFunc(h.courierDeliveries)))
-	mux.Handle(apiPrefix+"/courier/deliveries/", h.role([]string{domain.RoleCourier}, http.HandlerFunc(h.courierDeliveryUpdate)))
+	mux.Handle(apiPrefix+"/courier/deliveries/", h.role([]string{domain.RoleCourier}, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.courierDeliveryUpdate)))))
 }
 
 func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
@@ -93,6 +104,63 @@ func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) demoCheckoutDisabled(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusForbidden, "demo_mode", "This demo does not accept orders or payments")
+}
+
+func (h *Handler) demoWriteDisabled(next http.Handler) http.Handler {
+	if !h.app.DemoMode {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			next.ServeHTTP(w, r)
+			return
+		}
+		writeError(w, http.StatusForbidden, "demo_mode", "Changes are disabled in demo mode")
+	})
+}
+
+func (h *Handler) requireJSON(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+			ct := strings.TrimSpace(r.Header.Get("Content-Type"))
+			if (hasRequestBody(r) || ct != "") && !isJSONContentType(ct) {
+				writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func hasRequestBody(r *http.Request) bool {
+	if r.Body == nil || r.Body == http.NoBody {
+		return false
+	}
+	if r.ContentLength > 0 {
+		return true
+	}
+	return r.ContentLength < 0 && len(r.TransferEncoding) > 0
+}
+
+func isJSONContentType(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	mediaType, params, err := mime.ParseMediaType(raw)
+	if err != nil || !strings.EqualFold(mediaType, "application/json") {
+		return false
+	}
+	for k, v := range params {
+		if strings.EqualFold(k, "charset") {
+			if !strings.EqualFold(v, "utf-8") {
+				return false
+			}
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func (h *Handler) authenticated(next http.Handler) http.Handler {
@@ -171,6 +239,8 @@ type productDTO struct {
 	Currency      string  `json:"currency"`
 	StockQuantity int     `json:"stock_quantity"`
 	Category      string  `json:"category,omitempty"`
+	StoreName     string  `json:"store_name,omitempty"`
+	StoreSlug     string  `json:"store_slug,omitempty"`
 	PrimaryImage  string  `json:"primary_image"`
 }
 
@@ -179,6 +249,7 @@ func mapProduct(product catalogsvc.Product) productDTO {
 		ID: product.ID, Name: product.Name, Slug: product.Slug,
 		Description: product.Description, Price: product.Price.Float64(), PriceMinor: int64(product.Price), Currency: product.Currency,
 		StockQuantity: product.StockQuantity, Category: product.Category,
+		StoreName: product.PartnerName, StoreSlug: product.PartnerSlug,
 		PrimaryImage: product.ImageURL,
 	}
 }
@@ -344,25 +415,48 @@ func mapAdminProduct(product adminsvc.Product) productDTO {
 }
 
 // CORSMiddleware grants cross-origin credentialed API access only to origins
-// whose host is explicitly listed in allowedHosts.
+// whose host is explicitly listed in allowedHosts, allowing both https and http schemes.
 func CORSMiddleware(allowedHosts map[string]struct{}, next http.Handler) http.Handler {
+	return CORSMiddlewareWithScheme(allowedHosts, true, next)
+}
+
+// CORSMiddlewareWithScheme grants cross-origin credentialed API access only to
+// valid origins whose host is explicitly listed in allowedHosts. When allowHTTP
+// is false, only https origins are accepted.
+func CORSMiddlewareWithScheme(allowedHosts map[string]struct{}, allowHTTP bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
 		if origin != "" {
-			if parsed, err := url.Parse(origin); err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") {
-				if _, ok := allowedHosts[app.CanonicalHost(parsed.Host)]; ok {
-					w.Header().Add("Vary", "Origin")
-					w.Header().Set("Access-Control-Allow-Origin", origin)
-					w.Header().Set("Access-Control-Allow-Credentials", "true")
-					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
-					w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token")
-					if r.Method == http.MethodOptions {
-						w.WriteHeader(http.StatusNoContent)
-						return
+			w.Header().Add("Vary", "Origin")
+			if !strings.ContainsAny(origin, "?#") {
+				if parsed, err := url.Parse(origin); err == nil && isValidCORSOrigin(parsed, allowHTTP) {
+					if _, ok := allowedHosts[app.CanonicalHost(parsed.Host)]; ok {
+						w.Header().Set("Access-Control-Allow-Origin", origin)
+						w.Header().Set("Access-Control-Allow-Credentials", "true")
+						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+						w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-CSRF-Token")
+						if r.Method == http.MethodOptions {
+							w.WriteHeader(http.StatusNoContent)
+							return
+						}
 					}
 				}
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isValidCORSOrigin(parsed *url.URL, allowHTTP bool) bool {
+	if parsed == nil || parsed.Host == "" {
+		return false
+	}
+	if parsed.Scheme != "https" && (!allowHTTP || parsed.Scheme != "http") {
+		return false
+	}
+	return parsed.User == nil &&
+		parsed.Path == "" &&
+		!parsed.ForceQuery &&
+		parsed.RawQuery == "" &&
+		parsed.Fragment == ""
 }

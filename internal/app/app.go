@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"embed"
 	"encoding/json"
 	"html/template"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/auth"
+	"github.com/kyambuthia/sokomoko/internal/db"
 	accountsvc "github.com/kyambuthia/sokomoko/internal/service/account"
 	adminsvc "github.com/kyambuthia/sokomoko/internal/service/admin"
 	bookingsvc "github.com/kyambuthia/sokomoko/internal/service/booking"
@@ -42,6 +44,7 @@ type CatalogService interface {
 	SearchPage(ctx context.Context, query, category string, page, limit int) ([]catalogsvc.Product, int, error)
 	ProductCount(ctx context.Context, filter catalogsvc.Filter) (int, error)
 	ActiveStore(ctx context.Context, slug string) (*catalogsvc.Partner, error)
+	ActiveStores(ctx context.Context) ([]catalogsvc.Partner, error)
 }
 
 type DirectoryService interface {
@@ -130,6 +133,7 @@ type AdminService interface {
 	Products(ctx context.Context) ([]adminsvc.Product, error)
 	ProductsPage(context.Context, int, int) ([]adminsvc.Product, int, error)
 	Reports(ctx context.Context) (adminsvc.SalesReport, error)
+	TrafficSummary(ctx context.Context) (adminsvc.TrafficSummary, error)
 	TeamMembers(ctx context.Context, query string, page, limit int) ([]adminsvc.TeamMember, int, error)
 	UpdateOrder(ctx context.Context, actor *adminsvc.Actor, input adminsvc.UpdateOrderInput) error
 }
@@ -154,6 +158,7 @@ type LogisticsService interface {
 	DispatchBoard(context.Context, *logisticsvc.Actor) (logisticsvc.DispatchBoard, error)
 	Assign(context.Context, *logisticsvc.Actor, string, string) error
 	Jobs(context.Context, *logisticsvc.Actor) ([]logisticsvc.CourierDelivery, error)
+	JobsSummary(context.Context, *logisticsvc.Actor) (logisticsvc.CourierJobSummary, error)
 	JobsByView(context.Context, *logisticsvc.Actor, string) ([]logisticsvc.CourierDelivery, error)
 	Update(context.Context, *logisticsvc.Actor, string, string, string) error
 }
@@ -188,6 +193,13 @@ type AuthService interface {
 	CourierLogin(tmpl auth.TemplateRenderer) http.HandlerFunc
 	PasswordChange(tmpl auth.TemplateRenderer, action, backHref string) http.HandlerFunc
 	WorkspaceLogin(tmpl auth.TemplateRenderer) http.HandlerFunc
+	LoginAPI(ctx context.Context, w http.ResponseWriter, r *http.Request, username, password, abuseScope string, allowedRoles []string) (*db.User, string, int, string, string)
+	SignUpAPI(ctx context.Context, w http.ResponseWriter, r *http.Request, username, email, password string) (*db.User, string, int, string, string)
+	LogoutAPI(ctx context.Context, w http.ResponseWriter, r *http.Request)
+	ChangePasswordAPI(ctx context.Context, w http.ResponseWriter, r *http.Request, user *db.User, currentPassword, newPassword string) (string, int, string, string)
+	CreateAPIToken(ctx context.Context, userID int, name, clientType string, expiresAt sql.NullTime) (*db.APIToken, string, error)
+	ListAPITokens(ctx context.Context, userID int) ([]db.APIToken, error)
+	RevokeAPIToken(ctx context.Context, userID int, tokenID int64) (bool, error)
 }
 
 type Dependencies struct {

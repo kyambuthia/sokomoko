@@ -55,7 +55,7 @@ func runHTTPServer(server *httpServer, store *db.Store) error {
 	return err
 }
 
-func buildHostRouter(allowedHosts map[string]struct{}, mainMux, adminMux, partnerMux, courierMux, docsMux, apiMux *http.ServeMux, metricsHandler http.Handler) http.Handler {
+func buildHostRouter(allowedHosts map[string]struct{}, mainMux, adminMux, partnerMux, courierMux, docsMux, apiMux *http.ServeMux, metricsHandler http.Handler, allowHTTPCORS bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := app.CanonicalHost(r.Host)
 		if _, ok := allowedHosts[host]; !ok {
@@ -75,11 +75,11 @@ func buildHostRouter(allowedHosts map[string]struct{}, mainMux, adminMux, partne
 				mainMux.ServeHTTP(w, r)
 				return
 			}
-			api.CORSMiddleware(allowedHosts, apiMux).ServeHTTP(w, r)
+			api.CORSMiddlewareWithScheme(allowedHosts, allowHTTPCORS, apiMux).ServeHTTP(w, r)
 			return
 		}
 		if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") {
-			apiMux.ServeHTTP(w, r)
+			api.CORSMiddlewareWithScheme(allowedHosts, allowHTTPCORS, apiMux).ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(host, "admin.") {
@@ -109,7 +109,7 @@ func parseAllowedHosts(raw string) map[string]struct{} {
 	return hosts
 }
 
-func buildMiddlewares(cfg config.Config, application *app.App, metrics *app.HTTPMetrics) []app.Middleware {
+func buildMiddlewares(cfg config.Config, application *app.App, metrics *app.HTTPMetrics, traffic *app.TrafficCollector) []app.Middleware {
 	middlewares := []app.Middleware{
 		app.RequestID(),
 	}
@@ -117,7 +117,7 @@ func buildMiddlewares(cfg config.Config, application *app.App, metrics *app.HTTP
 		middlewares = append(middlewares, metrics.Middleware)
 	}
 	middlewares = append(middlewares,
-		app.RequestLogger(),
+		app.RequestLoggerWithTraffic(traffic),
 		app.Recoverer(),
 		app.SecurityHeadersWithProxy(cfg.TrustProxyHeaders),
 		app.BodyLimitWith(app.MaxRequestBodyBytes, routes.ProductMediaRequestLimit),
