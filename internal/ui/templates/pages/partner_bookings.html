@@ -23,6 +23,7 @@
       {{ if and .StatusDescription (ne .Booking.Status "in_progress") }}<p class="small muted">{{ .StatusDescription }}</p>{{ end }}
       <p class="small muted">{{ .Booking.ServiceArea }} · {{ if eq .Booking.DeliveryMode "premises" }}At the business{{ else if eq .Booking.DeliveryMode "mobile" }}Provider travels to customer{{ else }}Remote{{ end }}</p>
       <p class="small">Customer #{{ .Booking.CustomerID }} · {{ if eq .Booking.PriceMode "quote" }}Ask for a quote{{ else }}{{ if eq .Booking.PriceMode "from" }}From {{ end }}{{ moneyInCurrency .Booking.PriceCents .Booking.Currency }}{{ end }}</p>
+      <div><a class="btn btn-secondary btn-sm" href="/messages?service_booking_id={{ .Booking.ID }}">Message customer</a></div>
       {{ if eq .Booking.Status "requested" }}
       <p class="small muted">Respond by {{ .LocalDeadline }}.</p>
       <div class="row">

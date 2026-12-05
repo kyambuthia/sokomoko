@@ -63,6 +63,18 @@ func messageInt(raw string) (int, error) {
 	}
 	return n, nil
 }
+
+func messageInt64(raw string) (int64, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 0 {
+		return 0, messagingSvc.ErrChatInvalid
+	}
+	return n, nil
+}
+
 func messageTarget(v url.Values) (messagingSvc.ChatTarget, error) {
 	t := messagingSvc.ChatTarget{Handle: v.Get("handle")}
 	for key, dest := range map[string]*int{"product_id": &t.ProductID, "service_id": &t.ServiceID, "order_id": &t.OrderID, "partner_id": &t.PartnerID, "delivery_order_id": &t.DeliveryOrderID} {
@@ -72,7 +84,16 @@ func messageTarget(v url.Values) (messagingSvc.ChatTarget, error) {
 		}
 		*dest = n
 	}
+	serviceBookingID, err := messageInt64(v.Get("service_booking_id"))
+	if err != nil {
+		return t, err
+	}
+	t.ServiceBookingID = serviceBookingID
 	return t, nil
+}
+
+func messageTargetPresent(t messagingSvc.ChatTarget) bool {
+	return t.Handle != "" || t.ServiceID > 0 || t.ServiceBookingID > 0 || t.ProductID > 0 || t.OrderID > 0 || t.DeliveryOrderID > 0 || t.PartnerID > 0
 }
 
 func messageError(err error) (int, string) {
@@ -109,6 +130,10 @@ func messageInbox(a *app.App, workspace string) http.HandlerFunc {
 			methodNotAllowed(w, http.MethodGet, http.MethodHead)
 			return
 		}
+		if r.URL.Query().Get("service_booking_id") != "" {
+			messageCompose(a, workspace).ServeHTTP(w, r)
+			return
+		}
 		before, err := messageInt(r.URL.Query().Get("before"))
 		if err != nil {
 			messageFailure(w, r, err)
@@ -139,7 +164,7 @@ func messageCompose(a *app.App, workspace string) http.HandlerFunc {
 		}
 		p.Target = t
 		status := http.StatusOK
-		if t.Handle != "" || t.ServiceID > 0 || t.ProductID > 0 || t.OrderID > 0 || t.DeliveryOrderID > 0 || t.PartnerID > 0 {
+		if messageTargetPresent(t) {
 			p.Contacts, err = a.Messaging.Contacts(r.Context(), messagingActor(r), t)
 			if err != nil {
 				status, p.Error = messageError(err)
