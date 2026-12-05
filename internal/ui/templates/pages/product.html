@@ -6,6 +6,7 @@
 <div class="stack">
   <div><a class="btn btn-plain btn-sm back" href="/">{{ icon "arrow-left" }}Shop</a></div>
   <div class="detail">
+    <div class="detail__media-wrap">
     {{ if or .SplatURL .Product.VideoURL }}
     <ui-splat-viewer class="detail__media" data-model-url="{{ .SplatURL }}" data-video-url="{{ .Product.VideoURL }}" data-poster-url="{{ .Product.ImageURL }}" data-viewer-url='{{ asset "splat-viewer.html" }}'>
       <img src="{{ .Product.ImageURL }}" alt="{{ .Product.ImageAlt }}" width="720" height="720">
@@ -27,6 +28,19 @@
       <img src="{{ .Product.ImageURL }}" alt="{{ .Product.ImageAlt }}" width="720" height="720">
     </div>
     {{ end }}
+    {{ $images := field .Product "Images" }}
+    {{ if gt (len $images) 1 }}
+    <ul class="detail__thumbs" aria-label="Product images">
+      {{ range $index, $image := $images }}
+      <li>
+        <a class="detail__thumb" href="{{ $image.URL }}"{{ if eq $index 0 }} aria-current="true"{{ end }} aria-label="View {{ if $image.AltText }}{{ $image.AltText }}{{ else }}product image{{ end }}">
+          <img src="{{ $image.URL }}" alt="{{ $image.AltText }}" width="96" height="96" loading="lazy">
+        </a>
+      </li>
+      {{ end }}
+    </ul>
+    {{ end }}
+    </div>
     <div class="stack">
       <div class="stack-sm">
         {{ if .Product.Category }}<p class="muted small">{{ .Product.Category }}</p>{{ end }}

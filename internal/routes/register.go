@@ -168,6 +168,9 @@ func RegisterPartner(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	mux.Handle("POST /partner/services/{id}/image", withRole(a, domain.RolePartner, demoReadOnly(a, "/services", PartnerServiceImageUpload(a))))
 	mux.Handle("POST /partner/services/{id}/image/delete", withRole(a, domain.RolePartner, demoReadOnly(a, "/services", PartnerServiceImageDelete(a))))
 	mux.Handle("/products/{id}/edit", staff(demoReadOnly(a, "", PartnerProductEdit(a))))
+	mux.Handle("POST /products/{id}/images", staff(demoReadOnlyProductEdit(a, PartnerProductImageUpload(a))))
+	mux.Handle("POST /products/{id}/images/{imageID}/delete", staff(demoReadOnlyProductEdit(a, PartnerProductImageDelete(a))))
+	mux.Handle("POST /products/{id}/images/reorder", staff(demoReadOnlyProductEdit(a, PartnerProductImageReorder(a))))
 	mux.Handle("/products/{id}/delete", staff(demoReadOnly(a, "/products", PartnerProductDelete(a))))
 	mux.Handle("/password", staff(demoReadOnly(a, "/password", a.Auth.PasswordChange(a.Templates.PasswordChange, "/password", "/dashboard"))))
 	mux.Handle("/orders", staff(demoReadOnly(a, "/orders", PartnerOrders(a))))
@@ -209,6 +212,19 @@ func workspaceRobotsTxt(w http.ResponseWriter, r *http.Request) {
 }
 
 func demoReadOnly(a *app.App, redirectTo string, next http.Handler) http.HandlerFunc {
+	return demoReadOnlyWithTarget(a, func(*http.Request) string { return redirectTo }, next)
+}
+
+func demoReadOnlyProductEdit(a *app.App, next http.Handler) http.HandlerFunc {
+	return demoReadOnlyWithTarget(a, func(r *http.Request) string {
+		if id, ok := partnerProductPathID(r); ok {
+			return partnerProductEditPath(id)
+		}
+		return "/products"
+	}, next)
+}
+
+func demoReadOnlyWithTarget(a *app.App, redirectFor func(*http.Request) string, next http.Handler) http.HandlerFunc {
 	if !a.DemoMode {
 		return next.ServeHTTP
 	}
@@ -217,7 +233,7 @@ func demoReadOnly(a *app.App, redirectTo string, next http.Handler) http.Handler
 			next.ServeHTTP(w, r)
 			return
 		}
-		target := redirectTo
+		target := redirectFor(r)
 		if target == "" {
 			target = r.URL.RequestURI()
 		}
