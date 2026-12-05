@@ -478,3 +478,63 @@ func TestPartnerOrderOwnershipRequiresEveryLine(t *testing.T) {
 		t.Fatal("cancelled orders must not be partner fulfillment work")
 	}
 }
+
+func TestListAdminOrdersPageFilters(t *testing.T) {
+	s := newTestStore(t)
+	userA := mustCreateUser(t, s, RoleUser)
+	userB := mustCreateUser(t, s, RoleUser)
+	productA := mustCreateProduct(t, s, 1000, 5)
+	productB := mustCreateProduct(t, s, 2000, 5)
+
+	_ = s.AddToCart(t.Context(), userA, productA, 1)
+	orderA, err := s.PlaceOrderFromCart(t.Context(), userA, "1 Filter Road")
+	if err != nil {
+		t.Fatalf("place order A: %v", err)
+	}
+	if err := s.UpdateOrderByAdmin(t.Context(), int(orderA), "shipped", "dispatched", "shipped", "With courier"); err != nil {
+		t.Fatalf("ship order A: %v", err)
+	}
+
+	_ = s.AddToCart(t.Context(), userB, productB, 1)
+	checkout := prepareCheckout(t, s, userB, "filter-checkout", 15*time.Minute)
+	placement, err := s.PlaceOrderFromCheckoutWithPayment(t.Context(), userB, checkout.Token, "2 Filter Road", "", codPayment)
+	if err != nil {
+		t.Fatalf("place order B: %v", err)
+	}
+	orderB := int(placement.OrderID)
+
+	userARecord, _ := s.GetUserByID(t.Context(), userA)
+	productBRecord, _ := s.GetProductByID(t.Context(), productB)
+	if userARecord == nil || productBRecord == nil {
+		t.Fatal("fixtures missing")
+	}
+
+	cases := []struct {
+		name      string
+		filter    AdminOrderFilter
+		wantTotal int
+		wantIDs   []int
+	}{
+		{"all", AdminOrderFilter{}, 2, nil},
+		{"status", AdminOrderFilter{Status: "shipped"}, 1, []int{int(orderA)}},
+		{"delivery", AdminOrderFilter{Delivery: "shipped"}, 1, []int{int(orderA)}},
+		{"payment", AdminOrderFilter{Payment: "pending"}, 1, []int{orderB}},
+		{"customer", AdminOrderFilter{Query: userARecord.Username}, 1, []int{int(orderA)}},
+		{"product", AdminOrderFilter{Query: productBRecord.Name}, 1, []int{orderB}},
+		{"unknown status ignored", AdminOrderFilter{Status: "not-a-status"}, 2, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			orders, total, err := s.ListAdminOrdersPage(t.Context(), tc.filter, 50, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if total != tc.wantTotal {
+				t.Fatalf("total = %d, want %d", total, tc.wantTotal)
+			}
+			if len(tc.wantIDs) > 0 && (len(orders) != 1 || orders[0].ID != tc.wantIDs[0]) {
+				t.Fatalf("orders = %+v, want order %d", orders, tc.wantIDs[0])
+			}
+		})
+	}
+}

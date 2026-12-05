@@ -101,6 +101,107 @@ func (s *Store) ListAllOrdersPage(ctx context.Context, limit, offset int) ([]Ord
 	return orders, total, nil
 }
 
+// AdminOrderFilter narrows the admin order list. Empty or unknown values are
+// ignored so a hand-edited URL cannot select arbitrary SQL.
+type AdminOrderFilter struct {
+	Status   string
+	Payment  string
+	Delivery string
+	Query    string
+}
+
+var validPaymentStatuses = map[string]bool{
+	PaymentStatusPending: true, PaymentStatusCaptured: true,
+	PaymentStatusFailed: true, PaymentStatusRefunded: true,
+}
+
+func (f AdminOrderFilter) where() (string, []any) {
+	conditions := []string{}
+	args := []any{}
+	add := func(format string, value any) {
+		args = append(args, value)
+		conditions = append(conditions, fmt.Sprintf(format, len(args)))
+	}
+	if status := strings.TrimSpace(f.Status); validOrderStatuses[status] {
+		add("o.status = $%d", status)
+	}
+	if payment := strings.TrimSpace(f.Payment); validPaymentStatuses[payment] {
+		add("pay.status = $%d", payment)
+	}
+	if delivery := strings.TrimSpace(f.Delivery); validDeliveryStatuses[delivery] {
+		add("o.delivery_status = $%d", delivery)
+	}
+	if query := strings.TrimSpace(f.Query); query != "" {
+		if len(query) > 100 {
+			query = query[:100]
+		}
+		args = append(args, "%"+query+"%")
+		index := len(args)
+		conditions = append(conditions, fmt.Sprintf(
+			"(o.id::text ILIKE $%d OR u.username ILIKE $%d OR o.delivery_address ILIKE $%d OR EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.product_name ILIKE $%d))",
+			index, index, index, index,
+		))
+	}
+	if len(conditions) == 0 {
+		return "", args
+	}
+	return "WHERE " + strings.Join(conditions, " AND "), args
+}
+
+const adminOrderCountSelect = `
+SELECT count(*)
+FROM orders o
+JOIN users u ON u.id = o.user_id
+LEFT JOIN LATERAL (
+    SELECT p.status FROM payments p WHERE p.order_id = o.id ORDER BY p.id DESC LIMIT 1
+) pay ON true`
+
+// ListAdminOrdersPage applies the admin filters in SQL before loading items.
+func (s *Store) ListAdminOrdersPage(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]Order, int, error) {
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+	if limit < 1 {
+		limit = 50
+	} else if limit > 100 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	where, args := filter.where()
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, 0, err
+	}
+	defer tx.Rollback()
+
+	var total int
+	countSQL := adminOrderCountSelect
+	if where != "" {
+		countSQL += " " + where
+	}
+	if err := tx.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	orders := []Order{}
+	if orderPageHasRows(total, limit, offset) {
+		suffix := fmt.Sprintf("ORDER BY o.created_at DESC, o.id DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
+		if where != "" {
+			suffix = where + " " + suffix
+		}
+		pageArgs := append(append([]any{}, args...), limit, offset)
+		orders, err = listOrdersQuery(ctx, tx, suffix, pageArgs...)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, 0, wrapDBError(err)
+	}
+	return orders, total, nil
+}
+
 const (
 	deliveryBoardSummarySQL = "SELECT " +
 		"count(*) FILTER (WHERE o.status <> 'cancelled' AND o.delivery_status = 'queued'), " +

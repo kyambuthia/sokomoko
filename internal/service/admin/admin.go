@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -74,10 +75,26 @@ type Order struct {
 	DeliveryNotice  string
 	DeliveryAddress string
 	TotalAmount     money.Cents
+	Subtotal        money.Cents
+	ShippingFee     money.Cents
+	TaxAmount       money.Cents
+	ItemSummary     string
 	CreatedAt       time.Time
 	PaymentMethod   string
 	PaymentStatus   string
 	Items           []OrderItem
+}
+
+// OrderFilter narrows the admin order list.
+type OrderFilter struct {
+	Status   string
+	Payment  string
+	Delivery string
+	Query    string
+}
+
+func (f OrderFilter) Active() bool {
+	return f.Status != "" || f.Payment != "" || f.Delivery != "" || f.Query != ""
 }
 
 type TeamMember struct {
@@ -185,6 +202,10 @@ func (s *Service) Orders(ctx context.Context) ([]Order, error) {
 }
 
 func (s *Service) OrdersPage(ctx context.Context, page, limit int) ([]Order, int, error) {
+	return s.OrdersPageFiltered(ctx, OrderFilter{}, page, limit)
+}
+
+func (s *Service) OrdersPageFiltered(ctx context.Context, filter OrderFilter, page, limit int) ([]Order, int, error) {
 	if page < 1 {
 		page = 1
 	} else if page > 1_000_000 {
@@ -195,7 +216,9 @@ func (s *Service) OrdersPage(ctx context.Context, page, limit int) ([]Order, int
 	} else if limit > 100 {
 		limit = 100
 	}
-	orders, total, err := s.store.ListAllOrdersPage(ctx, limit, (page-1)*limit)
+	orders, total, err := s.store.ListAdminOrdersPage(ctx, db.AdminOrderFilter{
+		Status: filter.Status, Payment: filter.Payment, Delivery: filter.Delivery, Query: filter.Query,
+	}, limit, (page-1)*limit)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -208,14 +231,22 @@ func (s *Service) OrdersPage(ctx context.Context, page, limit int) ([]Order, int
 
 func mapAdminOrder(order db.Order) Order {
 	items := make([]OrderItem, 0, len(order.Items))
+	summary := ""
 	for _, item := range order.Items {
 		items = append(items, OrderItem{ProductName: item.ProductName, Quantity: item.Quantity, LineTotal: item.LineTotal})
+	}
+	if len(items) > 0 {
+		summary = fmt.Sprintf("%s × %d", items[0].ProductName, items[0].Quantity)
+		if extra := len(items) - 1; extra > 0 {
+			summary += fmt.Sprintf(" +%d more", extra)
+		}
 	}
 	return Order{
 		ID: order.ID, Currency: order.Currency, CustomerName: order.CustomerName,
 		Status: order.Status, PartnerStatus: order.PartnerStatus, DeliveryStatus: order.DeliveryStatus,
 		DeliveryNotice: order.DeliveryNotice, DeliveryAddress: order.DeliveryAddress,
-		TotalAmount: order.TotalAmount, CreatedAt: order.CreatedAt,
+		TotalAmount: order.TotalAmount, Subtotal: order.Subtotal, ShippingFee: order.ShippingFee,
+		TaxAmount: order.TaxAmount, ItemSummary: summary, CreatedAt: order.CreatedAt,
 		PaymentMethod: order.PaymentMethod, PaymentStatus: order.PaymentStatus, Items: items,
 	}
 }

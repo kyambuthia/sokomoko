@@ -125,6 +125,7 @@ type AdminService interface {
 	Metrics(ctx context.Context) (adminsvc.Metrics, error)
 	Orders(ctx context.Context) ([]adminsvc.Order, error)
 	OrdersPage(context.Context, int, int) ([]adminsvc.Order, int, error)
+	OrdersPageFiltered(context.Context, adminsvc.OrderFilter, int, int) ([]adminsvc.Order, int, error)
 	Products(ctx context.Context) ([]adminsvc.Product, error)
 	ProductsPage(context.Context, int, int) ([]adminsvc.Product, int, error)
 	Reports(ctx context.Context) (adminsvc.SalesReport, error)

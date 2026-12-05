@@ -37,6 +37,7 @@ type AdminPageData struct {
 	Deactivated     []adminsvc.TeamMember
 	Orders          []adminsvc.Order
 	OrdersPager     Pager
+	OrderFilter     adminsvc.OrderFilter
 	Deliveries      adminsvc.DeliveryBoard
 	DeliveriesPager Pager
 	Dispatch        logisticsvc.DispatchBoard
@@ -165,6 +166,12 @@ func AdminOrders(a *app.App) http.HandlerFunc {
 			return
 		}
 		page := adminOrdersPage(metrics, adminRoleFromContext(r), nil)
+		page.OrderFilter = adminsvc.OrderFilter{
+			Status:   r.URL.Query().Get("status"),
+			Payment:  r.URL.Query().Get("payment"),
+			Delivery: r.URL.Query().Get("delivery"),
+			Query:    r.URL.Query().Get("q"),
+		}
 		requestedPage := pageParam(r)
 
 		responseStatus := http.StatusOK
@@ -200,7 +207,7 @@ func AdminOrders(a *app.App) http.HandlerFunc {
 			page.OrderMessage = flash.Message
 		}
 
-		orders, total, err := svc.OrdersPage(r.Context(), requestedPage, adminOrdersPageSize)
+		orders, total, err := svc.OrdersPageFiltered(r.Context(), page.OrderFilter, requestedPage, adminOrdersPageSize)
 		if err != nil {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
@@ -211,7 +218,7 @@ func AdminOrders(a *app.App) http.HandlerFunc {
 			return
 		}
 		if r.Method == http.MethodPost && responseStatus != http.StatusOK && total > 0 && displayPage != requestedPage {
-			orders, total, err = svc.OrdersPage(r.Context(), displayPage, adminOrdersPageSize)
+			orders, total, err = svc.OrdersPageFiltered(r.Context(), page.OrderFilter, displayPage, adminOrdersPageSize)
 			if err != nil {
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 				return
