@@ -15,6 +15,7 @@ type store interface {
 	UpdateUser(context.Context, db.User) error
 	CreateEmailVerificationToken(ctx context.Context, userID int, email, tokenHash string, expiresAt time.Time, setPending bool) error
 	ConsumeEmailVerificationToken(ctx context.Context, tokenHash string, now time.Time) (userID int, email string, err error)
+	ConsumeEmailVerificationTokenForUser(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (userID int, email string, err error)
 	SetUserTOTP(ctx context.Context, userID int, secret string, enabled bool) error
 	GetUserTOTP(ctx context.Context, userID int) (secret string, enabled bool, lastStep int64, err error)
 	DisableUserTOTP(ctx context.Context, userID int) error

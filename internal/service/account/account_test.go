@@ -12,20 +12,22 @@ import (
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/db"
 	"github.com/kyambuthia/sokomoko/internal/money"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type mockAccountStore struct {
-	getOrderForUserFn               func(ctx context.Context, userID, orderID int) (*db.Order, error)
-	listOrdersByUserPageFn          func(ctx context.Context, userID, limit, offset int) ([]db.Order, int, error)
-	cancelOrderByCustomerFn         func(ctx context.Context, userID, orderID int) error
-	getUserByIDFn                   func(ctx context.Context, id int) (*db.User, error)
-	updateUserFn                    func(ctx context.Context, user db.User) error
-	createEmailVerificationTokenFn  func(ctx context.Context, userID int, email, tokenHash string, expiresAt time.Time, setPending bool) error
-	consumeEmailVerificationTokenFn func(ctx context.Context, tokenHash string, now time.Time) (int, string, error)
-	setUserTOTPFn                   func(ctx context.Context, userID int, secret string, enabled bool) error
-	getUserTOTPFn                   func(ctx context.Context, userID int) (string, bool, int64, error)
-	disableUserTOTPFn               func(ctx context.Context, userID int) error
-	replaceRecoveryCodesFn          func(ctx context.Context, userID int, codeHashes []string) error
+	getOrderForUserFn                      func(ctx context.Context, userID, orderID int) (*db.Order, error)
+	listOrdersByUserPageFn                 func(ctx context.Context, userID, limit, offset int) ([]db.Order, int, error)
+	cancelOrderByCustomerFn                func(ctx context.Context, userID, orderID int) error
+	getUserByIDFn                          func(ctx context.Context, id int) (*db.User, error)
+	updateUserFn                           func(ctx context.Context, user db.User) error
+	createEmailVerificationTokenFn         func(ctx context.Context, userID int, email, tokenHash string, expiresAt time.Time, setPending bool) error
+	consumeEmailVerificationTokenFn        func(ctx context.Context, tokenHash string, now time.Time) (int, string, error)
+	consumeEmailVerificationTokenForUserFn func(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (int, string, error)
+	setUserTOTPFn                          func(ctx context.Context, userID int, secret string, enabled bool) error
+	getUserTOTPFn                          func(ctx context.Context, userID int) (string, bool, int64, error)
+	disableUserTOTPFn                      func(ctx context.Context, userID int) error
+	replaceRecoveryCodesFn                 func(ctx context.Context, userID int, codeHashes []string) error
 }
 
 func (m *mockAccountStore) GetOrderForUser(ctx context.Context, userID, orderID int) (*db.Order, error) {
@@ -73,6 +75,13 @@ func (m *mockAccountStore) CreateEmailVerificationToken(ctx context.Context, use
 func (m *mockAccountStore) ConsumeEmailVerificationToken(ctx context.Context, tokenHash string, now time.Time) (int, string, error) {
 	if m.consumeEmailVerificationTokenFn != nil {
 		return m.consumeEmailVerificationTokenFn(ctx, tokenHash, now)
+	}
+	return 0, "", nil
+}
+
+func (m *mockAccountStore) ConsumeEmailVerificationTokenForUser(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (int, string, error) {
+	if m.consumeEmailVerificationTokenForUserFn != nil {
+		return m.consumeEmailVerificationTokenForUserFn(ctx, expectedUserID, tokenHash, now)
 	}
 	return 0, "", nil
 }
@@ -744,6 +753,278 @@ func TestDisableTOTP(t *testing.T) {
 		})
 		if err := svc.DisableTOTP(ctx, 21); !errors.Is(err, boom) {
 			t.Fatalf("expected store error, got %v", err)
+		}
+	})
+}
+
+func testPasswordHash(t *testing.T, password string) string {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("GenerateFromPassword: %v", err)
+	}
+	return string(hash)
+}
+
+func TestConfirmEmailVerificationForUser(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("binds the token to the expected user", func(t *testing.T) {
+		var (
+			capturedUserID int
+			capturedHash   string
+		)
+		svc := New(&mockAccountStore{
+			consumeEmailVerificationTokenForUserFn: func(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (int, string, error) {
+				capturedUserID = expectedUserID
+				capturedHash = tokenHash
+				return expectedUserID, "verified@example.com", nil
+			},
+		})
+
+		userID, email, err := svc.ConfirmEmailVerificationForUser(ctx, 42, "raw-token")
+		if err != nil {
+			t.Fatalf("ConfirmEmailVerificationForUser: %v", err)
+		}
+		sum := sha256.Sum256([]byte("raw-token"))
+		if capturedHash != hex.EncodeToString(sum[:]) {
+			t.Fatalf("consumed hash = %q, want SHA-256 of raw token", capturedHash)
+		}
+		if capturedUserID != 42 || userID != 42 || email != "verified@example.com" {
+			t.Fatalf("ConfirmEmailVerificationForUser = (%d, %q), captured user %d", userID, email, capturedUserID)
+		}
+	})
+
+	t.Run("mismatched or unknown token returns zero values", func(t *testing.T) {
+		svc := New(&mockAccountStore{
+			consumeEmailVerificationTokenForUserFn: func(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (int, string, error) {
+				return 0, "", nil
+			},
+		})
+		userID, email, err := svc.ConfirmEmailVerificationForUser(ctx, 42, "other-users-token")
+		if err != nil || userID != 0 || email != "" {
+			t.Fatalf("ConfirmEmailVerificationForUser = (%d, %q, %v), want zero values", userID, email, err)
+		}
+	})
+
+	t.Run("propagates store errors", func(t *testing.T) {
+		boom := errors.New("consume failed")
+		svc := New(&mockAccountStore{
+			consumeEmailVerificationTokenForUserFn: func(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (int, string, error) {
+				return 0, "", boom
+			},
+		})
+		if _, _, err := svc.ConfirmEmailVerificationForUser(ctx, 42, "raw-token"); !errors.Is(err, boom) {
+			t.Fatalf("expected store error, got %v", err)
+		}
+	})
+}
+
+func TestDisableTOTPWithPassword(t *testing.T) {
+	ctx := context.Background()
+	const password = "correct horse battery staple"
+	hash := testPasswordHash(t, password)
+
+	t.Run("verifies the password and disables TOTP", func(t *testing.T) {
+		var calledUserID int
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			disableUserTOTPFn: func(ctx context.Context, userID int) error {
+				calledUserID = userID
+				return nil
+			},
+		})
+
+		if err := svc.DisableTOTPWithPassword(ctx, 21, password); err != nil {
+			t.Fatalf("DisableTOTPWithPassword: %v", err)
+		}
+		if calledUserID != 21 {
+			t.Fatalf("DisableUserTOTP called with %d, want 21", calledUserID)
+		}
+	})
+
+	t.Run("rejects a wrong password without disabling", func(t *testing.T) {
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			disableUserTOTPFn: func(ctx context.Context, userID int) error {
+				t.Fatal("DisableUserTOTP should not be called with a wrong password")
+				return nil
+			},
+		})
+
+		if err := svc.DisableTOTPWithPassword(ctx, 21, "wrong-password"); !errors.Is(err, ErrInvalidPassword) {
+			t.Fatalf("expected ErrInvalidPassword, got %v", err)
+		}
+	})
+
+	t.Run("missing user returns ErrUserNotFound", func(t *testing.T) {
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return nil, nil
+			},
+		})
+		if err := svc.DisableTOTPWithPassword(ctx, 21, password); !errors.Is(err, ErrUserNotFound) {
+			t.Fatalf("expected ErrUserNotFound, got %v", err)
+		}
+	})
+
+	t.Run("propagates lookup and disable errors", func(t *testing.T) {
+		boom := errors.New("lookup failed")
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return nil, boom
+			},
+		})
+		if err := svc.DisableTOTPWithPassword(ctx, 21, password); !errors.Is(err, boom) {
+			t.Fatalf("expected lookup error, got %v", err)
+		}
+
+		disableErr := errors.New("disable failed")
+		svc = New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			disableUserTOTPFn: func(ctx context.Context, userID int) error {
+				return disableErr
+			},
+		})
+		if err := svc.DisableTOTPWithPassword(ctx, 21, password); !errors.Is(err, disableErr) {
+			t.Fatalf("expected disable error, got %v", err)
+		}
+	})
+}
+
+func TestRegenerateRecoveryCodes(t *testing.T) {
+	ctx := context.Background()
+	const password = "correct horse battery staple"
+	hash := testPasswordHash(t, password)
+
+	t.Run("replaces recovery codes when TOTP is enabled", func(t *testing.T) {
+		var storedHashes []string
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
+				return "JBSWY3DPEHPK3PXP", true, 5, nil
+			},
+			replaceRecoveryCodesFn: func(ctx context.Context, userID int, codeHashes []string) error {
+				storedHashes = append([]string(nil), codeHashes...)
+				return nil
+			},
+		})
+
+		codes, err := svc.RegenerateRecoveryCodes(ctx, 9, password)
+		if err != nil {
+			t.Fatalf("RegenerateRecoveryCodes: %v", err)
+		}
+		if len(codes) != 8 || len(storedHashes) != 8 {
+			t.Fatalf("codes = %d, stored hashes = %d, want 8 each", len(codes), len(storedHashes))
+		}
+		seen := make(map[string]bool, len(codes))
+		for i, code := range codes {
+			if code == "" || seen[code] {
+				t.Fatalf("invalid or duplicate recovery code %q", code)
+			}
+			seen[code] = true
+			if want := auth.HashRecoveryCode(code); storedHashes[i] != want {
+				t.Fatalf("stored hash %q, want %q", storedHashes[i], want)
+			}
+		}
+	})
+
+	t.Run("rejects a wrong password without touching recovery codes", func(t *testing.T) {
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
+				t.Fatal("GetUserTOTP should not be called with a wrong password")
+				return "", false, -1, nil
+			},
+			replaceRecoveryCodesFn: func(ctx context.Context, userID int, codeHashes []string) error {
+				t.Fatal("ReplaceRecoveryCodes should not be called with a wrong password")
+				return nil
+			},
+		})
+
+		if _, err := svc.RegenerateRecoveryCodes(ctx, 9, "wrong-password"); !errors.Is(err, ErrInvalidPassword) {
+			t.Fatalf("expected ErrInvalidPassword, got %v", err)
+		}
+	})
+
+	t.Run("returns ErrTOTPNotEnabled when TOTP is disabled", func(t *testing.T) {
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
+				return "", false, -1, nil
+			},
+			replaceRecoveryCodesFn: func(ctx context.Context, userID int, codeHashes []string) error {
+				t.Fatal("ReplaceRecoveryCodes should not be called when TOTP is disabled")
+				return nil
+			},
+		})
+
+		if _, err := svc.RegenerateRecoveryCodes(ctx, 9, password); !errors.Is(err, ErrTOTPNotEnabled) {
+			t.Fatalf("expected ErrTOTPNotEnabled, got %v", err)
+		}
+	})
+
+	t.Run("missing user returns ErrUserNotFound", func(t *testing.T) {
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return nil, nil
+			},
+		})
+		if _, err := svc.RegenerateRecoveryCodes(ctx, 9, password); !errors.Is(err, ErrUserNotFound) {
+			t.Fatalf("expected ErrUserNotFound, got %v", err)
+		}
+	})
+
+	t.Run("propagates lookup, TOTP and replace errors", func(t *testing.T) {
+		boom := errors.New("lookup failed")
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return nil, boom
+			},
+		})
+		if _, err := svc.RegenerateRecoveryCodes(ctx, 9, password); !errors.Is(err, boom) {
+			t.Fatalf("expected lookup error, got %v", err)
+		}
+
+		totpErr := errors.New("totp load failed")
+		svc = New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
+				return "", false, -1, totpErr
+			},
+		})
+		if _, err := svc.RegenerateRecoveryCodes(ctx, 9, password); !errors.Is(err, totpErr) {
+			t.Fatalf("expected TOTP error, got %v", err)
+		}
+
+		replaceErr := errors.New("replace failed")
+		svc = New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, PasswordHash: hash}, nil
+			},
+			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
+				return "JBSWY3DPEHPK3PXP", true, 5, nil
+			},
+			replaceRecoveryCodesFn: func(ctx context.Context, userID int, codeHashes []string) error {
+				return replaceErr
+			},
+		})
+		if _, err := svc.RegenerateRecoveryCodes(ctx, 9, password); !errors.Is(err, replaceErr) {
+			t.Fatalf("expected replace error, got %v", err)
 		}
 	})
 }

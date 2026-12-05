@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,6 +54,93 @@ func TestEmailVerificationLifecycle(t *testing.T) {
 	}
 	if expiredUserID, expiredEmail, err := s.ConsumeEmailVerificationToken(ctx, expiredHash, time.Now()); err != nil || expiredUserID != 0 || expiredEmail != "" {
 		t.Fatalf("expired consume = (%d, %q, %v), want zero values", expiredUserID, expiredEmail, err)
+	}
+}
+
+func TestUpdateUserEmailChangeClearsVerification(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	userID := mustCreateUser(t, s, RoleUser)
+
+	user, err := s.GetUserByID(ctx, userID)
+	if err != nil || user == nil {
+		t.Fatalf("GetUserByID: user=%v err=%v", user, err)
+	}
+
+	// Verify the current address so email_verified_at is set.
+	verifyHash := hashOpaqueToken("verify-current-email")
+	if err := s.CreateEmailVerificationToken(ctx, userID, user.Email, verifyHash, time.Now().Add(time.Hour), false); err != nil {
+		t.Fatalf("CreateEmailVerificationToken current: %v", err)
+	}
+	if _, _, err := s.ConsumeEmailVerificationToken(ctx, verifyHash, time.Now()); err != nil {
+		t.Fatalf("ConsumeEmailVerificationToken current: %v", err)
+	}
+	// Queue an email change so pending_email is set.
+	pendingHash := hashOpaqueToken("verify-pending-email")
+	if err := s.CreateEmailVerificationToken(ctx, userID, "pending@example.com", pendingHash, time.Now().Add(time.Hour), true); err != nil {
+		t.Fatalf("CreateEmailVerificationToken pending: %v", err)
+	}
+
+	user, err = s.GetUserByID(ctx, userID)
+	if err != nil || user == nil {
+		t.Fatalf("GetUserByID after verification: user=%v err=%v", user, err)
+	}
+	if !user.EmailVerifiedAt.Valid || !user.PendingEmail.Valid {
+		t.Fatalf("setup verification fields = %+v", user)
+	}
+
+	// A case-only address change must preserve verified status and pending email.
+	user.Email = strings.ToUpper(user.Email)
+	if err := s.UpdateUser(ctx, *user); err != nil {
+		t.Fatalf("UpdateUser case-only: %v", err)
+	}
+	user, err = s.GetUserByID(ctx, userID)
+	if err != nil || user == nil {
+		t.Fatalf("GetUserByID after case-only update: user=%v err=%v", user, err)
+	}
+	if !user.EmailVerifiedAt.Valid || !user.PendingEmail.Valid {
+		t.Fatalf("case-only email change cleared verification fields: %+v", user)
+	}
+
+	// A real address change must clear verified status and any pending change.
+	user.Email = "changed@example.com"
+	if err := s.UpdateUser(ctx, *user); err != nil {
+		t.Fatalf("UpdateUser changed email: %v", err)
+	}
+	user, err = s.GetUserByID(ctx, userID)
+	if err != nil || user == nil {
+		t.Fatalf("GetUserByID after change: user=%v err=%v", user, err)
+	}
+	if user.Email != "changed@example.com" {
+		t.Fatalf("email = %q, want changed@example.com", user.Email)
+	}
+	if user.EmailVerifiedAt.Valid {
+		t.Fatalf("email_verified_at = %v, want NULL after email change", user.EmailVerifiedAt)
+	}
+	if user.PendingEmail.Valid {
+		t.Fatalf("pending_email = %v, want NULL after email change", user.PendingEmail)
+	}
+}
+
+func TestConsumeEmailVerificationTokenForUserRejectsOtherUser(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	userID := mustCreateUser(t, s, RoleUser)
+	otherUserID := mustCreateUser(t, s, RoleUser)
+
+	tokenHash := hashOpaqueToken("cross-account-token")
+	if err := s.CreateEmailVerificationToken(ctx, userID, "cross@example.com", tokenHash, time.Now().Add(time.Hour), true); err != nil {
+		t.Fatalf("CreateEmailVerificationToken: %v", err)
+	}
+
+	// Another account must not be able to consume the token.
+	if gotUserID, gotEmail, err := s.ConsumeEmailVerificationTokenForUser(ctx, otherUserID, tokenHash, time.Now()); err != nil || gotUserID != 0 || gotEmail != "" {
+		t.Fatalf("cross-user consume = (%d, %q, %v), want zero values", gotUserID, gotEmail, err)
+	}
+
+	// The mismatch did not consume it, so the owning account can still use it.
+	if gotUserID, gotEmail, err := s.ConsumeEmailVerificationTokenForUser(ctx, userID, tokenHash, time.Now()); err != nil || gotUserID != userID || gotEmail != "cross@example.com" {
+		t.Fatalf("owner consume = (%d, %q, %v), want (%d, cross@example.com)", gotUserID, gotEmail, err, userID)
 	}
 }
 

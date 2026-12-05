@@ -15,6 +15,7 @@ import (
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/db"
 	"github.com/kyambuthia/sokomoko/internal/money"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -59,6 +60,8 @@ var (
 	ErrInvalidProfile      = errors.New("invalid profile")
 	ErrProfileConflict     = errors.New("username or email already in use")
 	ErrInvalidTOTPCode     = errors.New("invalid TOTP code")
+	ErrInvalidPassword     = errors.New("current password is incorrect")
+	ErrTOTPNotEnabled      = errors.New("two-factor authentication is not enabled")
 	usernamePattern        = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$`)
 )
 
@@ -174,6 +177,14 @@ func (s *Service) ConfirmEmailVerification(ctx context.Context, rawToken string)
 	return s.store.ConsumeEmailVerificationToken(ctx, hashToken(rawToken), time.Now().UTC())
 }
 
+// ConfirmEmailVerificationForUser consumes a verification token only when it
+// belongs to expectedUserID, preventing cross-account token redemption. Unknown,
+// expired, already-consumed, or mismatched tokens return zero values and no
+// error.
+func (s *Service) ConfirmEmailVerificationForUser(ctx context.Context, expectedUserID int, rawToken string) (int, string, error) {
+	return s.store.ConsumeEmailVerificationTokenForUser(ctx, expectedUserID, hashToken(rawToken), time.Now().UTC())
+}
+
 // BeginTOTPSetup stores a pending TOTP secret and returns it with a provisioning
 // URI. The secret is not enabled until the first code is confirmed.
 func (s *Service) BeginTOTPSetup(ctx context.Context, userID int, issuer string) (secret string, otpauthURI string, err error) {
@@ -223,6 +234,59 @@ func (s *Service) ConfirmTOTPSetup(ctx context.Context, userID int, code string)
 // DisableTOTP removes the user's TOTP secret and recovery codes.
 func (s *Service) DisableTOTP(ctx context.Context, userID int) error {
 	return s.store.DisableUserTOTP(ctx, userID)
+}
+
+// DisableTOTPWithPassword removes the user's TOTP secret and recovery codes
+// after re-verifying their current password.
+func (s *Service) DisableTOTPWithPassword(ctx context.Context, userID int, currentPassword string) error {
+	if userID <= 0 {
+		return ErrUserNotFound
+	}
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user == nil {
+		return ErrUserNotFound
+	}
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)) != nil {
+		return ErrInvalidPassword
+	}
+	return s.store.DisableUserTOTP(ctx, userID)
+}
+
+// RegenerateRecoveryCodes replaces the user's recovery codes with a fresh set
+// of eight codes after re-verifying their current password. TOTP must already
+// be enabled.
+func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID int, currentPassword string) ([]string, error) {
+	if userID <= 0 {
+		return nil, ErrUserNotFound
+	}
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		return nil, ErrUserNotFound
+	}
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)) != nil {
+		return nil, ErrInvalidPassword
+	}
+	_, enabled, _, err := s.store.GetUserTOTP(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return nil, ErrTOTPNotEnabled
+	}
+	plain, hashes, err := auth.GenerateRecoveryCodes(8)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.ReplaceRecoveryCodes(ctx, userID, hashes); err != nil {
+		return nil, err
+	}
+	return plain, nil
 }
 
 func hashToken(token string) string {

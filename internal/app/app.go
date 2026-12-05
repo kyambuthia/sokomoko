@@ -84,9 +84,12 @@ type AccountService interface {
 	UpdateProfile(ctx context.Context, userID int, username, email string) (*accountsvc.Profile, error)
 	RequestEmailVerification(ctx context.Context, userID int, targetEmail string) (string, time.Time, error)
 	ConfirmEmailVerification(ctx context.Context, rawToken string) (int, string, error)
+	ConfirmEmailVerificationForUser(ctx context.Context, expectedUserID int, rawToken string) (int, string, error)
 	BeginTOTPSetup(ctx context.Context, userID int, issuer string) (string, string, error)
 	ConfirmTOTPSetup(ctx context.Context, userID int, code string) ([]string, error)
 	DisableTOTP(ctx context.Context, userID int) error
+	DisableTOTPWithPassword(ctx context.Context, userID int, currentPassword string) error
+	RegenerateRecoveryCodes(ctx context.Context, userID int, currentPassword string) ([]string, error)
 }
 
 type CommerceService interface {
