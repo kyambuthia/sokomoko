@@ -16,10 +16,11 @@ class Element {
   removeEventListener(type) { this.listeners.delete(type); }
   contains() { return false; }
   querySelector() { return null; }
+  querySelectorAll() { return []; }
 }
 
 globalThis.HTMLElement = Element;
-const { UILiveRegion } = await import("../../internal/ui/static/scripts/ui/live.js");
+const { UILiveRegion, stableLiveHTML } = await import("../../internal/ui/static/scripts/ui/live.js");
 
 function setup(t) {
   t.mock.method(globalThis, "setInterval", () => 1);
@@ -53,6 +54,12 @@ function setup(t) {
   region.generation = 1;
   return { region, target, status };
 }
+
+test("stableLiveHTML ignores client-upgraded relative time", () => {
+  const server = '<p><ui-relative-time datetime="2026-12-05T12:00:00Z">2026-12-05 12:00</ui-relative-time></p>';
+  const client = '<p><ui-relative-time datetime="2026-12-05T12:00:00Z">2 hours ago</ui-relative-time></p>';
+  assert.equal(stableLiveHTML(server), stableLiveHTML(client));
+});
 
 test("live region swaps only matching server-rendered regions", async (t) => {
   const { region, target, status } = setup(t);

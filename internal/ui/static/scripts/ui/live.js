@@ -5,6 +5,15 @@
 // Re-fetches the current page and swaps every element marked with data-live.
 // Server-rendered content stays in place, so the page still works without
 // JavaScript. Editing pauses refreshes so a form is never replaced mid-entry.
+// Client-rendered relative timestamps differ from the server fallback text even
+// when the underlying datetime is unchanged. Compare a stable form so polling
+// does not replace (or announce) identical content.
+export function stableLiveHTML(html) {
+  return html
+    .replace(/<ui-relative-time\b([^>]*)>[\s\S]*?<\/ui-relative-time>/g, "<ui-relative-time$1></ui-relative-time>")
+    .replace(/<ui-countdown\b([^>]*)>[\s\S]*?<\/ui-countdown>/g, "<ui-countdown$1></ui-countdown>");
+}
+
 export class UILiveRegion extends HTMLElement {
   connectedCallback() {
     clearInterval(this.timer);
@@ -88,10 +97,13 @@ export class UILiveRegion extends HTMLElement {
       for (const target of this.targets) {
         const key = target.getAttribute("data-live");
         const next = key ? incoming.querySelector(`[data-live="${key}"]`) : null;
-        if (next && next.innerHTML !== target.innerHTML) {
-          target.innerHTML = next.innerHTML;
-          changed = true;
-        }
+        if (!next || stableLiveHTML(next.innerHTML) === stableLiveHTML(target.innerHTML)) continue;
+        const scrolls = [...target.querySelectorAll(".table-wrap")].map((wrap) => wrap.scrollLeft);
+        target.innerHTML = next.innerHTML;
+        target.querySelectorAll(".table-wrap").forEach((wrap, index) => {
+          if (scrolls[index]) wrap.scrollLeft = Math.min(scrolls[index], wrap.scrollWidth - wrap.clientWidth);
+        });
+        changed = true;
       }
       if (changed && this.announcer) this.announcer.textContent = "Page updated";
       if (generation !== this.generation) return;
