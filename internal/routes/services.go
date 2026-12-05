@@ -57,6 +57,7 @@ type servicePage struct {
 	Pager                         Pager
 	Form                          directorysvc.Input
 	EditID                        int
+	HasImage                      bool
 	Resources                     []bookingsvc.ServiceResource
 	Categories                    []string
 	Weekdays                      []serviceWeekday
@@ -461,6 +462,7 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 				data.Form = directorysvc.Input{Title: v.Title, Description: v.Description, Category: v.Category, DurationMinutes: v.DurationMinutes, PriceMode: v.PriceMode, Price: v.PriceCents.String(), Currency: v.Currency, PublicArea: v.PublicArea, DeliveryMode: v.DeliveryMode, State: v.State, Version: v.Version, Timezone: v.Timezone, PublicLat: v.PublicLat, PublicLng: v.PublicLng, WeeklyHours: v.WeeklyHours}
 				data.PublicLat = formatOptionalCoord(v.PublicLat)
 				data.PublicLng = formatOptionalCoord(v.PublicLng)
+				data.HasImage = v.HasImage
 			}
 			data.Duration = strconv.Itoa(data.Form.DurationMinutes)
 			data.Weekdays = serviceWeekdayForms(data.Form.WeeklyHours)
@@ -544,6 +546,7 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 				servicePageError(w, r, err)
 				return
 			}
+			data.HasImage = data.ConflictListing.HasImage
 			data.ConflictSchedule = serviceSchedule(data.ConflictListing.WeeklyHours)
 			data.Error = "Someone edited this listing. Your text is kept below. Review the current saved version before applying your changes."
 		} else if !errors.Is(err, directorysvc.ErrInvalid) {

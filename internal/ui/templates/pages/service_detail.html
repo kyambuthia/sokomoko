@@ -13,6 +13,11 @@
   {{ with .Listing }}
   <div class="service-detail{{ if $.Preview }} service-detail--preview{{ end }}">
     <div class="stack-lg">
+      {{ if .HasImage }}
+      <figure class="service-detail__media">
+        <img src="{{ .ImageURL }}" alt="Photo of {{ .Title }}{{ if .PartnerName }} by {{ .PartnerName }}{{ end }}" loading="lazy">
+      </figure>
+      {{ end }}
       <header class="stack">
         <div class="row"><span class="service-card__icon" aria-hidden="true">{{ icon (serviceIcon .Category) }}</span><span class="badge">{{ .Category }}</span></div>
         <div class="stack-sm">

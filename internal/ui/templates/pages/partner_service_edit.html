@@ -63,6 +63,33 @@
 <div class="row"><button type="submit" class="btn">Save service</button><a href="/services" class="btn btn-secondary">Cancel</a></div>
 </form>
 {{ if .EditID }}
+<section class="card stack service-image-card" aria-labelledby="service-image-title">
+  <div class="stack-sm">
+    <h2 class="section-title" id="service-image-title">Listing image</h2>
+    <p class="small muted">Upload a clean photo of the service or business. JPEG or PNG up to 900 KB and 2048 × 2048 pixels before optimization; optimized images must be under 256 KB.</p>
+  </div>
+  {{ if .HasImage }}
+  <figure class="service-image-card__preview">
+    <img src="/services/{{ .EditID }}/image" alt="Current listing image">
+  </figure>
+  {{ else }}
+  <p class="small muted">No listing image yet.</p>
+  {{ end }}
+  <form action="/services/{{ .EditID }}/image" method="POST" enctype="multipart/form-data" class="stack" data-submit-once>
+    <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+    <div class="field">
+      <label class="label" for="listing-image">{{ if .HasImage }}Replace image{{ else }}Upload image{{ end }}</label>
+      <input class="input" type="file" id="listing-image" name="image" accept="image/jpeg,image/png" required>
+    </div>
+    <div><button class="btn btn-secondary btn-sm" type="submit">{{ icon "camera" }}Save image</button></div>
+  </form>
+  {{ if .HasImage }}
+  <form action="/services/{{ .EditID }}/image/delete" method="POST" class="inline-form" data-submit-once>
+    <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+    <button class="btn btn-secondary btn-sm" type="submit">{{ icon "trash" }}Remove image</button>
+  </form>
+  {{ end }}
+</section>
 <section class="card stack" aria-labelledby="service-resources-title">
   <div class="stack-sm">
     <h2 class="section-title" id="service-resources-title">Bookable resources</h2>

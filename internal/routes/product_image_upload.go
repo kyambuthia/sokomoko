@@ -41,8 +41,9 @@ var (
 // image and video uploads. Other routes retain the smaller global limit.
 const MaxProductMediaRequestBytes = maxProductMediaRequestBytes
 
-// ProductMediaRequestLimit returns an override only for product uploads on the
-// partner host, leaving other routes on the shared request-body limit.
+// ProductMediaRequestLimit returns an override for product media and service
+// image uploads on the partner host, leaving other routes on the shared
+// request-body limit.
 func ProductMediaRequestLimit(r *http.Request) int64 {
 	if r.Method != http.MethodPost || !strings.HasPrefix(app.CanonicalHost(r.Host), "partner.") {
 		return 0
@@ -56,6 +57,12 @@ func ProductMediaRequestLimit(r *http.Request) int64 {
 		return maxProductMediaRequestBytes
 	}
 	if len(parts) == 3 && parts[0] == "products" && parts[2] == "edit" && isPositiveDecimal(parts[1]) {
+		return maxProductMediaRequestBytes
+	}
+	if len(parts) == 3 && parts[0] == "services" && parts[2] == "image" && isPositiveDecimal(parts[1]) {
+		return maxProductMediaRequestBytes
+	}
+	if len(parts) == 4 && parts[0] == "partner" && parts[1] == "services" && parts[3] == "image" && isPositiveDecimal(parts[2]) {
 		return maxProductMediaRequestBytes
 	}
 	return 0

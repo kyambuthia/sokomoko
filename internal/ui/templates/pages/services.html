@@ -60,6 +60,11 @@
     {{ range .Listings }}
     <li>
       <article class="service-card">
+        {{ if .HasImage }}
+        <figure class="service-card__media">
+          <img src="{{ .ImageURL }}" alt="{{ .Title }}" loading="lazy">
+        </figure>
+        {{ end }}
         <div class="service-card__head">
           <span class="service-card__icon" aria-hidden="true">{{ icon (serviceIcon .Category) }}</span>
           <span class="badge">{{ .Category }}</span>
