@@ -201,6 +201,10 @@ export class UIOsmPicker {
     this._bound = false;
   }
 
+  destroy() {
+    this.disconnect();
+  }
+
   _listen(target, type, handler) {
     if (typeof target?.addEventListener !== "function") return;
     target.addEventListener(type, handler);
@@ -210,6 +214,17 @@ export class UIOsmPicker {
 
 export function bindOsmPicker(root, options = {}) {
   return new UIOsmPicker(root, options).bind();
+}
+
+export class UIOsmPickerElement extends BaseElement {
+  connectedCallback() {
+    this._picker = bindOsmPicker(this);
+  }
+
+  disconnectedCallback() {
+    this._picker?.destroy?.();
+    this._picker = null;
+  }
 }
 
 export class UIOsmMap extends BaseElement {
