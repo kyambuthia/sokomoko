@@ -1,5 +1,3 @@
-import { api } from "./core.js";
-
 // Enhances the manual local-time field with advisory start-time suggestions.
 export class UIBookingAvailability extends HTMLElement {
   connectedCallback() {
@@ -11,6 +9,11 @@ export class UIBookingAvailability extends HTMLElement {
     this.slotLabel = this.querySelector("[data-availability-label]");
     this.manualInput = this.querySelector("[data-manual-start]");
     this.status = this.querySelector("[data-availability-status]");
+    // Optional: resource picker shown when a service has multiple resources.
+    this.resourceInput = this.querySelector("[data-availability-resource]") ||
+      this.querySelector('select[name="resource_id"]') ||
+      this.querySelector('[name="resource_id"]') ||
+      this.querySelector("[name=resource_id]");
     // Optional: suggested times as tappable chips instead of the select.
     this.chips = this.querySelector("[data-availability-chips]");
     if (!this.slug || !this.dateInput || !this.slotSelect || !this.manualInput) return;
@@ -28,11 +31,18 @@ export class UIBookingAvailability extends HTMLElement {
       if (this.slotSelect.value) this.manualInput.value = this.slotSelect.value;
       this.syncChips();
     });
+    if (this.resourceInput) {
+      this.resourceInput.addEventListener("change", () => {
+        this.manualInput.value = "";
+        this.load();
+      });
+    }
     if (this.dateInput.value) void this.load();
   }
 
   async load() {
     const date = this.dateInput.value;
+    const resourceID = this.resourceInput?.value || "";
     const sequence = ++this.sequence;
     this.slotSelect.disabled = true;
     this.slotSelect.hidden = !date;
@@ -51,10 +61,16 @@ export class UIBookingAvailability extends HTMLElement {
 
     this.setStatus("Loading suggested times in the service timezone…");
     try {
-      const result = await api(
-        "/catalog/services/" + encodeURIComponent(this.slug) +
-          "/availability?date=" + encodeURIComponent(date)
-      );
+      let url = "/services/" + encodeURIComponent(this.slug) +
+        "/availability?date=" + encodeURIComponent(date);
+      if (resourceID) url += "&resource_id=" + encodeURIComponent(resourceID);
+      const response = await fetch(url, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("Availability request failed");
+      const payload = await response.json();
+      const result = payload?.data ?? payload;
       if (sequence !== this.sequence) return;
       this.slotSelect.replaceChildren();
       this.addOption("", "Choose a suggested start time", true);

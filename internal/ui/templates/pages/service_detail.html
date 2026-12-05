@@ -84,6 +84,15 @@
               <input type="hidden" name="listing_version" value="{{ .Version }}">
               <input type="hidden" name="idempotency_key" value="{{ $.BookingKey }}">
               <ui-booking-availability data-service-slug="{{ .Slug }}">
+                {{ if gt (len $.Resources) 1 }}
+                <div class="field">
+                  <label class="label" for="service-booking-resource">Resource</label>
+                  <select id="service-booking-resource" class="select" name="resource_id" data-availability-resource>
+                    {{ range $.Resources }}<option value="{{ .ID }}">{{ .Name }}</option>{{ end }}
+                  </select>
+                  <p class="hint">Choose who or what this appointment is for.</p>
+                </div>
+                {{ end }}
                 <div class="field">
                   <label class="label" for="service-booking-date">Date</label>
                   <input id="service-booking-date" type="date" class="input" min="{{ $.LocalDate }}" value="{{ $.LocalDate }}" data-availability-date>

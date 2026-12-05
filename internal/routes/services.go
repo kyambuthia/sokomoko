@@ -1,9 +1,11 @@
 package routes
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -55,6 +57,7 @@ type servicePage struct {
 	Pager                         Pager
 	Form                          directorysvc.Input
 	EditID                        int
+	Resources                     []bookingsvc.ServiceResource
 	Categories                    []string
 	Weekdays                      []serviceWeekday
 	Schedule                      []serviceWeekday
@@ -206,6 +209,14 @@ func ServiceDetail(a *app.App) http.HandlerFunc {
 			Viewer: viewerFromRequest(r), CSRFToken: a.Auth.CSRFToken(r), Flash: popFlash(w, r),
 			LocalDate: serviceLocalDate(listing.Timezone),
 		}
+		if a.Bookings != nil {
+			resources, resourceErr := a.Bookings.ListResources(r.Context(), listing.ID, false)
+			if resourceErr != nil {
+				slog.ErrorContext(r.Context(), "load service resources", "listing_id", listing.ID, "error", resourceErr)
+			} else {
+				data.Resources = resources
+			}
+		}
 		if user := requestUserFromContext(r); user != nil && user.Role == domain.RoleUser {
 			data.BookingKey, err = newBookingIdempotencyKey()
 			if err != nil {
@@ -214,6 +225,65 @@ func ServiceDetail(a *app.App) http.HandlerFunc {
 			}
 		}
 		a.Render(w, a.Templates.ServiceDetail, data)
+	}
+}
+
+type serviceAvailabilitySlot struct {
+	LocalStart string    `json:"local_start"`
+	StartsAt   time.Time `json:"starts_at"`
+	EndsAt     time.Time `json:"ends_at"`
+}
+
+// ServiceAvailability returns suggested appointment starts for the public
+// service page. The optional resource_id scopes the suggestion to a resource.
+func ServiceAvailability(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			methodNotAllowed(w, http.MethodGet, http.MethodHead)
+			return
+		}
+		var resourceID int64
+		if raw := strings.TrimSpace(r.URL.Query().Get("resource_id")); raw != "" {
+			parsed, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || parsed < 0 {
+				http.Error(w, "Invalid resource", http.StatusBadRequest)
+				return
+			}
+			resourceID = parsed
+		}
+		if a.Bookings == nil {
+			serverError(w, r)
+			return
+		}
+		availability, err := a.Bookings.AvailabilityForResource(
+			r.Context(), r.PathValue("slug"), r.URL.Query().Get("date"), resourceID,
+		)
+		switch {
+		case errors.Is(err, bookingsvc.ErrInvalid):
+			http.Error(w, "Invalid date", http.StatusBadRequest)
+			return
+		case errors.Is(err, directorysvc.ErrServiceNotFound):
+			NotFound(w, r)
+			return
+		case err != nil:
+			slog.ErrorContext(r.Context(), "service availability", "error", err)
+			serverError(w, r)
+			return
+		}
+		slots := make([]serviceAvailabilitySlot, 0, len(availability.Slots))
+		for _, slot := range availability.Slots {
+			slots = append(slots, serviceAvailabilitySlot{
+				LocalStart: slot.LocalStart, StartsAt: slot.StartsAt.UTC(), EndsAt: slot.EndsAt.UTC(),
+			})
+		}
+		app.JSON(w, http.StatusOK, map[string]any{
+			"service_slug":     availability.ServiceSlug,
+			"listing_version":  availability.ListingVersion,
+			"date":             availability.Date,
+			"timezone":         availability.Timezone,
+			"duration_minutes": availability.DurationMinutes,
+			"slots":            slots,
+		})
 	}
 }
 
@@ -300,9 +370,17 @@ func ServiceBookingRequest(a *app.App) http.HandlerFunc {
 			http.Error(w, "Customer sign-in required", http.StatusForbidden)
 			return
 		}
-		booking, err := a.Bookings.Request(
+		var resourceID int64
+		if raw := strings.TrimSpace(r.FormValue("resource_id")); raw != "" {
+			resourceID, err = strconv.ParseInt(raw, 10, 64)
+			if err != nil || resourceID < 0 {
+				redirectWithFlash(w, r, "/services/"+url.PathEscape(listingSlug), "danger", "Choose a valid resource from the list and try again.")
+				return
+			}
+		}
+		booking, err := a.Bookings.RequestForResource(
 			r.Context(), &bookingsvc.Actor{ID: user.ID, Role: user.Role}, listingSlug,
-			r.FormValue("starts_at_local"), version, r.FormValue("idempotency_key"),
+			version, resourceID, r.FormValue("starts_at_local"), r.FormValue("idempotency_key"),
 		)
 		if err != nil {
 			message := ""
@@ -325,7 +403,7 @@ func ServiceBookingRequest(a *app.App) http.HandlerFunc {
 			return
 		}
 		message := "Appointment request sent"
-		if booking != nil && booking.ID > 0 {
+		if booking.ID > 0 {
 			message += " (#" + strconv.FormatInt(booking.ID, 10) + ")"
 		}
 		message += ". The provider has up to 24 hours to respond."
@@ -386,6 +464,12 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 			}
 			data.Duration = strconv.Itoa(data.Form.DurationMinutes)
 			data.Weekdays = serviceWeekdayForms(data.Form.WeeklyHours)
+			resources, err := partnerServiceEditResources(a, r.Context(), data.EditID)
+			if err != nil {
+				servicePageError(w, r, err)
+				return
+			}
+			data.Resources = resources
 			a.Render(w, a.Templates.PartnerServiceEdit, data)
 			return
 		}
@@ -466,8 +550,20 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 			servicePageError(w, r, err)
 			return
 		}
+		data.Resources, err = partnerServiceEditResources(a, r.Context(), data.EditID)
+		if err != nil {
+			servicePageError(w, r, err)
+			return
+		}
 		a.RenderStatus(w, a.Templates.PartnerServiceEdit, status, data)
 	}
+}
+
+func partnerServiceEditResources(a *app.App, ctx context.Context, listingID int) ([]bookingsvc.ServiceResource, error) {
+	if a.Bookings == nil || listingID <= 0 {
+		return nil, nil
+	}
+	return a.Bookings.ListResources(ctx, listingID, true)
 }
 
 func formatOptionalCoord(v *float64) string {

@@ -57,5 +57,47 @@
 </section>
 {{ end }}
 <div class="row"><button type="submit" class="btn">Save service</button><a href="/services" class="btn btn-secondary">Cancel</a></div>
-</form></div>
+</form>
+{{ if .EditID }}
+<section class="card stack" aria-labelledby="service-resources-title">
+  <div class="stack-sm">
+    <h2 class="section-title" id="service-resources-title">Bookable resources</h2>
+    <p class="small muted">When this service has more than one active resource, customers choose one while booking. Keep at least one active resource.</p>
+  </div>
+  {{ if .Resources }}
+  <ul class="stack-sm">
+    {{ range .Resources }}
+    <li class="stack-sm">
+      <form action="/partner/services/{{ $.EditID }}/resources/{{ .ID }}" method="POST" class="row">
+        <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+        <input type="hidden" name="active" value="{{ .Active }}">
+        <div class="field">
+          <label class="label" for="resource-name-{{ .ID }}">Resource name</label>
+          <input class="input" id="resource-name-{{ .ID }}" name="name" type="text" value="{{ .Name }}" required maxlength="80">
+        </div>
+        <button class="btn btn-secondary btn-sm" type="submit" name="action" value="save">Save resource</button>
+        {{ if .Active }}
+        <button class="btn btn-secondary btn-sm" type="submit" name="action" value="deactivate">Deactivate</button>
+        {{ else }}
+        <button class="btn btn-secondary btn-sm" type="submit" name="action" value="activate">Activate</button>
+        {{ end }}
+      </form>
+      {{ if not .Active }}<p class="tiny muted">Inactive resources are hidden from new appointments.</p>{{ end }}
+    </li>
+    {{ end }}
+  </ul>
+  {{ else }}
+  <p class="small muted">No resources yet. Add one so appointments can be assigned.</p>
+  {{ end }}
+  <form action="/partner/services/{{ .EditID }}/resources" method="POST" class="row">
+    <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+    <div class="field">
+      <label class="label" for="resource-name-new">New resource</label>
+      <input class="input" id="resource-name-new" name="name" type="text" required maxlength="80" placeholder="e.g. Chair 2">
+    </div>
+    <button class="btn" type="submit">Add resource</button>
+  </form>
+</section>
+{{ end }}
+</div>
 {{ end }}
