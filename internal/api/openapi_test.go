@@ -41,7 +41,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if doc.Components.SecuritySchemes["sessionCookie"] == nil || doc.Components.SecuritySchemes["csrfToken"] == nil {
 		t.Fatalf("expected sessionCookie and csrfToken securitySchemes, got %+v", doc.Components.SecuritySchemes)
 	}
-	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch"} {
+	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
 		if doc.Components.Schemas[key] == nil {
 			t.Fatalf("expected components.schemas.%s", key)
 		}
@@ -68,7 +68,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 			t.Fatalf("%s %s missing requestBody", tc.method, tc.path)
 		}
 	}
-	for _, key := range []string{"SlugParam", "IdParam", "ResourceIDParam", "ResourceIDQueryParam", "TokenParam", "PageParam", "LimitParam"} {
+	for _, key := range []string{"SlugParam", "IdParam", "ResourceIDParam", "ResourceIDQueryParam", "ServiceBookingIDQueryParam", "TokenParam", "PageParam", "LimitParam"} {
 		if doc.Components.Parameters[key] == nil {
 			t.Fatalf("missing parameter %s", key)
 		}

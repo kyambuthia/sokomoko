@@ -54,8 +54,9 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
   implemented.
 - Professional qualifications are not verified. The directory does not collect
   clinical details, and a dental category is not an endorsement.
-- Service enquiries use the existing encrypted shop messaging flow. Listing
-  images and appointment-specific conversations are not implemented yet.
+- Service enquiries and appointment-specific encrypted conversations use the
+  same shop messaging flow, with appointment targets identified by
+  `service_booking_id`. Listing images are not implemented yet.
 
 ## Identity
 
