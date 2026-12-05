@@ -162,10 +162,12 @@ func TestLogin_RejectsInvalidAndExpiredMFAToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("signMFAChallenge: %v", err)
 	}
-	tampered := validToken[:len(validToken)-1] + "A"
-	if tampered == validToken {
-		tampered = validToken[:len(validToken)-1] + "B"
+	dot := strings.IndexByte(validToken, '.')
+	replacement := "A"
+	if validToken[dot+1:dot+2] == "A" {
+		replacement = "B"
 	}
+	tampered := validToken[:dot+1] + replacement + validToken[dot+2:]
 	expired, err := svc.signMFAChallengeAt(user.ID, "login:user", time.Now().Add(-mfaChallengeDuration-time.Minute))
 	if err != nil {
 		t.Fatalf("signMFAChallengeAt expired: %v", err)
