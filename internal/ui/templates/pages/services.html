@@ -42,7 +42,7 @@
       <div class="service-map__body">
         <p class="tiny muted">Tap or click the map to set a search centre, then choose a distance radius.</p>
         <ui-osm-map lat="{{ if .Filter.Lat }}{{ formatCoord .Filter.Lat }}{{ else }}-1.286389{{ end }}" lng="{{ if .Filter.Lng }}{{ formatCoord .Filter.Lng }}{{ else }}36.817223{{ end }}" zoom="12"></ui-osm-map>
-        <div class="row"><button class="btn btn-secondary btn-sm" type="button" data-osm-clear>{{ icon "x" }}Clear map pin</button><span class="tiny muted" data-map-status role="status"></span></div>
+        <div class="row"><button class="btn btn-secondary btn-sm" type="button" data-osm-clear data-clear-name>{{ icon "x" }}Clear map pin</button><span class="tiny muted" data-map-status role="status"></span></div>
       </div>
     </details>
   </form>

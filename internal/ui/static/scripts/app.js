@@ -16,7 +16,7 @@ import { UIMessages } from "./ui/messages.js";
 import { UILiveRegion } from "./ui/live.js";
 import { enhanceLayout } from "./ui/layout.js";
 import { toast } from "./ui/core.js";
-import { UIOsmMap } from "./ui/osm-map.js";
+import { UIOsmMap, UIOsmPicker } from "./ui/osm-map.js";
 import { UICategoryNav, UICharCounter, UICopy, UICountdown, UIRelativeTime, UITableFilter } from "./ui/widgets.js";
 
 const components = {
@@ -35,6 +35,7 @@ const components = {
   "ui-live-region": UILiveRegion,
   "ui-order-progress": UIOrderProgress,
   "ui-osm-map": UIOsmMap,
+  "ui-osm-picker": UIOsmPicker,
   "ui-password": UIPassword,
   "ui-payment-status": UIPaymentStatus,
   "ui-quantity": UIQuantity,
