@@ -45,6 +45,7 @@ type CatalogService interface {
 	ProductCount(ctx context.Context, filter catalogsvc.Filter) (int, error)
 	ActiveStore(ctx context.Context, slug string) (*catalogsvc.Partner, error)
 	ActiveStores(ctx context.Context) ([]catalogsvc.Partner, error)
+	PartnerCanMessage(ctx context.Context, partnerID int) (bool, error)
 }
 
 type DirectoryService interface {

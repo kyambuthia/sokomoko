@@ -167,6 +167,12 @@ func (s *Service) ActiveStores(ctx context.Context) ([]db.Partner, error) {
 	return active, nil
 }
 
+// PartnerCanMessage reports whether a store has an active login that can
+// receive buyer messages.
+func (s *Service) PartnerCanMessage(ctx context.Context, partnerID int) (bool, error) {
+	return s.store.PartnerHasActiveUser(ctx, partnerID)
+}
+
 // Search returns products matching query; a blank query matches nothing.
 func (s *Service) Search(ctx context.Context, query string) ([]Product, error) {
 	return s.SearchInCategory(ctx, query, "")

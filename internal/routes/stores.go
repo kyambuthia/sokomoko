@@ -68,13 +68,19 @@ func StoreProfile(a *app.App) http.HandlerFunc {
 			return
 		}
 		viewer := viewerFromRequest(r)
+		canMessage, err := a.Catalog.PartnerCanMessage(r.Context(), partner.ID)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "store message check failed", "request_id", app.RequestIDFromContext(r.Context()), "error", err)
+			serverError(w, r)
+			return
+		}
 		a.Render(w, a.Templates.Store, StorePageData{
 			Title:        partner.Name,
 			Name:         partner.Name,
 			Slug:         partner.Slug,
 			PartnerID:    partner.ID,
 			Initials:     storeInitials(partner.Name),
-			CanMessage:   !viewer.SignedIn || viewer.Role == domain.RoleUser,
+			CanMessage:   canMessage && (!viewer.SignedIn || viewer.Role == domain.RoleUser),
 			Products:     products,
 			Services:     services,
 			ProductTotal: productTotal,
