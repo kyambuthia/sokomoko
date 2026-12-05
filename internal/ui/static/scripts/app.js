@@ -14,6 +14,7 @@ import { UIThemeToggle } from "./ui/theme-toggle.js";
 import { UIEncryptedChat } from "./ui/encrypted-chat.js";
 import { UIMessages } from "./ui/messages.js";
 import { UILiveRegion } from "./ui/live.js";
+import { enhanceLayout } from "./ui/layout.js";
 import { toast } from "./ui/core.js";
 import { UIOsmMap } from "./ui/osm-map.js";
 import { UICategoryNav, UICharCounter, UICopy, UICountdown, UIRelativeTime, UITableFilter } from "./ui/widgets.js";
@@ -49,33 +50,14 @@ for (const [name, component] of Object.entries(components)) {
   if (!customElements.get(name)) customElements.define(name, component);
 }
 
-// Centre the selected filter chip when a server-rendered filter starts
-// off-screen on a narrow viewport.
-const revealCurrentChip = (chips) => {
-  const current = chips.querySelector('[aria-current="page"]');
-  if (!current || chips.scrollWidth <= chips.clientWidth) return;
-  chips.scrollLeft = Math.max(0, current.offsetLeft - (chips.clientWidth - current.offsetWidth) / 2);
-};
-const revealChips = () => document.querySelectorAll(".chips").forEach(revealCurrentChip);
-const markScrollableTables = () => {
-  document.querySelectorAll(".table-wrap").forEach((wrap) => {
-    if (wrap.scrollWidth > wrap.clientWidth + 1) {
-      wrap.tabIndex = 0;
-    } else {
-      wrap.removeAttribute("tabindex");
-    }
-  });
-};
-const enhanceLayout = () => {
-  revealChips();
-  markScrollableTables();
-};
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", enhanceLayout, { once: true });
+  document.addEventListener("DOMContentLoaded", () => enhanceLayout(), { once: true });
 } else {
   enhanceLayout();
 }
-window.addEventListener("resize", enhanceLayout);
+window.addEventListener("resize", () => enhanceLayout());
+// Chip widths change once the web font swaps in, so re-centre after it loads.
+document.fonts?.ready.then(() => enhanceLayout()).catch(() => {});
 
 // Components that save through the API reload the server-rendered page. A
 // one-shot session message replaces the flash a plain form post would set.
@@ -117,5 +99,12 @@ document.addEventListener("click", (event) => {
     target.closest("dialog")?.close();
     return;
   }
-  if (target instanceof HTMLDialogElement && target.classList.contains("ws-sheet")) target.close();
+  // Clicks on the backdrop target the dialog itself. Clicks inside its padding
+  // also target the dialog, so compare against the visible sheet rectangle.
+  if (target instanceof HTMLDialogElement && target.classList.contains("ws-sheet")) {
+    const rect = target.getBoundingClientRect();
+    const outside = event.clientX < rect.left || event.clientX > rect.right ||
+      event.clientY < rect.top || event.clientY > rect.bottom;
+    if (outside) target.close();
+  }
 });

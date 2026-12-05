@@ -8,6 +8,8 @@
 // Client-rendered relative timestamps differ from the server fallback text even
 // when the underlying datetime is unchanged. Compare a stable form so polling
 // does not replace (or announce) identical content.
+import { enhanceLayout } from "./layout.js";
+
 export function stableLiveHTML(html) {
   return html
     .replace(/<ui-relative-time\b([^>]*)>[\s\S]*?<\/ui-relative-time>/g, "<ui-relative-time$1></ui-relative-time>")
@@ -103,6 +105,7 @@ export class UILiveRegion extends HTMLElement {
         target.querySelectorAll(".table-wrap").forEach((wrap, index) => {
           if (scrolls[index]) wrap.scrollLeft = Math.min(scrolls[index], wrap.scrollWidth - wrap.clientWidth);
         });
+        enhanceLayout(target);
         changed = true;
       }
       if (changed && this.announcer) this.announcer.textContent = "Page updated";
