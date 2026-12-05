@@ -30,7 +30,9 @@ func (s *Store) ServiceBookingByIdempotency(ctx context.Context, customerID int,
 	}
 
 	booking, err := scanServiceBooking(s.DB.QueryRowContext(ctx,
-		`SELECT `+serviceBookingColumns+` FROM service_bookings WHERE customer_id=$1 AND idempotency_key=$2`,
+		`SELECT `+serviceBookingColumns+`
+		 FROM service_bookings b JOIN service_resources r ON r.id=b.resource_id
+		 WHERE b.customer_id=$1 AND b.idempotency_key=$2`,
 		customerID, key,
 	))
 	if errors.Is(err, sql.ErrNoRows) {

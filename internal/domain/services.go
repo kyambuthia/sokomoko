@@ -58,6 +58,7 @@ type ServiceBooking struct {
 	ID               int64       `json:"id"`
 	ServiceListingID int         `json:"service_listing_id"`
 	ResourceID       int64       `json:"resource_id"`
+	ResourceName     string      `json:"resource_name"`
 	CustomerID       int         `json:"customer_id"`
 	ServiceTitle     string      `json:"service_title"`
 	ServiceArea      string      `json:"service_area"`
