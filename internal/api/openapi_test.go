@@ -41,7 +41,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if doc.Components.SecuritySchemes["sessionCookie"] == nil || doc.Components.SecuritySchemes["csrfToken"] == nil {
 		t.Fatalf("expected sessionCookie and csrfToken securitySchemes, got %+v", doc.Components.SecuritySchemes)
 	}
-	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceListing", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
+	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "TOTPDisableRequest", "TOTPRecoveryCodesRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceListing", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
 		if doc.Components.Schemas[key] == nil {
 			t.Fatalf("expected components.schemas.%s", key)
 		}
@@ -75,6 +75,8 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		{"/api/v1/me/email/verify", "post"},
 		{"/api/v1/me/email/confirm", "post"},
 		{"/api/v1/me/mfa/totp/confirm", "post"},
+		{"/api/v1/me/mfa/totp/disable", "post"},
+		{"/api/v1/me/mfa/totp/recovery-codes", "post"},
 		{"/api/v1/cart/items", "post"},
 		{"/api/v1/cart/items/{id}", "patch"},
 		{"/api/v1/checkout/{token}/place-order", "post"},
@@ -86,6 +88,17 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		if op["requestBody"] == nil {
 			t.Fatalf("%s %s missing requestBody", tc.method, tc.path)
 		}
+	}
+	for _, path := range []string{"/api/v1/me/mfa/totp/disable", "/api/v1/me/mfa/totp/recovery-codes"} {
+		op := doc.Paths[path]["post"].(map[string]any)
+		responses := op["responses"].(map[string]any)
+		if responses["401"] == nil {
+			t.Fatalf("POST %s missing 401 invalid_password response", path)
+		}
+	}
+	recoveryResponses := doc.Paths["/api/v1/me/mfa/totp/recovery-codes"]["post"].(map[string]any)["responses"].(map[string]any)
+	if recoveryResponses["409"] == nil {
+		t.Fatal("POST /api/v1/me/mfa/totp/recovery-codes missing 409 response")
 	}
 	for _, key := range []string{"SlugParam", "IdParam", "ResourceIDParam", "ResourceIDQueryParam", "ServiceBookingIDQueryParam", "TokenParam", "PageParam", "LimitParam"} {
 		if doc.Components.Parameters[key] == nil {

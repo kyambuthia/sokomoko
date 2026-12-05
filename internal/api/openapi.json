@@ -334,6 +334,7 @@
     "/api/v1/me/email/confirm": {
       "post": {
         "summary": "Confirm an email verification token",
+        "description": "Consumes the token only when it belongs to the signed-in account. Unknown, expired, already-consumed, or other users' tokens return 400 invalid_token.",
         "security": [
           {
             "bearerAuth": []
@@ -511,6 +512,7 @@
     "/api/v1/me/mfa/totp/disable": {
       "post": {
         "summary": "Disable TOTP and revoke recovery codes",
+        "description": "Requires the account's current password. An incorrect password returns 401 invalid_password.",
         "security": [
           {
             "bearerAuth": []
@@ -520,6 +522,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TOTPDisableRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "TOTP disabled",
@@ -551,6 +563,82 @@
           },
           "405": {
             "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/v1/me/mfa/totp/recovery-codes": {
+      "post": {
+        "summary": "Regenerate TOTP recovery codes",
+        "description": "Replaces the account's recovery codes after verifying the current password. Requires TOTP to be enabled; otherwise returns 409 totp_not_enabled. An incorrect password returns 401 invalid_password.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TOTPRecoveryCodesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Fresh one-time recovery codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "recovery_codes"
+                  ],
+                  "properties": {
+                    "recovery_codes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "description": "TOTP is not enabled for the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -3761,6 +3849,32 @@
           "code": {
             "type": "string",
             "description": "Six-digit TOTP code; spaces and hyphens are ignored."
+          }
+        }
+      },
+      "TOTPDisableRequest": {
+        "type": "object",
+        "required": [
+          "current_password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "description": "The account's current password."
+          }
+        }
+      },
+      "TOTPRecoveryCodesRequest": {
+        "type": "object",
+        "required": [
+          "current_password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "description": "The account's current password."
           }
         }
       },

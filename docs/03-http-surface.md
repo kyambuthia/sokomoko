@@ -239,7 +239,7 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /catalog/search?q=&category=` | public | Paginated product search; category may be used without `q`; `{items, page, limit, total, has_more}` |
 | `GET /catalog/categories` | public | Active categories as `{name, slug}`; cached 60 s |
 | `GET /catalog/stores/<slug>` | public | Active store profile with up to 48 products and 24 services, plus `product_total` and `service_total`; `404 store_not_found` for unknown or inactive stores |
-| `POST /auth/login` | public | `{username, password}`; the host picks the role set (`admin.` admin and staff, `partner.` workspace roles, `courier.` courier, storefront customer) and returns the user with a `csrf_token` |
+| `POST /auth/login` | public | `{username, password}`; the host picks the role set (`admin.` admin and staff, `partner.` workspace roles, `courier.` courier, storefront customer) and returns the user with a `csrf_token`. For TOTP-enabled accounts it returns a short-lived `mfa_token` challenge; complete it with `{mfa_token, totp_code}` or `{mfa_token, recovery_code}` |
 | `POST /auth/signup` | public | Create a customer from `{username, email, password}`, start a session (`session_token` cookie), and return `{id, username, email, role, csrf_token}` (`201`); `403 demo_mode` on the demo instance |
 | `POST /auth/logout` | signed in | Revoke the current session; returns `{logged_out: true}` |
 | `GET /me` | signed in | Current user, `csrf_token`, plus `email_verified`, `pending_email` when set, and `totp_enabled` |
@@ -249,10 +249,11 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `POST /me/tokens` | signed in | Create an API token from `{name, client_type?, expires_in_days?}`; returns `201` with the one-time `smk_...` `token` |
 | `DELETE /me/tokens/<id>` | signed in | Revoke an own API token; returns `{id, revoked: true}` |
 | `POST /me/email/verify` | signed in | Optional `{email}` (defaults to the current address). Creates a 24-hour verification token and returns `{pending_email, expires_at}`; the raw token is not returned |
-| `POST /me/email/confirm` | signed in | Consume `{token}`, apply the verified address, and return `{verified_email}`; unknown, expired, or already-consumed tokens return `400 invalid_token` |
+| `POST /me/email/confirm` | signed in | Consume `{token}` only when it belongs to the signed-in account, apply the verified address, and return `{verified_email}`; unknown, expired, already-consumed, or another account's tokens return `400 invalid_token` |
 | `POST /me/mfa/totp/setup` | signed in | Create a pending TOTP secret and return `{secret, otpauth_uri}` |
 | `POST /me/mfa/totp/confirm` | signed in | Confirm `{code}`, enable TOTP, and return `{totp_enabled: true, recovery_codes}` once |
-| `POST /me/mfa/totp/disable` | signed in | Remove the TOTP secret and recovery codes; returns `{totp_enabled: false}` |
+| `POST /me/mfa/totp/disable` | signed in | Require `{current_password}`, remove the TOTP secret and recovery codes, and return `{totp_enabled: false}`; a wrong password returns `401 invalid_password` |
+| `POST /me/mfa/totp/recovery-codes` | signed in | Require `{current_password}` and replace the recovery codes, returning `{recovery_codes}` once; a wrong password returns `401 invalid_password` and disabled TOTP returns `409 totp_not_enabled` |
 | `GET /cart` | signed in | Cart lines and subtotal |
 | `POST /cart/items` | signed in | Add `{product_id, quantity}` |
 | `PATCH /cart/items/<product_id>` | signed in | Set `{quantity}` |

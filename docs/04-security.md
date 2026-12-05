@@ -25,9 +25,13 @@ Most of this lives in `internal/auth`. HTTP hardening is in
   stores only its SHA-256 digest (`email_verification_tokens.token_hash`), and
   records a different address as `pending_email`. The endpoint returns
   `{pending_email, expires_at}` and never returns the raw token.
-- `POST /api/v1/me/email/confirm` takes `{token}`. Consuming an unexpired token
-  atomically applies its address, clears `pending_email`, and sets
-  `email_verified_at`. Unknown, expired, or already-consumed tokens return
+- Changing the address through `PATCH /api/v1/me` clears `email_verified_at`
+  and any pending verification state, so a verified account does not stay
+  verified after moving to a new address (`db.Store.UpdateUser`).
+- `POST /api/v1/me/email/confirm` takes `{token}` and consumes it only when it
+  belongs to the signed-in account. Consuming an unexpired token atomically
+  applies its address, clears `pending_email`, and sets `email_verified_at`.
+  Unknown, expired, already-consumed, or other users' tokens return
   `400 invalid_token`.
 - `POST /api/v1/me/mfa/totp/setup` generates a random 20-byte base32 TOTP
   secret, stores it in a pending state, and returns `{secret, otpauth_uri}`.
@@ -36,16 +40,21 @@ Most of this lives in `internal/auth`. HTTP hardening is in
   one 30-second step of clock skew), enables TOTP, and generates eight
   single-use recovery codes. Only the recovery-code hashes are stored, and the
   plain codes are returned once.
-- `POST /api/v1/me/mfa/totp/disable` removes the TOTP secret, replay state, and
-  outstanding recovery codes. Like setup, it requires an authenticated session
-  or API token but does not re-check the password or a current TOTP code.
-- TOTP is challenged during HTML sign-in and a recovery code can replace the
-  TOTP code at that challenge. Email verification is advisory: verified state is
+- `POST /api/v1/me/mfa/totp/disable` requires the current password and then
+  removes the TOTP secret, replay state, and outstanding recovery codes. A
+  missing password returns `400 invalid_password` and a wrong password returns
+  `401 invalid_password`.
+- `POST /api/v1/me/mfa/totp/recovery-codes` requires the current password and
+  replaces the recovery codes with a fresh set, returning the plain codes once.
+  It returns `401 invalid_password` for a wrong password and
+  `409 totp_not_enabled` when TOTP is not enabled.
+- TOTP is challenged during HTML sign-in and JSON API sign-in
+  (`POST /api/v1/auth/login`); a one-time recovery code can replace the TOTP
+  code at either challenge. Email verification is advisory: verified state is
   reported but is not required for sign-in or profile changes.
 
-The JSON password login (`POST /api/v1/auth/login`) does not yet check TOTP,
-and no verification-email delivery path is wired to the verification-token
-store. See [Known limitations](10-known-limitations.md#identity).
+No verification-email delivery path is wired to the verification-token store.
+See [Known limitations](10-known-limitations.md#identity).
 
 ## Sessions
 

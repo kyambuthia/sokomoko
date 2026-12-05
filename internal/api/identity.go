@@ -70,7 +70,8 @@ func (h *Handler) meEmailConfirm(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
-	if _, ok := userID(r); !ok {
+	uid, ok := userID(r)
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
 		return
 	}
@@ -87,7 +88,7 @@ func (h *Handler) meEmailConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, email, err := h.app.Account.ConfirmEmailVerification(r.Context(), token)
+	_, email, err := h.app.Account.ConfirmEmailVerificationForUser(r.Context(), uid, token)
 	switch {
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "email_verification_failed", "Unable to confirm email verification")
@@ -182,9 +183,25 @@ func (h *Handler) meTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
 		return
 	}
-	err := h.app.Account.DisableTOTP(r.Context(), uid)
+	var input struct {
+		CurrentPassword string `json:"current_password"`
+	}
+	if hasRequestBody(r) {
+		if err := decodeJSON(r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+			return
+		}
+	}
+	if input.CurrentPassword == "" {
+		writeError(w, http.StatusBadRequest, "invalid_password", "Current password is required")
+		return
+	}
+	err := h.app.Account.DisableTOTPWithPassword(r.Context(), uid, input.CurrentPassword)
 	switch {
 	case err == nil:
+	case errors.Is(err, accountsvc.ErrInvalidPassword):
+		writeError(w, http.StatusUnauthorized, "invalid_password", "Current password is incorrect")
+		return
 	case errors.Is(err, accountsvc.ErrUserNotFound):
 		writeError(w, http.StatusNotFound, "user_not_found", "User not found")
 		return
@@ -195,4 +212,51 @@ func (h *Handler) meTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	writeData(w, http.StatusOK, struct {
 		TOTPEnabled bool `json:"totp_enabled"`
 	}{TOTPEnabled: false})
+}
+
+func (h *Handler) meTOTPRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	uid, ok := userID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+	var input struct {
+		CurrentPassword string `json:"current_password"`
+	}
+	if hasRequestBody(r) {
+		if err := decodeJSON(r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+			return
+		}
+	}
+	if input.CurrentPassword == "" {
+		writeError(w, http.StatusBadRequest, "invalid_password", "Current password is required")
+		return
+	}
+	recoveryCodes, err := h.app.Account.RegenerateRecoveryCodes(r.Context(), uid, input.CurrentPassword)
+	switch {
+	case err == nil:
+	case errors.Is(err, accountsvc.ErrInvalidPassword):
+		writeError(w, http.StatusUnauthorized, "invalid_password", "Current password is incorrect")
+		return
+	case errors.Is(err, accountsvc.ErrTOTPNotEnabled):
+		writeError(w, http.StatusConflict, "totp_not_enabled", "Two-factor authentication is not enabled")
+		return
+	case errors.Is(err, accountsvc.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found", "User not found")
+		return
+	default:
+		writeError(w, http.StatusInternalServerError, "recovery_codes_failed", "Unable to regenerate recovery codes")
+		return
+	}
+	if recoveryCodes == nil {
+		recoveryCodes = []string{}
+	}
+	writeData(w, http.StatusOK, struct {
+		RecoveryCodes []string `json:"recovery_codes"`
+	}{RecoveryCodes: recoveryCodes})
 }
