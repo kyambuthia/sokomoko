@@ -101,8 +101,11 @@ Breakpoints: 40rem (wider grids), 48rem (tablet: desktop header, no tab bar),
 
 - The same top bar with a brand tag and a sign-out icon.
 - Phones: a horizontally scrolling tab strip under the bar. From 64rem: a
-  15rem sidebar.
-- Pages open with an `h1` and at most one primary action on the right.
+  narrow icon rail like the storefront, with a label tooltip on hover or focus.
+- Pages open with an `h1`, a short description, and at most one primary action
+  on the right.
+- The dashboard groups its numbers in `.stats` and its shortcuts in
+  `.ws-quick` cards.
 
 **Auth** (sign in, sign up, reset, first-run setup): brand and theme only, one
 24rem column.
@@ -124,6 +127,7 @@ Breakpoints: 40rem (wider grids), 48rem (tablet: desktop header, no tab bar),
 | `.card`, `.list`, `.list-item` | Surface; HIG inset grouped list. |
 | `.kv` | Key/value rows with an optional `.total`. |
 | `.stats`, `.stat` | Dashboard numbers. |
+| `.ws-quick` | Workspace dashboard shortcut cards. |
 | `.badge` (+ `-solid`, `-muted`) | Status. Lowercase. |
 | `.notice` (+ `-error`) | Inline message with icon. |
 | `.chips`, `.chip` | Horizontally scrolling filters or categories. |
