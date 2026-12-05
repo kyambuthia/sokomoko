@@ -37,6 +37,8 @@ type ServiceListing struct {
 	PublicLng       *float64            `json:"public_lng,omitempty"`
 	DistanceKM      *float64            `json:"distance_km,omitempty"`
 	WeeklyHours     []ServiceWeeklyHour `json:"weekly_hours,omitempty"`
+	HasImage        bool                `json:"has_image,omitempty"`
+	ImageURL        string              `json:"image_url,omitempty"`
 }
 
 // ServiceWeeklyHour uses Sunday=0 through Saturday=6 and local 24-hour times.

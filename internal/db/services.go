@@ -21,14 +21,17 @@ type (
 	ServiceFilter     = domain.ServiceFilter
 )
 
-const serviceColumns = `s.id,s.partner_id,p.name,p.slug,s.slug,s.title,s.description,s.category,s.duration_minutes,s.price_mode,s.price_cents,s.currency,s.public_area,s.delivery_mode,s.state,s.version,s.created_at,s.updated_at,s.timezone,(SELECT count(*)::integer FROM service_weekly_hours h WHERE h.service_listing_id=s.id),s.public_lat,s.public_lng`
+const serviceColumns = `s.id,s.partner_id,p.name,p.slug,s.slug,s.title,s.description,s.category,s.duration_minutes,s.price_mode,s.price_cents,s.currency,s.public_area,s.delivery_mode,s.state,s.version,s.created_at,s.updated_at,s.timezone,(SELECT count(*)::integer FROM service_weekly_hours h WHERE h.service_listing_id=s.id),s.public_lat,s.public_lng,EXISTS(SELECT 1 FROM service_listing_images i WHERE i.service_listing_id=s.id)`
 
 func scanService(row interface{ Scan(...any) error }) (*ServiceListing, error) {
 	v := &ServiceListing{}
 	var publicLat, publicLng sql.NullFloat64
-	err := row.Scan(&v.ID, &v.PartnerID, &v.PartnerName, &v.PartnerSlug, &v.Slug, &v.Title, &v.Description, &v.Category, &v.DurationMinutes, &v.PriceMode, &v.PriceCents, &v.Currency, &v.PublicArea, &v.DeliveryMode, &v.State, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.Timezone, &v.OpenDays, &publicLat, &publicLng)
+	err := row.Scan(&v.ID, &v.PartnerID, &v.PartnerName, &v.PartnerSlug, &v.Slug, &v.Title, &v.Description, &v.Category, &v.DurationMinutes, &v.PriceMode, &v.PriceCents, &v.Currency, &v.PublicArea, &v.DeliveryMode, &v.State, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.Timezone, &v.OpenDays, &publicLat, &publicLng, &v.HasImage)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrServiceNotFound
+	}
+	if err == nil && v.HasImage {
+		v.ImageURL = "/services/" + v.Slug + "/image"
 	}
 	if err == nil && v.DeliveryMode == "premises" && publicLat.Valid && publicLng.Valid {
 		lat, lng := publicLat.Float64, publicLng.Float64
