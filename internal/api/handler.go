@@ -78,6 +78,7 @@ func Register(a *app.App, mux *http.ServeMux) {
 	mux.Handle(apiPrefix+"/me/mfa/totp/setup", h.authenticated(h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.meTOTPSetup)))))
 	mux.Handle(apiPrefix+"/me/mfa/totp/confirm", h.authenticated(h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.meTOTPConfirm)))))
 	mux.Handle(apiPrefix+"/me/mfa/totp/disable", h.authenticated(h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.meTOTPDisable)))))
+	mux.Handle(apiPrefix+"/me/mfa/totp/recovery-codes", h.authenticated(h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.meTOTPRecoveryCodes)))))
 	mux.Handle(apiPrefix+"/encrypted-chat", h.authenticated(h.requireJSON(http.HandlerFunc(h.encryptedChat))))
 	mux.Handle(apiPrefix+"/messages", h.authenticated(h.requireJSON(http.HandlerFunc(h.messages))))
 	mux.Handle(apiPrefix+"/messages/contacts", h.authenticated(http.HandlerFunc(h.messageContacts)))

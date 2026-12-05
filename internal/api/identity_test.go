@@ -17,12 +17,15 @@ import (
 
 type identityAccountService struct {
 	app.AccountService
-	getProfileFn               func(context.Context, int) (*accountsvc.Profile, error)
-	requestEmailVerificationFn func(context.Context, int, string) (string, time.Time, error)
-	confirmEmailVerificationFn func(context.Context, string) (int, string, error)
-	beginTOTPSetupFn           func(context.Context, int, string) (string, string, error)
-	confirmTOTPSetupFn         func(context.Context, int, string) ([]string, error)
-	disableTOTPFn              func(context.Context, int) error
+	getProfileFn                      func(context.Context, int) (*accountsvc.Profile, error)
+	requestEmailVerificationFn        func(context.Context, int, string) (string, time.Time, error)
+	confirmEmailVerificationFn        func(context.Context, string) (int, string, error)
+	confirmEmailVerificationForUserFn func(context.Context, int, string) (int, string, error)
+	beginTOTPSetupFn                  func(context.Context, int, string) (string, string, error)
+	confirmTOTPSetupFn                func(context.Context, int, string) ([]string, error)
+	disableTOTPFn                     func(context.Context, int) error
+	disableTOTPWithPasswordFn         func(context.Context, int, string) error
+	regenerateRecoveryCodesFn         func(context.Context, int, string) ([]string, error)
 }
 
 func (m *identityAccountService) GetProfile(ctx context.Context, userID int) (*accountsvc.Profile, error) {
@@ -46,6 +49,13 @@ func (m *identityAccountService) ConfirmEmailVerification(ctx context.Context, t
 	return 0, "", nil
 }
 
+func (m *identityAccountService) ConfirmEmailVerificationForUser(ctx context.Context, expectedUserID int, token string) (int, string, error) {
+	if m.confirmEmailVerificationForUserFn != nil {
+		return m.confirmEmailVerificationForUserFn(ctx, expectedUserID, token)
+	}
+	return 0, "", nil
+}
+
 func (m *identityAccountService) BeginTOTPSetup(ctx context.Context, userID int, issuer string) (string, string, error) {
 	if m.beginTOTPSetupFn != nil {
 		return m.beginTOTPSetupFn(ctx, userID, issuer)
@@ -65,6 +75,20 @@ func (m *identityAccountService) DisableTOTP(ctx context.Context, userID int) er
 		return m.disableTOTPFn(ctx, userID)
 	}
 	return nil
+}
+
+func (m *identityAccountService) DisableTOTPWithPassword(ctx context.Context, userID int, currentPassword string) error {
+	if m.disableTOTPWithPasswordFn != nil {
+		return m.disableTOTPWithPasswordFn(ctx, userID, currentPassword)
+	}
+	return nil
+}
+
+func (m *identityAccountService) RegenerateRecoveryCodes(ctx context.Context, userID int, currentPassword string) ([]string, error) {
+	if m.regenerateRecoveryCodesFn != nil {
+		return m.regenerateRecoveryCodesFn(ctx, userID, currentPassword)
+	}
+	return nil, nil
 }
 
 type identityAuthService struct {
@@ -270,10 +294,11 @@ func TestEmailConfirmationEndpoint(t *testing.T) {
 	user := &auth.User{ID: 7, Username: "alice", Email: "alice@example.com", Role: domain.RoleUser}
 
 	t.Run("confirms a token owned by the signed-in user", func(t *testing.T) {
+		var gotUserID int
 		var gotToken string
 		account := &identityAccountService{
-			confirmEmailVerificationFn: func(_ context.Context, token string) (int, string, error) {
-				gotToken = token
+			confirmEmailVerificationForUserFn: func(_ context.Context, userID int, token string) (int, string, error) {
+				gotUserID, gotToken = userID, token
 				return 7, "verified@example.com", nil
 			},
 		}
@@ -284,8 +309,8 @@ func TestEmailConfirmationEndpoint(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 		}
-		if gotToken != "raw-token" {
-			t.Fatalf("token = %q, want raw-token", gotToken)
+		if gotUserID != 7 || gotToken != "raw-token" {
+			t.Fatalf("ConfirmEmailVerificationForUser args = (%d, %q), want (7, raw-token)", gotUserID, gotToken)
 		}
 		data := decodeEnvelope[struct {
 			VerifiedEmail string `json:"verified_email"`
@@ -296,21 +321,25 @@ func TestEmailConfirmationEndpoint(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		name   string
-		body   string
-		userID int
-		email  string
-		err    error
-		want   int
-		code   string
+		name       string
+		body       string
+		userID     int
+		email      string
+		err        error
+		want       int
+		code       string
+		expectCall bool
 	}{
-		{name: "unknown or expired token", body: `{"token":"bad"}`, want: http.StatusBadRequest, code: "invalid_token"},
+		{name: "unknown or expired token", body: `{"token":"bad"}`, want: http.StatusBadRequest, code: "invalid_token", expectCall: true},
 		{name: "missing token", body: `{"token":""}`, want: http.StatusBadRequest, code: "invalid_token"},
-		{name: "store error", body: `{"token":"boom"}`, err: errors.New("db down"), want: http.StatusInternalServerError, code: "email_verification_failed"},
+		{name: "another user's token", body: `{"token":"other-users-token"}`, want: http.StatusBadRequest, code: "invalid_token", expectCall: true},
+		{name: "store error", body: `{"token":"boom"}`, err: errors.New("db down"), want: http.StatusInternalServerError, code: "email_verification_failed", expectCall: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			var gotUserID int
 			account := &identityAccountService{
-				confirmEmailVerificationFn: func(context.Context, string) (int, string, error) {
+				confirmEmailVerificationForUserFn: func(_ context.Context, userID int, _ string) (int, string, error) {
+					gotUserID = userID
 					return tc.userID, tc.email, tc.err
 				},
 			}
@@ -324,12 +353,15 @@ func TestEmailConfirmationEndpoint(t *testing.T) {
 			if got := decodeErrEnvelope(t, rec).Code; got != tc.code {
 				t.Fatalf("error code = %q, want %q", got, tc.code)
 			}
+			if tc.expectCall && gotUserID != 7 {
+				t.Fatalf("ConfirmEmailVerificationForUser userID = %d, want 7", gotUserID)
+			}
 		})
 	}
 
 	t.Run("requires JSON content type", func(t *testing.T) {
 		account := &identityAccountService{
-			confirmEmailVerificationFn: func(context.Context, string) (int, string, error) {
+			confirmEmailVerificationForUserFn: func(context.Context, int, string) (int, string, error) {
 				t.Fatal("service should not be called for a non-JSON request")
 				return 0, "", nil
 			},
@@ -421,28 +453,166 @@ func TestTOTPEndpoints(t *testing.T) {
 		}
 	})
 
-	t.Run("disables TOTP", func(t *testing.T) {
-		var gotUserID int
-		account := &identityAccountService{
-			disableTOTPFn: func(_ context.Context, userID int) error {
-				gotUserID = userID
-				return nil
-			},
-		}
-		rec := httptest.NewRecorder()
-		identityMux(user, account, false).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/disable", nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
-		}
-		if gotUserID != 7 {
-			t.Fatalf("DisableTOTP userID = %d, want 7", gotUserID)
-		}
-		data := decodeEnvelope[struct {
-			TOTPEnabled bool `json:"totp_enabled"`
-		}](t, rec)
-		if data.TOTPEnabled {
-			t.Fatal("totp_enabled = true, want false")
-		}
+	t.Run("requires the current password to disable TOTP", func(t *testing.T) {
+		t.Run("missing password", func(t *testing.T) {
+			account := &identityAccountService{
+				disableTOTPWithPasswordFn: func(context.Context, int, string) error {
+					t.Fatal("service should not be called without a current password")
+					return nil
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/disable", strings.NewReader(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			identityMux(user, account, false).ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := decodeErrEnvelope(t, rec).Code; got != "invalid_password" {
+				t.Fatalf("error code = %q, want invalid_password", got)
+			}
+		})
+
+		t.Run("wrong password", func(t *testing.T) {
+			var gotUserID int
+			var gotPassword string
+			account := &identityAccountService{
+				disableTOTPWithPasswordFn: func(_ context.Context, userID int, password string) error {
+					gotUserID, gotPassword = userID, password
+					return accountsvc.ErrInvalidPassword
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/disable", strings.NewReader(`{"current_password":"wrong"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			identityMux(user, account, false).ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := decodeErrEnvelope(t, rec).Code; got != "invalid_password" {
+				t.Fatalf("error code = %q, want invalid_password", got)
+			}
+			if gotUserID != 7 || gotPassword != "wrong" {
+				t.Fatalf("DisableTOTPWithPassword args = (%d, %q), want (7, wrong)", gotUserID, gotPassword)
+			}
+		})
+
+		t.Run("valid password", func(t *testing.T) {
+			var gotUserID int
+			var gotPassword string
+			account := &identityAccountService{
+				disableTOTPWithPasswordFn: func(_ context.Context, userID int, password string) error {
+					gotUserID, gotPassword = userID, password
+					return nil
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/disable", strings.NewReader(`{"current_password":"correct horse battery staple"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			identityMux(user, account, false).ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+			}
+			if gotUserID != 7 || gotPassword != "correct horse battery staple" {
+				t.Fatalf("DisableTOTPWithPassword args = (%d, %q), want (7, correct horse battery staple)", gotUserID, gotPassword)
+			}
+			data := decodeEnvelope[struct {
+				TOTPEnabled bool `json:"totp_enabled"`
+			}](t, rec)
+			if data.TOTPEnabled {
+				t.Fatal("totp_enabled = true, want false")
+			}
+		})
+	})
+
+	t.Run("regenerates recovery codes with the current password", func(t *testing.T) {
+		t.Run("missing password", func(t *testing.T) {
+			account := &identityAccountService{
+				regenerateRecoveryCodesFn: func(context.Context, int, string) ([]string, error) {
+					t.Fatal("service should not be called without a current password")
+					return nil, nil
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/recovery-codes", strings.NewReader(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			identityMux(user, account, false).ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := decodeErrEnvelope(t, rec).Code; got != "invalid_password" {
+				t.Fatalf("error code = %q, want invalid_password", got)
+			}
+		})
+
+		t.Run("wrong password", func(t *testing.T) {
+			var gotUserID int
+			var gotPassword string
+			account := &identityAccountService{
+				regenerateRecoveryCodesFn: func(_ context.Context, userID int, password string) ([]string, error) {
+					gotUserID, gotPassword = userID, password
+					return nil, accountsvc.ErrInvalidPassword
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/recovery-codes", strings.NewReader(`{"current_password":"wrong"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			identityMux(user, account, false).ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := decodeErrEnvelope(t, rec).Code; got != "invalid_password" {
+				t.Fatalf("error code = %q, want invalid_password", got)
+			}
+			if gotUserID != 7 || gotPassword != "wrong" {
+				t.Fatalf("RegenerateRecoveryCodes args = (%d, %q), want (7, wrong)", gotUserID, gotPassword)
+			}
+		})
+
+		t.Run("TOTP not enabled", func(t *testing.T) {
+			account := &identityAccountService{
+				regenerateRecoveryCodesFn: func(context.Context, int, string) ([]string, error) {
+					return nil, accountsvc.ErrTOTPNotEnabled
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/recovery-codes", strings.NewReader(`{"current_password":"correct"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			identityMux(user, account, false).ServeHTTP(rec, req)
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("status = %d, want 409; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := decodeErrEnvelope(t, rec).Code; got != "totp_not_enabled" {
+				t.Fatalf("error code = %q, want totp_not_enabled", got)
+			}
+		})
+
+		t.Run("success", func(t *testing.T) {
+			var gotUserID int
+			var gotPassword string
+			account := &identityAccountService{
+				regenerateRecoveryCodesFn: func(_ context.Context, userID int, password string) ([]string, error) {
+					gotUserID, gotPassword = userID, password
+					return []string{"AAAA-BBBB", "CCCC-DDDD"}, nil
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/recovery-codes", strings.NewReader(`{"current_password":"correct horse battery staple"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			identityMux(user, account, false).ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+			}
+			if gotUserID != 7 || gotPassword != "correct horse battery staple" {
+				t.Fatalf("RegenerateRecoveryCodes args = (%d, %q), want (7, correct horse battery staple)", gotUserID, gotPassword)
+			}
+			data := decodeEnvelope[struct {
+				RecoveryCodes []string `json:"recovery_codes"`
+			}](t, rec)
+			if len(data.RecoveryCodes) != 2 || data.RecoveryCodes[0] != "AAAA-BBBB" || data.RecoveryCodes[1] != "CCCC-DDDD" {
+				t.Fatalf("recovery_codes = %v, want two regenerated codes", data.RecoveryCodes)
+			}
+		})
 	})
 }
 

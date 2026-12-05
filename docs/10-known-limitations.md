@@ -65,26 +65,25 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
 ## Identity
 
 - Email verification is bookkeeping, not access control. Unverified addresses
-  can sign in and use the account. `PATCH /api/v1/me` still changes the email
-  directly instead of going through `pending_email`, and it leaves existing
-  `email_verified_at` and pending-verification state untouched
-  (`account.UpdateProfile` and `db.Store.UpdateUser`).
+  can sign in and use the account. Changing the email through
+  `PATCH /api/v1/me` clears `email_verified_at` and pending-verification state,
+  so the account must verify the new address.
 - The verification API creates and consumes hashed, 24-hour tokens, but no
   email-delivery path is wired to it yet and the API response does not include
   the raw token. A caller therefore needs the token delivered out of band
   before `POST /api/v1/me/email/confirm` is usable.
-- Verification tokens are bearer credentials. Confirmation applies the change
-  to the token's user and only then returns that user's address, so a leaked
-  token can verify or change another account even when submitted from a
-  different signed-in session.
+- Confirmation is scoped to the signed-in account:
+  `POST /api/v1/me/email/confirm` only redeems a token that belongs to that
+  user, so a leaked token cannot verify or change another account from a
+  different session.
 - TOTP protects the HTML sign-in flows and `POST /api/v1/auth/login`, including
   one-time recovery codes. API password sign-in returns a short-lived
   `mfa_token` challenge and does not create a session until a TOTP or recovery
   code is verified.
-- TOTP setup and disable require only an authenticated session or API token.
-  They do not ask for the current password or a current TOTP code, so a stolen
-  session can change the second factor. There is no endpoint to list or
-  regenerate recovery codes without running setup and confirm again.
+- TOTP setup requires only an authenticated session or API token, but enabling
+  it requires a valid current TOTP code. Disabling TOTP and rotating recovery
+  codes both require the account's current password. There is still no endpoint
+  to list existing recovery codes; rotate them to get a fresh set.
 
 ## Operations
 
