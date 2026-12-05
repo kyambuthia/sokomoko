@@ -1274,6 +1274,19 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
 .service-card:hover {
   border-color: var(--line-strong);
 }
+.service-card__media {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--fill);
+  aspect-ratio: 4 / 3;
+}
+.service-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .service-card__head {
   display: flex;
   align-items: center;
@@ -1378,6 +1391,37 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
 .service-detail--preview {
   grid-template-columns: 1fr !important;
   max-width: 42rem;
+}
+.service-detail__media {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--fill);
+  aspect-ratio: 16 / 9;
+  max-height: 28rem;
+}
+.service-detail__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.service-image-card {
+  min-width: 0;
+}
+.service-image-card__preview {
+  max-width: min(100%, 24rem);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--fill);
+}
+.service-image-card__preview img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
 }
 .service-quick {
   display: flex;
