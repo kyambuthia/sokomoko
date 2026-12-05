@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"strconv"
@@ -118,6 +119,21 @@ func (h *Handler) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		dto.Resources = &items
 	}
 	writeData(w, http.StatusOK, dto)
+}
+func (h *Handler) serviceImage(w http.ResponseWriter, r *http.Request) {
+	w, ok := requireGetOrHead(w, r)
+	if !ok {
+		return
+	}
+	contentType, data, updatedAt, err := h.app.Directory.PublicImage(r.Context(), r.PathValue("slug"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "public, max-age=60, must-revalidate")
+	http.ServeContent(w, r, "service-image-"+r.PathValue("slug"), updatedAt, bytes.NewReader(data))
 }
 func (h *Handler) ownServices(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
