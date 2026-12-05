@@ -35,7 +35,7 @@
         <span class="strong">{{ money .TotalAmount }}</span>
       </div>
       <div class="row">
-        {{ if eq .Status "cancelled" }}<span class="badge badge-muted">{{ statusLabel .Status }}</span>{{ end }}
+        {{ if eq .Status "cancelled" }}<span class="badge badge-muted badge-status">{{ statusLabel .Status }}</span>{{ end }}
         <span class="badge badge-solid badge-status" data-badge="partner_status"><span class="sr-only">Partner status: </span>{{ statusLabel .PartnerStatus }}</span>
         <span class="badge badge-status" data-badge="delivery_status"><span class="sr-only">Delivery status: </span>{{ statusLabel .DeliveryStatus }}</span>
       </div>
