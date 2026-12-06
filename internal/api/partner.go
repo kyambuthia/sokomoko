@@ -563,6 +563,8 @@ func writeServiceResourceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "resource_not_found", "Service or resource not found")
 	case errors.Is(err, bookingsvc.ErrLastActiveResource):
 		writeError(w, http.StatusConflict, "last_active_resource", "A service must keep at least one active resource")
+	case errors.Is(err, bookingsvc.ErrDuplicateResource):
+		writeError(w, http.StatusConflict, "resource_exists", "A resource with that name already exists")
 	default:
 		writeError(w, http.StatusInternalServerError, "resource_unavailable", "Unable to process service resources")
 	}

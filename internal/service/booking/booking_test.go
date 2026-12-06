@@ -636,3 +636,26 @@ func TestUpdateResource(t *testing.T) {
 		t.Fatalf("UpdateResource resource invalid error = %v, want ErrInvalid", err)
 	}
 }
+
+func TestResourceWriteDuplicateNameErrors(t *testing.T) {
+	ctx := context.Background()
+	actor := &Actor{ID: 11, Role: domain.RolePartner}
+
+	svc := New(&mockBookingStore{
+		createServiceResourceFn: func(context.Context, int, int, string) (db.ServiceResource, error) {
+			return db.ServiceResource{}, db.ErrUniqueConstraint
+		},
+	})
+	if _, err := svc.CreateResource(ctx, actor, 5, "Chair"); !errors.Is(err, ErrDuplicateResource) {
+		t.Fatalf("CreateResource duplicate error = %v, want ErrDuplicateResource", err)
+	}
+
+	svc = New(&mockBookingStore{
+		updateServiceResourceFn: func(context.Context, int, int, int64, string, bool) (db.ServiceResource, error) {
+			return db.ServiceResource{}, db.ErrUniqueConstraint
+		},
+	})
+	if _, err := svc.UpdateResource(ctx, actor, 5, 2, "Chair", true); !errors.Is(err, ErrDuplicateResource) {
+		t.Fatalf("UpdateResource duplicate error = %v, want ErrDuplicateResource", err)
+	}
+}

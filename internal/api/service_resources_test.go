@@ -272,3 +272,43 @@ func TestPartnerServiceResources(t *testing.T) {
 		t.Fatalf("error code = %q; want last_active_resource", errBody.Code)
 	}
 }
+
+func TestPartnerServiceResourceDuplicateNameConflict(t *testing.T) {
+	h := &Handler{app: app.New(app.Dependencies{
+		Bookings: &stubServiceResourceBookingService{
+			createResourceFn: func(context.Context, *bookingsvc.Actor, int, string) (bookingsvc.ServiceResource, error) {
+				return bookingsvc.ServiceResource{}, bookingsvc.ErrDuplicateResource
+			},
+			updateResourceFn: func(context.Context, *bookingsvc.Actor, int, int64, string, bool) (bookingsvc.ServiceResource, error) {
+				return bookingsvc.ServiceResource{}, bookingsvc.ErrDuplicateResource
+			},
+		},
+	})}
+	partnerReq := func(method, target, body string) *http.Request {
+		req := httptest.NewRequest(method, target, strings.NewReader(body))
+		return req.WithContext(auth.WithUser(req.Context(), &auth.User{ID: 11, Role: domain.RolePartner}))
+	}
+
+	rec := httptest.NewRecorder()
+	req := partnerReq(http.MethodPost, apiPrefix+"/partner/services/3/resources", `{"name":"Chair"}`)
+	req.SetPathValue("id", "3")
+	h.partnerServiceResources(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("create duplicate status = %d; want 409: %s", rec.Code, rec.Body.String())
+	}
+	if errBody := decodeErrEnvelope(t, rec); errBody.Code != "resource_exists" || errBody.Message != "A resource with that name already exists" {
+		t.Fatalf("create duplicate error = %+v", errBody)
+	}
+
+	rec = httptest.NewRecorder()
+	req = partnerReq(http.MethodPatch, apiPrefix+"/partner/services/3/resources/7", `{"name":"Chair","active":true}`)
+	req.SetPathValue("id", "3")
+	req.SetPathValue("resourceID", "7")
+	h.partnerServiceResource(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("update duplicate status = %d; want 409: %s", rec.Code, rec.Body.String())
+	}
+	if errBody := decodeErrEnvelope(t, rec); errBody.Code != "resource_exists" || errBody.Message != "A resource with that name already exists" {
+		t.Fatalf("update duplicate error = %+v", errBody)
+	}
+}
