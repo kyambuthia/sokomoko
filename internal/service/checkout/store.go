@@ -19,6 +19,8 @@ type store interface {
 	ReserveCartForCheckout(ctx context.Context, userID int, reservationKey string, expiresAt time.Time) error
 	InvalidateCheckoutForCurrencyPrecision(ctx context.Context, userID int, token string) error
 	UpdateCheckoutDraft(ctx context.Context, userID int, token string, deliveryAddress string, paymentMethod string) (*db.Checkout, error)
+	ValidateDiscountCode(ctx context.Context, code string, subtotal money.Cents, now time.Time) (*db.DiscountCode, money.Cents, error)
+	UpdateCheckoutDiscount(ctx context.Context, userID int, token string, discountCode string, discountAmount, shippingFee, taxAmount, totalAmount money.Cents) (*db.Checkout, error)
 	UpsertCheckout(ctx context.Context, userID int, input db.CheckoutInput) (*db.Checkout, error)
 }
 

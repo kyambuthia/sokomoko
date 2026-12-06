@@ -21,6 +21,13 @@ var (
 	ErrInsufficientStock        = errors.New("insufficient stock")
 	ErrAmountOverflow           = money.ErrOverflow
 	ErrInvalidCurrencyPrecision = money.ErrInvalidCurrencyPrecision
+
+	ErrDiscountNotFound    = db.ErrDiscountNotFound
+	ErrDiscountInvalid     = db.ErrDiscountInvalid
+	ErrDiscountInactive    = db.ErrDiscountInactive
+	ErrDiscountExpired     = db.ErrDiscountExpired
+	ErrDiscountUsageLimit  = db.ErrDiscountUsageLimit
+	ErrDiscountMinSubtotal = db.ErrDiscountMinSubtotal
 )
 
 const (
@@ -61,11 +68,13 @@ type paymentService interface {
 }
 
 type Summary struct {
-	Currency    string
-	Subtotal    money.Cents
-	ShippingFee money.Cents
-	TaxAmount   money.Cents
-	Total       money.Cents
+	Currency       string
+	DiscountCode   string
+	DiscountAmount money.Cents
+	Subtotal       money.Cents
+	ShippingFee    money.Cents
+	TaxAmount      money.Cents
+	Total          money.Cents
 }
 
 type Item struct {
@@ -104,17 +113,31 @@ func newWithStore(store store, payments paymentService) *Service {
 // CalculateSummary prices a subtotal: flat shipping below the free-shipping
 // threshold plus estimated tax on the subtotal.
 func CalculateSummary(subtotal money.Cents, pricing Pricing) (Summary, error) {
+	return CalculateSummaryWithDiscount(subtotal, pricing, "", 0)
+}
+
+// CalculateSummaryWithDiscount prices a subtotal after a discount, applying
+// shipping and tax to the discounted subtotal.
+func CalculateSummaryWithDiscount(subtotal money.Cents, pricing Pricing, discountCode string, discount money.Cents) (Summary, error) {
 	if !subtotal.FitsCurrency(pricing.Currency) ||
+		!discount.FitsCurrency(pricing.Currency) ||
 		!pricing.ShippingFlat.FitsCurrency(pricing.Currency) ||
 		!pricing.FreeShippingThreshold.FitsCurrency(pricing.Currency) {
 		return Summary{}, ErrInvalidCurrencyPrecision
 	}
+	if discount < 0 || discount > subtotal {
+		return Summary{}, ErrDiscountInvalid
+	}
+	discountedSubtotal, err := subtotal.Add(-discount)
+	if err != nil {
+		return Summary{}, err
+	}
 	shipping := pricing.ShippingFlat
-	if subtotal == 0 || (pricing.FreeShippingThreshold > 0 && subtotal >= pricing.FreeShippingThreshold) {
+	if subtotal == 0 || (pricing.FreeShippingThreshold > 0 && discountedSubtotal >= pricing.FreeShippingThreshold) {
 		shipping = 0
 	}
-	tax := subtotal.MulBasisPointsForCurrency(pricing.TaxRateBP, pricing.Currency)
-	subtotalWithShipping, err := subtotal.Add(shipping)
+	tax := discountedSubtotal.MulBasisPointsForCurrency(pricing.TaxRateBP, pricing.Currency)
+	subtotalWithShipping, err := discountedSubtotal.Add(shipping)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -123,11 +146,13 @@ func CalculateSummary(subtotal money.Cents, pricing Pricing) (Summary, error) {
 		return Summary{}, err
 	}
 	return Summary{
-		Currency:    pricing.Currency,
-		Subtotal:    subtotal,
-		ShippingFee: shipping,
-		TaxAmount:   tax,
-		Total:       total,
+		Currency:       pricing.Currency,
+		DiscountCode:   strings.TrimSpace(discountCode),
+		DiscountAmount: discount,
+		Subtotal:       subtotal,
+		ShippingFee:    shipping,
+		TaxAmount:      tax,
+		Total:          total,
 	}, nil
 }
 
@@ -183,6 +208,56 @@ func (s *Service) SaveDraft(ctx context.Context, userID int, checkoutToken strin
 		return PageState{Token: key}, err
 	}
 	return mapPageState(record), nil
+}
+
+// ApplyDiscount validates a code against the open checkout and re-prices its
+// totals. An empty code clears the applied discount.
+func (s *Service) ApplyDiscount(ctx context.Context, userID int, checkoutToken string, rawCode string) (PageState, error) {
+	key := strings.TrimSpace(checkoutToken)
+	if key == "" {
+		state, err := s.PreparedCheckout(ctx, userID, "")
+		if err != nil {
+			return state, err
+		}
+		key = state.Token
+	}
+
+	record, err := s.ensureOpen(ctx, userID, key)
+	if err != nil {
+		return PageState{}, mapStoreError(err)
+	}
+
+	settings, err := s.store.GetCommerceSettings(ctx)
+	if err != nil {
+		return PageState{}, mapStoreError(err)
+	}
+	pricing := pricingFrom(settings)
+
+	rawCode = strings.TrimSpace(rawCode)
+	if rawCode == "" {
+		summary, err := CalculateSummaryWithDiscount(record.SubtotalAmount, pricing, "", 0)
+		if err != nil {
+			return PageState{}, err
+		}
+		updated, err := s.store.UpdateCheckoutDiscount(ctx, userID, record.Token, "",
+			summary.DiscountAmount, summary.ShippingFee, summary.TaxAmount, summary.Total)
+		if err != nil {
+			return PageState{}, mapStoreError(err)
+		}
+		return mapPageState(updated), nil
+	}
+
+	discount, amount, err := s.store.ValidateDiscountCode(ctx, rawCode, record.SubtotalAmount, s.now())
+	if err != nil {
+		return PageState{}, mapStoreError(err)
+	}
+	summary, err := CalculateSummaryWithDiscount(record.SubtotalAmount, pricing, discount.Code, amount)
+	if err != nil {
+		return PageState{}, err
+	}
+	updated, err := s.store.UpdateCheckoutDiscount(ctx, userID, record.Token, summary.DiscountCode,
+		summary.DiscountAmount, summary.ShippingFee, summary.TaxAmount, summary.Total)
+	return mapPageState(updated), mapStoreError(err)
 }
 
 // Prepare reserves stock for the cart under reservationKey and snapshots the
@@ -361,6 +436,7 @@ func (s *Service) ensureOpen(ctx context.Context, userID int, key string) (*db.C
 func checkoutFitsCurrency(checkout *db.Checkout) bool {
 	if checkout == nil ||
 		!checkout.SubtotalAmount.FitsCurrency(checkout.Currency) ||
+		!checkout.DiscountAmount.FitsCurrency(checkout.Currency) ||
 		!checkout.ShippingFee.FitsCurrency(checkout.Currency) ||
 		!checkout.TaxAmount.FitsCurrency(checkout.Currency) ||
 		!checkout.TotalAmount.FitsCurrency(checkout.Currency) {
@@ -395,6 +471,18 @@ func mapStoreError(err error) error {
 		return ErrDeliveryAddress
 	case errors.Is(err, db.ErrInsufficientStock):
 		return ErrInsufficientStock
+	case errors.Is(err, db.ErrDiscountNotFound):
+		return ErrDiscountNotFound
+	case errors.Is(err, db.ErrDiscountInvalid):
+		return ErrDiscountInvalid
+	case errors.Is(err, db.ErrDiscountInactive):
+		return ErrDiscountInactive
+	case errors.Is(err, db.ErrDiscountExpired):
+		return ErrDiscountExpired
+	case errors.Is(err, db.ErrDiscountUsageLimit):
+		return ErrDiscountUsageLimit
+	case errors.Is(err, db.ErrDiscountMinSubtotal):
+		return ErrDiscountMinSubtotal
 	default:
 		return err
 	}
@@ -405,19 +493,25 @@ func summaryFromCheckout(checkout *db.Checkout) Summary {
 		return Summary{}
 	}
 	return Summary{
-		Currency:    checkout.Currency,
-		Subtotal:    checkout.SubtotalAmount,
-		ShippingFee: checkout.ShippingFee,
-		TaxAmount:   checkout.TaxAmount,
-		Total:       checkout.TotalAmount,
+		Currency:       checkout.Currency,
+		DiscountCode:   checkout.DiscountCode,
+		DiscountAmount: checkout.DiscountAmount,
+		Subtotal:       checkout.SubtotalAmount,
+		ShippingFee:    checkout.ShippingFee,
+		TaxAmount:      checkout.TaxAmount,
+		Total:          checkout.TotalAmount,
 	}
 }
 
 func summaryFromPlacement(placement db.CheckoutPlacement) Summary {
 	return Summary{
-		Currency: placement.Currency, Subtotal: placement.Subtotal,
-		ShippingFee: placement.ShippingFee, TaxAmount: placement.TaxAmount,
-		Total: placement.TotalAmount,
+		Currency:       placement.Currency,
+		DiscountCode:   placement.DiscountCode,
+		DiscountAmount: placement.DiscountAmount,
+		Subtotal:       placement.Subtotal,
+		ShippingFee:    placement.ShippingFee,
+		TaxAmount:      placement.TaxAmount,
+		Total:          placement.TotalAmount,
 	}
 }
 
