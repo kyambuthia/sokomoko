@@ -24,22 +24,25 @@ func (s *sitemapCatalogStub) AllProducts(context.Context) ([]catalogsvc.Product,
 
 type sitemapDirectoryStub struct {
 	app.DirectoryService
-	listings []directorysvc.ServiceListing
+	listings  []directorysvc.ServiceListing
+	gotFilter directorysvc.ServiceFilter
 }
 
-func (s *sitemapDirectoryStub) Browse(context.Context, directorysvc.ServiceFilter, int) ([]directorysvc.ServiceListing, int, error) {
+func (s *sitemapDirectoryStub) Browse(_ context.Context, filter directorysvc.ServiceFilter, _ int) ([]directorysvc.ServiceListing, int, error) {
+	s.gotFilter = filter
 	return s.listings, len(s.listings), nil
 }
 
 func TestSitemap_ReturnsValidXML(t *testing.T) {
+	directory := &sitemapDirectoryStub{
+		listings: []directorysvc.ServiceListing{{Slug: "demo-haircut"}},
+	}
 	a := app.New(app.Dependencies{
 		PublicBaseURL: "https://asiliano.online",
 		Catalog: &sitemapCatalogStub{
 			products: []catalogsvc.Product{{Slug: "ceramic-vase"}},
 		},
-		Directory: &sitemapDirectoryStub{
-			listings: []directorysvc.ServiceListing{{Slug: "demo-haircut"}},
-		},
+		Directory: directory,
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
@@ -75,5 +78,11 @@ func TestSitemap_ReturnsValidXML(t *testing.T) {
 		if !locs[want] {
 			t.Fatalf("missing %q in sitemap locs: %v", want, locs)
 		}
+	}
+	if directory.gotFilter.Limit > 50 {
+		t.Fatalf("service sitemap limit = %d; want <= 50", directory.gotFilter.Limit)
+	}
+	if !locs["https://asiliano.online/services/demo-haircut"] {
+		t.Fatalf("service URL missing from sitemap locs: %v", locs)
 	}
 }

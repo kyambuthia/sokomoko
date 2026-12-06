@@ -8,6 +8,7 @@
   </div>
   {{ if demoMode }}<p class="notice">Demo directory: these services are sample listings. No appointments, sales or payments are accepted.</p>{{ end }}
   {{ if .Filter.PartnerID }}<p class="notice">{{ icon "store" }}<span>Showing services from one business. <a href="/services">Browse all businesses</a></span></p>{{ end }}
+  {{ if .Notice }}<p class="notice notice-info" role="status">{{ icon "info" }}<span>{{ .Notice }}</span></p>{{ end }}
 
   <ui-service-location>
   <form action="/services" method="GET" class="service-search" role="search" aria-label="Find services">
@@ -41,7 +42,7 @@
       <summary class="btn btn-plain btn-sm">{{ icon "map-pin" }}Pick search area on map</summary>
       <div class="service-map__body">
         <p class="tiny muted">Tap or click the map to set a search centre, then choose a distance radius.</p>
-        <ui-osm-map lat="{{ if .Filter.Lat }}{{ formatCoord .Filter.Lat }}{{ else }}-1.286389{{ end }}" lng="{{ if .Filter.Lng }}{{ formatCoord .Filter.Lng }}{{ else }}36.817223{{ end }}" zoom="12"></ui-osm-map>
+        <ui-osm-map lat="{{ if .Filter.Lat }}{{ formatCoord .Filter.Lat }}{{ else if .MapLat }}{{ .MapLat }}{{ else }}-1.286389{{ end }}" lng="{{ if .Filter.Lng }}{{ formatCoord .Filter.Lng }}{{ else if .MapLng }}{{ .MapLng }}{{ else }}36.817223{{ end }}" zoom="12"></ui-osm-map>
         <div class="row"><button class="btn btn-secondary btn-sm" type="button" data-osm-clear data-clear-name>{{ icon "x" }}Clear map pin</button><span class="tiny muted" data-map-status role="status"></span></div>
       </div>
     </details>

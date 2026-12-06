@@ -17,22 +17,30 @@ type Geocoder interface {
 // LocalityGeocoder maps known public service areas to coarse locality centroids.
 type LocalityGeocoder struct{}
 
-var localityCentroids = map[string][2]float64{
-	"nairobi":    {-1.286389, 36.817223},
-	"cbd":        {-1.283333, 36.816667},
-	"westlands":  {-1.264700, 36.801900},
-	"kilimani":   {-1.289600, 36.783100},
-	"kileleshwa": {-1.281400, 36.776400},
-	"lavington":  {-1.279700, 36.766700},
-	"karen":      {-1.319200, 36.706900},
-	"langata":    {-1.366700, 36.733300},
-	"parklands":  {-1.263600, 36.818600},
-	"upper hill": {-1.298100, 36.816900},
-	"kasarani":   {-1.221900, 36.896900},
-	"mombasa":    {-4.043477, 39.668206},
-	"kisumu":     {-0.091702, 34.767956},
-	"nakuru":     {-0.303099, 36.080026},
-	"eldoret":    {0.514277, 35.269780},
+type localityCentroid struct {
+	name string
+	lat  float64
+	lng  float64
+}
+
+// Specific neighbourhoods must be checked before broader city names so
+// "Westlands, Nairobi" resolves to Westlands rather than Nairobi.
+var localityCentroids = []localityCentroid{
+	{name: "westlands", lat: -1.264700, lng: 36.801900},
+	{name: "kilimani", lat: -1.289600, lng: 36.783100},
+	{name: "kileleshwa", lat: -1.281400, lng: 36.776400},
+	{name: "lavington", lat: -1.279700, lng: 36.766700},
+	{name: "karen", lat: -1.319200, lng: 36.706900},
+	{name: "langata", lat: -1.366700, lng: 36.733300},
+	{name: "parklands", lat: -1.263600, lng: 36.818600},
+	{name: "upper hill", lat: -1.298100, lng: 36.816900},
+	{name: "kasarani", lat: -1.221900, lng: 36.896900},
+	{name: "cbd", lat: -1.283333, lng: 36.816667},
+	{name: "nairobi", lat: -1.286389, lng: 36.817223},
+	{name: "mombasa", lat: -4.043477, lng: 39.668206},
+	{name: "kisumu", lat: -0.091702, lng: 34.767956},
+	{name: "nakuru", lat: -0.303099, lng: 36.080026},
+	{name: "eldoret", lat: 0.514277, lng: 35.269780},
 }
 
 func (LocalityGeocoder) GeocodeLocality(_ context.Context, area string) (float64, float64, bool, error) {
@@ -40,12 +48,14 @@ func (LocalityGeocoder) GeocodeLocality(_ context.Context, area string) (float64
 	if normalized == "" {
 		return 0, 0, false, nil
 	}
-	if coords, ok := localityCentroids[normalized]; ok {
-		return coords[0], coords[1], true, nil
+	for _, locality := range localityCentroids {
+		if normalized == locality.name {
+			return locality.lat, locality.lng, true, nil
+		}
 	}
-	for name, coords := range localityCentroids {
-		if strings.Contains(normalized, name) {
-			return coords[0], coords[1], true, nil
+	for _, locality := range localityCentroids {
+		if strings.Contains(normalized, locality.name) {
+			return locality.lat, locality.lng, true, nil
 		}
 	}
 	return 0, 0, false, nil

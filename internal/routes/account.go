@@ -415,9 +415,10 @@ func AccountBookingCancel(a *app.App) http.HandlerFunc {
 			http.Error(w, "Invalid form", http.StatusBadRequest)
 			return
 		}
+		next := safeBookingCancelRedirect(r.FormValue("next"))
 		version, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("version")), 10, 64)
 		if err != nil || version <= 0 {
-			redirectWithFlash(w, r, "/account", "danger", "Reload your account before cancelling the appointment.")
+			redirectWithFlash(w, r, next, "danger", "Reload your account before cancelling the appointment.")
 			return
 		}
 		user := requestUserFromContext(r)
@@ -428,19 +429,29 @@ func AccountBookingCancel(a *app.App) http.HandlerFunc {
 		err = a.Bookings.Cancel(r.Context(), &bookingsvc.Actor{ID: user.ID, Role: user.Role}, id, version)
 		switch {
 		case err == nil:
-			redirectWithFlash(w, r, "/account", "success", "Appointment request cancelled.")
+			redirectWithFlash(w, r, next, "success", "Appointment request cancelled.")
 		case errors.Is(err, bookingsvc.ErrNotFound):
 			http.NotFound(w, r)
 		case errors.Is(err, bookingsvc.ErrVersionConflict):
-			redirectWithFlash(w, r, "/account", "danger", "This appointment changed. Reload the page before cancelling it.")
+			redirectWithFlash(w, r, next, "danger", "This appointment changed. Reload the page before cancelling it.")
 		case errors.Is(err, bookingsvc.ErrInvalidState):
-			redirectWithFlash(w, r, "/account", "danger", "This appointment can no longer be cancelled here.")
+			redirectWithFlash(w, r, next, "danger", "This appointment can no longer be cancelled here.")
 		case errors.Is(err, bookingsvc.ErrForbidden):
 			http.Error(w, "Forbidden", http.StatusForbidden)
 		default:
 			slog.ErrorContext(r.Context(), "cancel service booking", "error", err)
 			serverError(w, r)
 		}
+	}
+}
+
+// safeBookingCancelRedirect keeps cancellation returns on known account pages.
+func safeBookingCancelRedirect(raw string) string {
+	switch strings.TrimSpace(raw) {
+	case "/account/service-bookings", "/account":
+		return strings.TrimSpace(raw)
+	default:
+		return "/account/service-bookings"
 	}
 }
 

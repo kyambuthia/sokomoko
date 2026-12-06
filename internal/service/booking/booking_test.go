@@ -3,6 +3,7 @@ package booking
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ type mockBookingStore struct {
 	serviceBookingIntervalsFn            func(context.Context, int, time.Time, time.Time) ([]db.ServiceBookingInterval, error)
 	serviceBookingIntervalsForResourceFn func(context.Context, int, int64, time.Time, time.Time) ([]db.ServiceBookingInterval, error)
 	listServiceResourcesFn               func(context.Context, int, bool) ([]db.ServiceResource, error)
+	listServiceResourcesForPartnerFn     func(context.Context, int, int, bool) ([]db.ServiceResource, error)
 	createServiceResourceFn              func(context.Context, int, int, string) (db.ServiceResource, error)
 	updateServiceResourceFn              func(context.Context, int, int, int64, string, bool) (db.ServiceResource, error)
 }
@@ -101,6 +103,13 @@ func (m *mockBookingStore) ListServiceResources(ctx context.Context, listingID i
 	return nil, nil
 }
 
+func (m *mockBookingStore) ListServiceResourcesForPartner(ctx context.Context, partnerID, listingID int, includeInactive bool) ([]db.ServiceResource, error) {
+	if m.listServiceResourcesForPartnerFn != nil {
+		return m.listServiceResourcesForPartnerFn(ctx, partnerID, listingID, includeInactive)
+	}
+	return nil, nil
+}
+
 func (m *mockBookingStore) CreateServiceResource(ctx context.Context, partnerID, listingID int, name string) (db.ServiceResource, error) {
 	if m.createServiceResourceFn != nil {
 		return m.createServiceResourceFn(ctx, partnerID, listingID, name)
@@ -160,6 +169,11 @@ func TestRequestValidation(t *testing.T) {
 		}
 		if _, err := svc.Request(ctx, actor, "haircut", "2026-12-01T10:00", 1, "  valid-idempotency-key-12345  "); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("expected ErrInvalid for untrimmed idempotency key, got %v", err)
+		}
+		// Rune count, not byte count, must match PostgreSQL char_length: eight
+		// multibyte runes are 16+ bytes but still too short.
+		if _, err := svc.Request(ctx, actor, "haircut", "2026-12-01T10:00", 1, strings.Repeat("界", 8)); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("expected ErrInvalid for a key shorter than 16 runes, got %v", err)
 		}
 	})
 
@@ -402,6 +416,36 @@ func TestAvailabilityForResource(t *testing.T) {
 	if _, err := svc.AvailabilityForResource(ctx, "haircut", "2099-01-01", -1); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("negative resource ID error = %v, want ErrInvalid", err)
 	}
+
+	missingResourceSvc := New(&mockBookingStore{
+		publicServiceFn: func(context.Context, string) (*db.ServiceListing, error) {
+			return &db.ServiceListing{
+				ID: 5, Slug: "haircut", Version: 3, Timezone: "UTC",
+				DurationMinutes: 30, WeeklyHours: weeklyHours,
+			}, nil
+		},
+		serviceBookingIntervalsForResourceFn: func(context.Context, int, int64, time.Time, time.Time) ([]db.ServiceBookingInterval, error) {
+			return nil, db.ErrServiceNotFound
+		},
+	})
+	if _, err := missingResourceSvc.AvailabilityForResource(ctx, "haircut", "2099-01-01", 404); !errors.Is(err, domain.ErrServiceNotFound) {
+		t.Fatalf("missing resource error = %v, want ErrServiceNotFound", err)
+	}
+
+	inactiveResourceSvc := New(&mockBookingStore{
+		publicServiceFn: func(context.Context, string) (*db.ServiceListing, error) {
+			return &db.ServiceListing{
+				ID: 5, Slug: "haircut", Version: 3, Timezone: "UTC",
+				DurationMinutes: 30, WeeklyHours: weeklyHours,
+			}, nil
+		},
+		serviceBookingIntervalsForResourceFn: func(context.Context, int, int64, time.Time, time.Time) ([]db.ServiceBookingInterval, error) {
+			return nil, db.ErrServiceResourceInvalid
+		},
+	})
+	if _, err := inactiveResourceSvc.AvailabilityForResource(ctx, "haircut", "2099-01-01", 404); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("inactive resource error = %v, want ErrInvalid", err)
+	}
 }
 
 func TestRequestForResource(t *testing.T) {
@@ -490,6 +534,73 @@ func TestListResources(t *testing.T) {
 	}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("resources = %+v, want %+v", got, want)
+	}
+}
+
+func TestListResourcesForActor(t *testing.T) {
+	ctx := context.Background()
+	want := []db.ServiceResource{{ID: 1, ServiceListingID: 9, Name: "Chair 1", Active: true}}
+
+	for _, actor := range []*Actor{
+		nil,
+		{ID: 1, Role: domain.RoleUser},
+		{ID: 1, Role: domain.RoleCourier},
+		{ID: 0, Role: domain.RolePartner},
+	} {
+		svc := New(&mockBookingStore{
+			listServiceResourcesForPartnerFn: func(context.Context, int, int, bool) ([]db.ServiceResource, error) {
+				t.Fatal("store must not be called for a forbidden actor")
+				return nil, nil
+			},
+		})
+		if _, err := svc.ListResourcesForActor(ctx, actor, 9, true); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("actor %+v error = %v, want ErrForbidden", actor, err)
+		}
+	}
+
+	var gotPartnerID, gotListingID int
+	var gotIncludeInactive bool
+	svc := New(&mockBookingStore{
+		listServiceResourcesForPartnerFn: func(_ context.Context, partnerID, listingID int, includeInactive bool) ([]db.ServiceResource, error) {
+			gotPartnerID, gotListingID, gotIncludeInactive = partnerID, listingID, includeInactive
+			return want, nil
+		},
+	})
+	got, err := svc.ListResourcesForActor(ctx, &Actor{ID: 11, Role: domain.RolePartner, PartnerID: 7}, 9, true)
+	if err != nil {
+		t.Fatalf("ListResourcesForActor: %v", err)
+	}
+	if gotPartnerID != 7 || gotListingID != 9 || !gotIncludeInactive {
+		t.Fatalf("list args = partner %d listing %d includeInactive %v", gotPartnerID, gotListingID, gotIncludeInactive)
+	}
+	if len(got) != 1 || got[0].ID != want[0].ID {
+		t.Fatalf("resources = %+v, want %+v", got, want)
+	}
+
+	svc = New(&mockBookingStore{
+		listServiceResourcesForPartnerFn: func(context.Context, int, int, bool) ([]db.ServiceResource, error) {
+			return nil, db.ErrServiceNotFound
+		},
+	})
+	if _, err := svc.ListResourcesForActor(ctx, &Actor{ID: 11, Role: domain.RolePartner, PartnerID: 7}, 9, true); !errors.Is(err, domain.ErrServiceNotFound) {
+		t.Fatalf("foreign listing error = %v, want ErrServiceNotFound", err)
+	}
+
+	var gotAdminListingID int
+	adminSvc := New(&mockBookingStore{
+		listServiceResourcesFn: func(_ context.Context, listingID int, includeInactive bool) ([]db.ServiceResource, error) {
+			if !includeInactive {
+				t.Fatal("admin list should preserve includeInactive")
+			}
+			gotAdminListingID = listingID
+			return want, nil
+		},
+	})
+	if _, err := adminSvc.ListResourcesForActor(ctx, &Actor{ID: 12, Role: domain.RoleAdmin}, 9, true); err != nil {
+		t.Fatalf("admin ListResourcesForActor: %v", err)
+	}
+	if gotAdminListingID != 9 {
+		t.Fatalf("admin listing id = %d, want 9", gotAdminListingID)
 	}
 }
 

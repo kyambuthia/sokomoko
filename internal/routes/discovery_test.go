@@ -195,6 +195,103 @@ func TestServicesRendersSearchAreaMap(t *testing.T) {
 	}
 }
 
+func TestServicesDefaultsRadiusForExplicitCoordinates(t *testing.T) {
+	var gotFilter directorysvc.ServiceFilter
+	listing := discoveryTestListing()
+	a := &app.App{
+		Directory: &discoveryDirectoryStub{browseFn: func(_ context.Context, filter directorysvc.ServiceFilter, _ int) ([]directorysvc.ServiceListing, int, error) {
+			gotFilter = filter
+			return []directorysvc.ServiceListing{*listing}, 1, nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	rec := httptest.NewRecorder()
+	Services(a, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/services?lat=-1.286389&lng=36.817223", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	if gotFilter.Lat == nil || gotFilter.Lng == nil || gotFilter.RadiusKM != 10 {
+		t.Fatalf("filter = lat %v lng %v radius %v; want explicit coordinates and radius 10",
+			gotFilter.Lat, gotFilter.Lng, gotFilter.RadiusKM)
+	}
+}
+
+func TestServicesUnknownAreaWithRadiusRendersTextMatches(t *testing.T) {
+	var gotFilter directorysvc.ServiceFilter
+	listing := discoveryTestListing()
+	a := &app.App{
+		Directory: &discoveryDirectoryStub{browseFn: func(_ context.Context, filter directorysvc.ServiceFilter, _ int) ([]directorysvc.ServiceListing, int, error) {
+			gotFilter = filter
+			return []directorysvc.ServiceListing{*listing}, 1, nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	rec := httptest.NewRecorder()
+	Services(a, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/services?area=Atlantis&radius_km=5", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	if gotFilter.Area != "Atlantis" || gotFilter.RadiusKM != 0 {
+		t.Fatalf("filter area = %q radius = %v; want text area with radius dropped", gotFilter.Area, gotFilter.RadiusKM)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "We could not match that area to map coordinates; showing text matches instead.") {
+		t.Fatalf("services page missing unknown-area notice:\n%s", body)
+	}
+}
+
+func TestServicesResolvedAreaCentersMap(t *testing.T) {
+	listing := discoveryTestListing()
+	a := &app.App{
+		Directory: &discoveryDirectoryStub{browseFn: func(context.Context, directorysvc.ServiceFilter, int) ([]directorysvc.ServiceListing, int, error) {
+			return []directorysvc.ServiceListing{*listing}, 1, nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	rec := httptest.NewRecorder()
+	Services(a, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/services?area=Westlands", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `<ui-osm-map lat="-1.264700" lng="36.801900" zoom="12">`) {
+		t.Fatalf("services page did not center on Westlands:\n%s", body)
+	}
+}
+
+func TestServicesIgnoresRadiusForMobileAndRemote(t *testing.T) {
+	for _, mode := range []string{"mobile", "remote"} {
+		t.Run(mode, func(t *testing.T) {
+			var gotFilter directorysvc.ServiceFilter
+			listing := discoveryTestListing()
+			a := &app.App{
+				Directory: &discoveryDirectoryStub{browseFn: func(_ context.Context, filter directorysvc.ServiceFilter, _ int) ([]directorysvc.ServiceListing, int, error) {
+					gotFilter = filter
+					return []directorysvc.ServiceListing{*listing}, 1, nil
+				}},
+				Auth:      &stubServiceResourceAuth{},
+				Templates: serviceResourceTestTemplates(t),
+			}
+			rec := httptest.NewRecorder()
+			Services(a, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/services?delivery_mode="+mode+"&radius_km=5", nil))
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+			}
+			if gotFilter.DeliveryMode != mode || gotFilter.RadiusKM != 0 {
+				t.Fatalf("filter mode = %q radius = %v; want %s with radius dropped", gotFilter.DeliveryMode, gotFilter.RadiusKM, mode)
+			}
+			if body := rec.Body.String(); !strings.Contains(body, "Distance filtering applies to services at the business") {
+				t.Fatalf("services page missing mobile/remote radius notice:\n%s", body)
+			}
+		})
+	}
+}
+
 func TestPartnerServiceEditRendersCoordinatePicker(t *testing.T) {
 	lat, lng := -1.286389, 36.817223
 	listing := discoveryTestListing()

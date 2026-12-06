@@ -19,6 +19,7 @@ type stubServiceResourceBookingService struct {
 	availabilityForResourceFn func(context.Context, string, string, int64) (bookingsvc.Availability, error)
 	requestForResourceFn      func(context.Context, *bookingsvc.Actor, string, int, int64, string, string) (bookingsvc.ServiceBooking, error)
 	listResourcesFn           func(context.Context, int, bool) ([]bookingsvc.ServiceResource, error)
+	listResourcesForActorFn   func(context.Context, *bookingsvc.Actor, int, bool) ([]bookingsvc.ServiceResource, error)
 	createResourceFn          func(context.Context, *bookingsvc.Actor, int, string) (bookingsvc.ServiceResource, error)
 	updateResourceFn          func(context.Context, *bookingsvc.Actor, int, int64, string, bool) (bookingsvc.ServiceResource, error)
 }
@@ -32,6 +33,13 @@ func (s *stubServiceResourceBookingService) RequestForResource(ctx context.Conte
 }
 
 func (s *stubServiceResourceBookingService) ListResources(ctx context.Context, listingID int, includeInactive bool) ([]bookingsvc.ServiceResource, error) {
+	return s.listResourcesFn(ctx, listingID, includeInactive)
+}
+
+func (s *stubServiceResourceBookingService) ListResourcesForActor(ctx context.Context, actor *bookingsvc.Actor, listingID int, includeInactive bool) ([]bookingsvc.ServiceResource, error) {
+	if s.listResourcesForActorFn != nil {
+		return s.listResourcesForActorFn(ctx, actor, listingID, includeInactive)
+	}
 	return s.listResourcesFn(ctx, listingID, includeInactive)
 }
 
@@ -170,6 +178,7 @@ func TestPublicServiceResources(t *testing.T) {
 
 func TestPartnerServiceResources(t *testing.T) {
 	var gotListIncludeInactive bool
+	var gotListActor *bookingsvc.Actor
 	var gotCreate struct {
 		listingID int
 		name      string
@@ -183,7 +192,8 @@ func TestPartnerServiceResources(t *testing.T) {
 	updateErr := error(nil)
 	h := &Handler{app: app.New(app.Dependencies{
 		Bookings: &stubServiceResourceBookingService{
-			listResourcesFn: func(_ context.Context, listingID int, includeInactive bool) ([]bookingsvc.ServiceResource, error) {
+			listResourcesForActorFn: func(_ context.Context, actor *bookingsvc.Actor, listingID int, includeInactive bool) ([]bookingsvc.ServiceResource, error) {
+				gotListActor = actor
 				gotListIncludeInactive = includeInactive
 				return []bookingsvc.ServiceResource{
 					{ID: 7, Name: "Chair", Active: true},
@@ -224,6 +234,9 @@ func TestPartnerServiceResources(t *testing.T) {
 	}
 	if !gotListIncludeInactive {
 		t.Fatal("partner resource list should include inactive resources")
+	}
+	if gotListActor == nil || gotListActor.ID != 11 || gotListActor.Role != domain.RolePartner {
+		t.Fatalf("list actor = %+v; want partner 11", gotListActor)
 	}
 	listed := decodeEnvelope[struct {
 		Items []struct {
@@ -270,6 +283,56 @@ func TestPartnerServiceResources(t *testing.T) {
 	}
 	if errBody := decodeErrEnvelope(t, rec); errBody.Code != "last_active_resource" {
 		t.Fatalf("error code = %q; want last_active_resource", errBody.Code)
+	}
+}
+
+func TestPartnerServiceResourcesHidesForeignListing(t *testing.T) {
+	h := &Handler{app: app.New(app.Dependencies{
+		Bookings: &stubServiceResourceBookingService{
+			listResourcesForActorFn: func(context.Context, *bookingsvc.Actor, int, bool) ([]bookingsvc.ServiceResource, error) {
+				return nil, directorysvc.ErrServiceNotFound
+			},
+		},
+	})}
+	req := httptest.NewRequest(http.MethodGet, apiPrefix+"/partner/services/3/resources", nil)
+	req = req.WithContext(auth.WithUser(req.Context(), &auth.User{ID: 11, Role: domain.RolePartner}))
+	req.SetPathValue("id", "3")
+	rec := httptest.NewRecorder()
+	h.partnerServiceResources(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d; want 404: %s", rec.Code, rec.Body.String())
+	}
+	if errBody := decodeErrEnvelope(t, rec); errBody.Code != "resource_not_found" {
+		t.Fatalf("error code = %q; want resource_not_found", errBody.Code)
+	}
+}
+
+func TestPartnerServiceResourcePatchRejectsForeignListing(t *testing.T) {
+	updateCalled := false
+	h := &Handler{app: app.New(app.Dependencies{
+		Bookings: &stubServiceResourceBookingService{
+			listResourcesForActorFn: func(context.Context, *bookingsvc.Actor, int, bool) ([]bookingsvc.ServiceResource, error) {
+				return nil, directorysvc.ErrServiceNotFound
+			},
+			updateResourceFn: func(context.Context, *bookingsvc.Actor, int, int64, string, bool) (bookingsvc.ServiceResource, error) {
+				updateCalled = true
+				return bookingsvc.ServiceResource{}, nil
+			},
+		},
+	})}
+	req := httptest.NewRequest(http.MethodPatch, apiPrefix+"/partner/services/3/resources/7", strings.NewReader(`{"name":"Chair"}`))
+	req = req.WithContext(auth.WithUser(req.Context(), &auth.User{ID: 11, Role: domain.RolePartner}))
+	req.SetPathValue("id", "3")
+	req.SetPathValue("resourceID", "7")
+	rec := httptest.NewRecorder()
+	h.partnerServiceResource(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d; want 404: %s", rec.Code, rec.Body.String())
+	}
+	if updateCalled {
+		t.Fatal("UpdateResource called for a foreign listing")
 	}
 }
 

@@ -2,6 +2,7 @@ package db
 
 import (
 	"crypto/sha256"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,6 +77,35 @@ func TestServiceBookingLifecycle_RequestIntervalsConfirmAndComplete(t *testing.T
 	chatMust(t, err)
 	if total != 1 || len(items) != 1 || items[0].Status != "confirmed" {
 		t.Fatalf("partner bookings = %+v (total %d)", items, total)
+	}
+}
+
+func TestServiceBookingIdempotencyKeyLengthCountsRunes(t *testing.T) {
+	s := newTestStore(t)
+	_, owner, _ := chatShop(t, s)
+	buyer := mustCreateUser(t, s, RoleUser)
+	listing := mustPublishedBookableService(t, s, owner, "rune-idempotency")
+	slot := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Hour)
+
+	// Eight multibyte runes are 24 bytes, but PostgreSQL char_length() still
+	// sees eight characters and would reject the insert with a check violation.
+	_, err := s.RequestServiceBooking(t.Context(), buyer, listing.ID, listing.Version, slot, strings.Repeat("界", 8), testBookingHash("rune-short"))
+	chatWantError(t, err, ErrServiceBookingInvalidRequest)
+	_, err = s.ServiceBookingByIdempotency(t.Context(), buyer, strings.Repeat("界", 8), testBookingHash("rune-short"))
+	chatWantError(t, err, ErrServiceBookingInvalidRequest)
+
+	// Sixteen multibyte runes are valid in both Go and PostgreSQL regardless of
+	// their byte length.
+	key := strings.Repeat("界", 16)
+	booking, err := s.RequestServiceBooking(t.Context(), buyer, listing.ID, listing.Version, slot, key, testBookingHash("rune-long"))
+	chatMust(t, err)
+	if booking == nil || booking.ID <= 0 {
+		t.Fatalf("booking = %+v", booking)
+	}
+	replay, err := s.ServiceBookingByIdempotency(t.Context(), buyer, key, testBookingHash("rune-long"))
+	chatMust(t, err)
+	if replay == nil || replay.ID != booking.ID {
+		t.Fatalf("replay = %+v; want booking %d", replay, booking.ID)
 	}
 }
 

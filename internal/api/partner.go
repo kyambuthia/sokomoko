@@ -290,7 +290,7 @@ func (h *Handler) partnerServiceResources(w http.ResponseWriter, r *http.Request
 	}
 	switch r.Method {
 	case http.MethodGet:
-		resources, err := h.app.Bookings.ListResources(r.Context(), listingID, true)
+		resources, err := h.app.Bookings.ListResourcesForActor(r.Context(), bookingActor(r), listingID, true)
 		if err != nil {
 			writeServiceResourceError(w, err)
 			return
@@ -342,7 +342,7 @@ func (h *Handler) partnerServiceResource(w http.ResponseWriter, r *http.Request)
 
 	name, active := "", false
 	if patch.Name == nil || patch.Active == nil {
-		resources, err := h.app.Bookings.ListResources(r.Context(), listingID, true)
+		resources, err := h.app.Bookings.ListResourcesForActor(r.Context(), bookingActor(r), listingID, true)
 		if err != nil {
 			writeServiceResourceError(w, err)
 			return

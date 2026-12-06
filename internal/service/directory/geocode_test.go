@@ -42,6 +42,31 @@ func TestLocalityGeocoderAndPrivacyRules(t *testing.T) {
 	}
 }
 
+func TestLocalityGeocoderIsDeterministicAndPrefersNeighbourhoods(t *testing.T) {
+	g := LocalityGeocoder{}
+	cases := []struct {
+		area string
+		lat  float64
+		lng  float64
+	}{
+		{area: "Westlands, Nairobi", lat: -1.264700, lng: 36.801900},
+		{area: "westlands", lat: -1.264700, lng: 36.801900},
+		{area: "Kilimani, Nairobi", lat: -1.289600, lng: 36.783100},
+		{area: "Upper Hill, Nairobi", lat: -1.298100, lng: 36.816900},
+		{area: "Nairobi", lat: -1.286389, lng: 36.817223},
+		{area: "Mombasa", lat: -4.043477, lng: 39.668206},
+	}
+	for _, tc := range cases {
+		for attempt := 0; attempt < 100; attempt++ {
+			lat, lng, ok, err := g.GeocodeLocality(t.Context(), tc.area)
+			if err != nil || !ok || lat != tc.lat || lng != tc.lng {
+				t.Fatalf("GeocodeLocality(%q) = (%v, %v, %v, %v); want (%v, %v)",
+					tc.area, lat, lng, ok, err, tc.lat, tc.lng)
+			}
+		}
+	}
+}
+
 type captureBrowseStore struct {
 	gotFilter db.ServiceFilter
 }
@@ -97,5 +122,21 @@ func TestBrowseResolvesAreaCentroidWhenRadiusRequested(t *testing.T) {
 	in.PublicLat, in.PublicLng = &lat, &lng
 	if _, err := svc.Save(t.Context(), &Actor{ID: 1, Role: domain.RolePartner}, 0, in); err != nil {
 		t.Fatalf("Save failed: %v", err)
+	}
+}
+
+func TestBrowseKeepsUnknownAreaRadiusStrictForAPI(t *testing.T) {
+	store := &captureBrowseStore{}
+	svc := New(store)
+	_, _, err := svc.Browse(t.Context(), db.ServiceFilter{
+		Area:     "Atlantis",
+		RadiusKM: 5,
+		Limit:    20,
+	}, 1)
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Browse unknown area error = %v, want ErrInvalid", err)
+	}
+	if store.gotFilter.Limit != 0 {
+		t.Fatalf("store should not be called, got filter %+v", store.gotFilter)
 	}
 }

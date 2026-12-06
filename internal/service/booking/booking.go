@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata"
+	"unicode/utf8"
 
 	"github.com/kyambuthia/sokomoko/internal/db"
 	"github.com/kyambuthia/sokomoko/internal/domain"
@@ -34,8 +35,9 @@ var (
 )
 
 type Actor struct {
-	ID   int
-	Role string
+	ID        int
+	Role      string
+	PartnerID int
 }
 
 type store interface {
@@ -49,6 +51,10 @@ type store interface {
 
 type resourceLister interface {
 	ListServiceResources(context.Context, int, bool) ([]db.ServiceResource, error)
+}
+
+type partnerResourceLister interface {
+	ListServiceResourcesForPartner(context.Context, int, int, bool) ([]db.ServiceResource, error)
 }
 
 type resourceCreator interface {
@@ -207,7 +213,14 @@ func (s *Service) AvailabilityForResource(ctx context.Context, listingSlug, loca
 		busy, err = legacy.ServiceBookingIntervals(ctx, listing.ID, dayStart, dayEnd)
 	}
 	if err != nil {
-		return Availability{}, err
+		switch {
+		case errors.Is(err, db.ErrServiceNotFound):
+			return Availability{}, db.ErrServiceNotFound
+		case errors.Is(err, db.ErrServiceResourceInvalid):
+			return Availability{}, ErrInvalid
+		default:
+			return Availability{}, err
+		}
 	}
 	now := time.Now().UTC()
 	for wall := wallStart; wall.Before(wallEnd); wall = wall.Add(15 * time.Minute) {
@@ -274,8 +287,9 @@ func (s *Service) requestForResource(ctx context.Context, actor *Actor, listingS
 		return nil, ErrForbidden
 	}
 	key := strings.TrimSpace(idempotencyKey)
+	keyLength := utf8.RuneCountInString(key)
 	if !slug.ValidWithMaxLength(listingSlug, 160) || expectedListingVersion <= 0 ||
-		resourceID < 0 || key != idempotencyKey || len(key) < 16 || len(key) > 128 {
+		resourceID < 0 || key != idempotencyKey || keyLength < 16 || keyLength > 128 {
 		return nil, ErrInvalid
 	}
 
@@ -351,6 +365,42 @@ func (s *Service) ListResources(ctx context.Context, listingID int, includeInact
 		return nil, errResourceStoreUnavailable
 	}
 	items, err := resources.ListServiceResources(ctx, listingID, includeInactive)
+	if errors.Is(err, db.ErrServiceResourceInvalid) {
+		return nil, ErrInvalid
+	}
+	return items, err
+}
+
+// ListResourcesForActor returns resources only for the caller's listing. A
+// partner must own the listing and still have an active partner account;
+// missing and foreign listings are indistinguishable.
+func (s *Service) ListResourcesForActor(ctx context.Context, actor *Actor, listingID int, includeInactive bool) ([]ServiceResource, error) {
+	if !validResourceActor(actor) || listingID <= 0 {
+		if !validResourceActor(actor) {
+			return nil, ErrForbidden
+		}
+		return nil, db.ErrServiceNotFound
+	}
+	if actor.Role != domain.RolePartner {
+		return s.ListResources(ctx, listingID, includeInactive)
+	}
+
+	partnerID := actor.PartnerID
+	if partnerID <= 0 {
+		var err error
+		partnerID, err = s.resourcePartnerID(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if partnerID <= 0 {
+		return nil, db.ErrServiceNotFound
+	}
+	resources, ok := s.store.(partnerResourceLister)
+	if !ok {
+		return nil, errResourceStoreUnavailable
+	}
+	items, err := resources.ListServiceResourcesForPartner(ctx, partnerID, listingID, includeInactive)
 	if errors.Is(err, db.ErrServiceResourceInvalid) {
 		return nil, ErrInvalid
 	}

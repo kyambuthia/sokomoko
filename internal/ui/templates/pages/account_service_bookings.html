@@ -35,6 +35,7 @@
         <form method="POST" action="/account/bookings/{{ .Booking.ID }}/cancel">
           {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
           <input type="hidden" name="version" value="{{ .Booking.Version }}">
+          <input type="hidden" name="next" value="/account/service-bookings">
           <button type="submit" class="btn btn-secondary btn-sm">Cancel appointment</button>
         </form>
       </ui-confirm>

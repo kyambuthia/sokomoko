@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kyambuthia/sokomoko/internal/domain"
 	"github.com/kyambuthia/sokomoko/internal/money"
@@ -65,8 +66,9 @@ func (s *Store) RequestServiceBooking(ctx context.Context, customerID, listingID
 // active resource when resourceID is non-positive.
 func (s *Store) RequestServiceBookingForResource(ctx context.Context, listingID int, resourceID int64, customerID, expectedListingVersion int, startsAtUTC time.Time, idempotencyKey string, requestHash []byte) (*ServiceBooking, error) {
 	key := strings.TrimSpace(idempotencyKey)
+	keyLength := utf8.RuneCountInString(key)
 	if customerID <= 0 || listingID <= 0 || expectedListingVersion <= 0 ||
-		key != idempotencyKey || len(key) < 16 || len(key) > 128 ||
+		key != idempotencyKey || keyLength < 16 || keyLength > 128 ||
 		len(requestHash) != 32 || startsAtUTC.IsZero() ||
 		startsAtUTC.Second() != 0 || startsAtUTC.Nanosecond() != 0 {
 		return nil, ErrServiceBookingInvalidRequest

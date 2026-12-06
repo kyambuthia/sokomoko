@@ -6,12 +6,14 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"unicode/utf8"
 )
 
 // ServiceBookingByIdempotency looks up a committed request before the caller
 // reads mutable listing details, preserving retries after a listing edit.
 func (s *Store) ServiceBookingByIdempotency(ctx context.Context, customerID int, key string, requestHash []byte) (*ServiceBooking, error) {
-	if customerID <= 0 || key != strings.TrimSpace(key) || len(key) < 16 || len(key) > 128 || len(requestHash) != 32 {
+	keyLength := utf8.RuneCountInString(key)
+	if customerID <= 0 || key != strings.TrimSpace(key) || keyLength < 16 || keyLength > 128 || len(requestHash) != 32 {
 		return nil, ErrServiceBookingInvalidRequest
 	}
 	ctx, cancel := s.queryContext(ctx)

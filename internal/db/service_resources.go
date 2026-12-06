@@ -68,6 +68,36 @@ func lockServiceListingForResourceTx(ctx context.Context, tx *sql.Tx, partnerID,
 
 // ListServiceResources returns a listing's resources in stable display order.
 func (s *Store) ListServiceResources(ctx context.Context, listingID int, includeInactive bool) ([]ServiceResource, error) {
+	return s.listServiceResources(ctx, listingID, includeInactive)
+}
+
+// ListServiceResourcesForPartner returns resources only when the listing
+// belongs to the active partner. Missing, foreign and suspended listings all
+// return ErrServiceNotFound so callers cannot distinguish another tenant.
+func (s *Store) ListServiceResourcesForPartner(ctx context.Context, partnerID, listingID int, includeInactive bool) ([]ServiceResource, error) {
+	if partnerID <= 0 || listingID <= 0 {
+		return nil, ErrServiceNotFound
+	}
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+
+	var id int
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT s.id FROM service_listings s
+		 JOIN partners p ON p.id=s.partner_id
+		 WHERE s.id=$1 AND s.partner_id=$2 AND p.status='active'`,
+		listingID, partnerID,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrServiceNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.listServiceResources(ctx, listingID, includeInactive)
+}
+
+func (s *Store) listServiceResources(ctx context.Context, listingID int, includeInactive bool) ([]ServiceResource, error) {
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()
 

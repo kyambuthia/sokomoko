@@ -85,7 +85,7 @@ func PartnerServiceResourceUpdate(a *app.App) http.HandlerFunc {
 		}
 		name := strings.TrimSpace(r.FormValue("name"))
 		action := strings.TrimSpace(r.FormValue("action"))
-		active, activeErr := serviceResourceActive(r.Context(), a, listingID, resourceID, action, r.FormValue("active"))
+		active, activeErr := serviceResourceActive(r.Context(), a, actor, listingID, resourceID, action, r.FormValue("active"))
 		if errors.Is(activeErr, directorysvc.ErrServiceNotFound) {
 			NotFound(w, r)
 			return
@@ -147,7 +147,7 @@ func serviceEditPath(listingID int) string {
 	return "/services/" + strconv.Itoa(listingID) + "/edit"
 }
 
-func serviceResourceActive(ctx context.Context, a *app.App, listingID int, resourceID int64, action, rawActive string) (bool, error) {
+func serviceResourceActive(ctx context.Context, a *app.App, actor *bookingsvc.Actor, listingID int, resourceID int64, action, rawActive string) (bool, error) {
 	switch strings.ToLower(action) {
 	case "deactivate", "disable", "off":
 		return false, nil
@@ -165,7 +165,7 @@ func serviceResourceActive(ctx context.Context, a *app.App, listingID int, resou
 		}
 	}
 	// A form that only submits a name preserves the current active state.
-	resources, err := a.Bookings.ListResources(ctx, listingID, true)
+	resources, err := a.Bookings.ListResourcesForActor(ctx, actor, listingID, true)
 	if err != nil {
 		return false, err
 	}

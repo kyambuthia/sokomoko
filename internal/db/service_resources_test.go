@@ -71,6 +71,31 @@ func TestServiceResourcesLifecycleAndOwnership(t *testing.T) {
 	chatWantError(t, err, ErrServiceResourceInvalid)
 }
 
+func TestListServiceResourcesForPartnerScopesTenant(t *testing.T) {
+	s := newTestStore(t)
+	partner, owner, _ := chatShop(t, s)
+	otherPartner, _, _ := chatShop(t, s)
+	listing := mustPublishedBookableService(t, s, owner, "resource-tenant")
+
+	resources, err := s.ListServiceResourcesForPartner(t.Context(), partner, listing.ID, true)
+	chatMust(t, err)
+	if len(resources) != 1 || resources[0].ServiceListingID != listing.ID {
+		t.Fatalf("partner resources = %+v", resources)
+	}
+
+	_, err = s.ListServiceResourcesForPartner(t.Context(), otherPartner, listing.ID, true)
+	chatWantError(t, err, ErrServiceNotFound)
+
+	_, err = s.ListServiceResourcesForPartner(t.Context(), partner, 0, true)
+	chatWantError(t, err, ErrServiceNotFound)
+
+	if _, err := s.DB.Exec(`UPDATE partners SET status='suspended' WHERE id=$1`, partner); err != nil {
+		t.Fatalf("suspend partner: %v", err)
+	}
+	_, err = s.ListServiceResourcesForPartner(t.Context(), partner, listing.ID, true)
+	chatWantError(t, err, ErrServiceNotFound)
+}
+
 func TestServiceResourcesAllowConcurrentBookingsOnDifferentResources(t *testing.T) {
 	s := newTestStore(t)
 	partner, owner, _ := chatShop(t, s)
@@ -198,4 +223,38 @@ func TestServiceBookingIntervalsForResourceIsolatesResources(t *testing.T) {
 	if len(defaultIntervals) != 1 || !defaultIntervals[0].StartsAt.Equal(firstSlot) {
 		t.Fatalf("default resource intervals = %+v", defaultIntervals)
 	}
+}
+
+func TestServiceBookingIntervalsForResourceValidatesOwnershipAndActiveState(t *testing.T) {
+	s := newTestStore(t)
+	partner, owner, _ := chatShop(t, s)
+	listing := mustPublishedBookableService(t, s, owner, "resource-interval-validation")
+	resources, err := s.ListServiceResources(t.Context(), listing.ID, false)
+	chatMust(t, err)
+	first := resources[0]
+	second, err := s.CreateServiceResource(t.Context(), partner, listing.ID, "Chair 2")
+	chatMust(t, err)
+	third, err := s.CreateServiceResource(t.Context(), partner, listing.ID, "Chair 3")
+	chatMust(t, err)
+
+	from := time.Now().UTC().Add(24 * time.Hour)
+	to := from.Add(2 * time.Hour)
+	_, err = s.ServiceBookingIntervalsForResource(t.Context(), listing.ID, 1<<30, from, to)
+	chatWantError(t, err, ErrServiceNotFound)
+
+	otherListing := mustPublishedBookableService(t, s, owner, "resource-interval-other")
+	_, err = s.ServiceBookingIntervalsForResource(t.Context(), otherListing.ID, first.ID, from, to)
+	chatWantError(t, err, ErrServiceNotFound)
+
+	if _, err := s.UpdateServiceResource(t.Context(), partner, listing.ID, second.ID, second.Name, false); err != nil {
+		t.Fatalf("deactivate second resource: %v", err)
+	}
+	_, err = s.ServiceBookingIntervalsForResource(t.Context(), listing.ID, second.ID, from, to)
+	chatWantError(t, err, ErrServiceResourceInvalid)
+
+	if third.ID <= 0 || !third.Active {
+		t.Fatalf("third resource = %+v", third)
+	}
+	_, err = s.ServiceBookingIntervalsForResource(t.Context(), listing.ID, third.ID, from, to)
+	chatMust(t, err)
 }
