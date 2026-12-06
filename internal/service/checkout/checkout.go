@@ -213,6 +213,11 @@ func (s *Service) SaveDraft(ctx context.Context, userID int, checkoutToken strin
 // ApplyDiscount validates a code against the open checkout and re-prices its
 // totals. An empty code clears the applied discount.
 func (s *Service) ApplyDiscount(ctx context.Context, userID int, checkoutToken string, rawCode string) (PageState, error) {
+	rawCode = strings.TrimSpace(rawCode)
+	if rawCode != "" && !db.IsValidDiscountCode(rawCode) {
+		return PageState{}, ErrDiscountInvalid
+	}
+
 	key := strings.TrimSpace(checkoutToken)
 	if key == "" {
 		state, err := s.PreparedCheckout(ctx, userID, "")
@@ -233,7 +238,6 @@ func (s *Service) ApplyDiscount(ctx context.Context, userID int, checkoutToken s
 	}
 	pricing := pricingFrom(settings)
 
-	rawCode = strings.TrimSpace(rawCode)
 	if rawCode == "" {
 		summary, err := CalculateSummaryWithDiscount(record.SubtotalAmount, pricing, "", 0)
 		if err != nil {
@@ -348,6 +352,17 @@ func (s *Service) prepareOnce(ctx context.Context, userID int, reservationKey st
 // idempotencyKey. Replaying a key that already produced an order returns that
 // order instead of creating another.
 func (s *Service) CheckoutWithPayment(ctx context.Context, userID int, deliveryAddress, paymentMethod, idempotencyKey string) (int64, Summary, error) {
+	key := strings.TrimSpace(idempotencyKey)
+	if key != "" {
+		existing, err := s.store.GetCheckoutPlacementByIdempotency(ctx, userID, key)
+		if err != nil {
+			return 0, Summary{}, err
+		}
+		if existing != nil {
+			return existing.OrderID, summaryFromPlacement(*existing), nil
+		}
+	}
+
 	address := strings.TrimSpace(deliveryAddress)
 	if address == "" {
 		return 0, Summary{}, ErrDeliveryAddress
@@ -362,16 +377,7 @@ func (s *Service) CheckoutWithPayment(ctx context.Context, userID int, deliveryA
 		return 0, Summary{}, ErrInvalidPaymentMethod
 	}
 
-	key := strings.TrimSpace(idempotencyKey)
-	if key != "" {
-		existing, err := s.store.GetCheckoutPlacementByIdempotency(ctx, userID, key)
-		if err != nil {
-			return 0, Summary{}, err
-		}
-		if existing != nil {
-			return existing.OrderID, summaryFromPlacement(*existing), nil
-		}
-	} else {
+	if key == "" {
 		generated, err := s.payments.GenerateIdempotencyKey()
 		if err != nil {
 			return 0, Summary{}, err

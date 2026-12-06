@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/kyambuthia/sokomoko/internal/money"
 )
@@ -25,6 +25,8 @@ var (
 	ErrDiscountUsageLimit  = errors.New("discount code usage limit reached")
 	ErrDiscountMinSubtotal = errors.New("discount code minimum subtotal not met")
 )
+
+var discountCodePattern = regexp.MustCompile(`^[A-Z0-9_-]{2,40}$`)
 
 // DiscountCode is a percent or fixed-cent promotion. AmountValue is a whole
 // percentage for percent codes and cents for fixed codes.
@@ -49,6 +51,13 @@ const discountCodeColumns = `id, code, kind, amount_value, min_subtotal_cents,
 // lookups and storage share one canonical representation.
 func NormalizeDiscountCode(raw string) string {
 	return strings.ToUpper(strings.TrimSpace(raw))
+}
+
+// IsValidDiscountCode reports whether raw is a well-formed promotion code
+// after normalization. Malformed codes are rejected before database lookups so
+// callers can distinguish bad input from an unknown code.
+func IsValidDiscountCode(raw string) bool {
+	return discountCodePattern.MatchString(NormalizeDiscountCode(raw))
 }
 
 // CalculateDiscount validates a code against the current order state and
@@ -95,7 +104,7 @@ func discountAmount(d DiscountCode, subtotal money.Cents) (money.Cents, error) {
 
 func validateDiscountCode(d DiscountCode) error {
 	code := NormalizeDiscountCode(d.Code)
-	if length := utf8.RuneCountInString(code); length < 2 || length > 40 {
+	if !IsValidDiscountCode(code) {
 		return ErrDiscountInvalid
 	}
 	if d.Kind != DiscountKindPercent && d.Kind != DiscountKindFixed {
@@ -234,6 +243,11 @@ func getDiscountCodeByCode(ctx context.Context, q querier, code string) (*Discou
 // ValidateDiscountCode loads a code and checks it against the order state
 // without consuming a use.
 func (s *Store) ValidateDiscountCode(ctx context.Context, code string, subtotal money.Cents, now time.Time) (*DiscountCode, money.Cents, error) {
+	code = NormalizeDiscountCode(code)
+	if code != "" && !IsValidDiscountCode(code) {
+		return nil, 0, ErrDiscountInvalid
+	}
+
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()
 

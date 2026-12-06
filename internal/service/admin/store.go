@@ -45,6 +45,7 @@ type store interface {
 	GetOrderReportData(ctx context.Context) (money.Cents, map[string]int, error)
 	GetTrafficSummary(ctx context.Context, now time.Time) (db.TrafficSummary, error)
 	GetUserByID(ctx context.Context, id int) (*db.User, error)
+	GetCommerceSettings(ctx context.Context) (db.CommerceSettings, error)
 	ListAllOrders(ctx context.Context) ([]db.Order, error)
 	ListAllOrdersPage(context.Context, int, int) ([]db.Order, int, error)
 	ListAdminOrdersPage(context.Context, db.AdminOrderFilter, int, int) ([]db.Order, int, error)

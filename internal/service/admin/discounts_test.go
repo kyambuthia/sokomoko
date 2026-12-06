@@ -23,6 +23,9 @@ type discountAuditCall struct {
 
 type discountStore struct {
 	store
+	settings     db.CommerceSettings
+	settingsErr  error
+	settingsCall int
 	codes        []db.DiscountCode
 	listErr      error
 	createInput  db.DiscountCode
@@ -35,6 +38,17 @@ type discountStore struct {
 	}
 	setErr error
 	audits []discountAuditCall
+}
+
+func (s *discountStore) GetCommerceSettings(context.Context) (db.CommerceSettings, error) {
+	s.settingsCall++
+	if s.settingsErr != nil {
+		return db.CommerceSettings{}, s.settingsErr
+	}
+	if s.settings.Currency == "" {
+		return db.CommerceSettings{Currency: "USD"}, nil
+	}
+	return s.settings, nil
 }
 
 func (s *discountStore) ListDiscountCodes(context.Context) ([]db.DiscountCode, error) {
@@ -158,6 +172,57 @@ func TestCreateDiscountCode(t *testing.T) {
 		}
 		if len(fake.audits) != 0 {
 			t.Fatalf("audit logged for failed create: %+v", fake.audits)
+		}
+	})
+
+	t.Run("rejects fractional amounts for zero-digit currency", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			input CreateDiscountCodeInput
+		}{
+			{
+				name:  "fractional fixed amount",
+				input: CreateDiscountCodeInput{Code: "SAVE10", Kind: db.DiscountKindFixed, AmountValue: 1050, Active: true},
+			},
+			{
+				name:  "fractional minimum subtotal",
+				input: CreateDiscountCodeInput{Code: "SAVE10", Kind: db.DiscountKindFixed, AmountValue: 1000, MinSubtotalCents: 150, Active: true},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				fake := &discountStore{settings: db.CommerceSettings{Currency: "UGX"}}
+				svc := newWithStore(fake)
+				if _, err := svc.CreateDiscountCode(t.Context(), admin, tc.input); !errors.Is(err, ErrDiscountInvalid) {
+					t.Fatalf("CreateDiscountCode(%+v) = %v, want ErrDiscountInvalid", tc.input, err)
+				}
+				if fake.createCalls != 0 || len(fake.audits) != 0 {
+					t.Fatalf("store called for currency-invalid input: calls=%d audits=%d", fake.createCalls, len(fake.audits))
+				}
+			})
+		}
+
+		fake := &discountStore{settings: db.CommerceSettings{Currency: "UGX"}}
+		svc := newWithStore(fake)
+		if _, err := svc.CreateDiscountCode(t.Context(), admin, CreateDiscountCodeInput{
+			Code: "SAVE10", Kind: db.DiscountKindFixed, AmountValue: 1000, MinSubtotalCents: 5000, Active: true,
+		}); err != nil {
+			t.Fatalf("whole-unit UGX discount error = %v", err)
+		}
+		if fake.createCalls != 1 {
+			t.Fatalf("create calls = %d, want 1", fake.createCalls)
+		}
+	})
+
+	t.Run("propagates commerce settings errors", func(t *testing.T) {
+		wantErr := errors.New("settings unavailable")
+		fake := &discountStore{settingsErr: wantErr}
+		svc := newWithStore(fake)
+		if _, err := svc.CreateDiscountCode(t.Context(), admin, valid); !errors.Is(err, wantErr) {
+			t.Fatalf("error = %v, want %v", err, wantErr)
+		}
+		if fake.createCalls != 0 {
+			t.Fatalf("create calls = %d, want 0", fake.createCalls)
 		}
 	})
 

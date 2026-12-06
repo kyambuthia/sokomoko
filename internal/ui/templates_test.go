@@ -17,6 +17,7 @@ func TestDemoBannerAndCredentials(t *testing.T) {
 		Username             string
 		Email                string
 		Next                 string
+		Registered           bool
 		SetupRequired        bool
 		PasswordResetEnabled bool
 	}
@@ -143,6 +144,92 @@ func TestDemoBannerAndCredentials(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestLoginShowsRegistrationConfirmation(t *testing.T) {
+	tmpls, err := ParseTemplatesWithDemo(false)
+	if err != nil {
+		t.Fatalf("ParseTemplatesWithDemo(false): %v", err)
+	}
+
+	var buf bytes.Buffer
+	if err := tmpls.Login.ExecuteTemplate(&buf, "root_template", struct {
+		Title                string
+		Username             string
+		Error                string
+		Next                 string
+		Registered           bool
+		CSRFToken            string
+		PasswordResetEnabled bool
+	}{
+		Title:      "Login",
+		Next:       "/cart",
+		Registered: true,
+	}); err != nil {
+		t.Fatalf("execute login: %v", err)
+	}
+
+	out := buf.String()
+	for _, want := range []string{
+		"Account created. Sign in to continue.",
+		`href="/signup?next=%2Fcart"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("login page missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestCartCapsQuantityInputAt99(t *testing.T) {
+	tmpls, err := ParseTemplatesWithDemo(false)
+	if err != nil {
+		t.Fatalf("ParseTemplatesWithDemo(false): %v", err)
+	}
+
+	type cartItem struct {
+		ProductID     int
+		ProductName   string
+		ProductSlug   string
+		ImageURL      string
+		UnitPrice     money.Cents
+		Quantity      int
+		StockQuantity int
+		LineTotal     money.Cents
+	}
+	type flash struct {
+		Kind    string
+		Message string
+	}
+	data := struct {
+		Items     []cartItem
+		Subtotal  money.Cents
+		ItemCount int
+		Flash     flash
+		CSRFToken string
+	}{
+		Items: []cartItem{
+			{ProductID: 1, ProductName: "Bulk item", ProductSlug: "bulk", Quantity: 100, StockQuantity: 150, UnitPrice: 100, LineTotal: 10000},
+			{ProductID: 2, ProductName: "Scarce item", ProductSlug: "scarce", Quantity: 3, StockQuantity: 7, UnitPrice: 100, LineTotal: 300},
+		},
+		Subtotal:  10300,
+		ItemCount: 103,
+	}
+
+	var buf bytes.Buffer
+	if err := tmpls.Cart.ExecuteTemplate(&buf, "main-area", data); err != nil {
+		t.Fatalf("execute cart: %v", err)
+	}
+
+	out := buf.String()
+	if !strings.Contains(out, `max="99"`) {
+		t.Fatalf("cart quantity max did not cap stock at 99:\n%s", out)
+	}
+	if !strings.Contains(out, `max="7"`) {
+		t.Fatalf("cart quantity max should keep lower stock:\n%s", out)
+	}
+	if strings.Contains(out, `max="150"`) {
+		t.Fatalf("cart quantity max exposed stock above 99:\n%s", out)
+	}
 }
 
 func TestFontPreloadUsesAssetHelper(t *testing.T) {

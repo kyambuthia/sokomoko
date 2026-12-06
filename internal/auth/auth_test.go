@@ -99,8 +99,8 @@ func TestSignUp(t *testing.T) {
 	if status := rr.Code; status != http.StatusFound {
 		t.Errorf("handler returned wrong status code: got %v want %v", status, http.StatusFound)
 	}
-	if location := rr.Header().Get("Location"); location != "/login" {
-		t.Errorf("handler returned wrong redirect location: got %v want %v", location, "/login")
+	if location := rr.Header().Get("Location"); location != "/login?registered=1" {
+		t.Errorf("handler returned wrong redirect location: got %v want %v", location, "/login?registered=1")
 	}
 
 	user, err := testStore.GetUserByUsername(t.Context(), "testuser1")
@@ -133,6 +133,47 @@ func TestSignUp(t *testing.T) {
 	if status := rr.Code; status != http.StatusBadRequest {
 		t.Errorf("handler returned wrong status code for missing fields: got %v want %v", status, http.StatusBadRequest)
 	}
+}
+
+func TestSignUp_PreservesSafeNextAfterRegistration(t *testing.T) {
+	clearUsersTable()
+
+	tmpl := template.New("signup.html")
+	template.Must(tmpl.Parse("{{define \"root_template\"}}Sign Up Page{{end}}"))
+
+	t.Run("safe next", func(t *testing.T) {
+		data := url.Values{}
+		data.Set("username", "testusernext")
+		data.Set("email", "testusernext@example.com")
+		data.Set("password", "password123")
+		data.Set("next", "/cart?from=signup")
+		req := httptest.NewRequest(http.MethodPost, "/signup", strings.NewReader(data.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+
+		newTestService(Config{}).SignUp(tmpl).ServeHTTP(rr, req)
+
+		if location := rr.Header().Get("Location"); location != "/login?registered=1&next=%2Fcart%3Ffrom%3Dsignup" {
+			t.Fatalf("location = %q, want registered login with next", location)
+		}
+	})
+
+	t.Run("unsafe next is dropped", func(t *testing.T) {
+		data := url.Values{}
+		data.Set("username", "testuserunsafe")
+		data.Set("email", "testuserunsafe@example.com")
+		data.Set("password", "password123")
+		data.Set("next", "//evil.example/steal")
+		req := httptest.NewRequest(http.MethodPost, "/signup", strings.NewReader(data.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+
+		newTestService(Config{}).SignUp(tmpl).ServeHTTP(rr, req)
+
+		if location := rr.Header().Get("Location"); location != "/login?registered=1" {
+			t.Fatalf("location = %q, want registered login without next", location)
+		}
+	})
 }
 
 func TestSignUp_InvalidUsername(t *testing.T) {

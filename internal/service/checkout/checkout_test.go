@@ -484,6 +484,40 @@ func TestCheckoutWithPayment_IdempotentReplayReturnsExistingOrder(t *testing.T) 
 	}
 }
 
+func TestCheckoutWithPayment_IdempotentReplaySkipsCurrentRequestValidation(t *testing.T) {
+	store := newFakeCheckoutStore(nil)
+	store.existingPlacement = &db.CheckoutPlacement{
+		OrderID:        77,
+		Currency:       "USD",
+		Subtotal:       2000,
+		ShippingFee:    650,
+		TaxAmount:      160,
+		TotalAmount:    2810,
+		DiscountCode:   "SAVE500",
+		DiscountAmount: 500,
+	}
+	placed := false
+	store.placeOrder = func(context.Context, int, string, string, string, db.PaymentRecordInput) (db.CheckoutPlacement, error) {
+		placed = true
+		return db.CheckoutPlacement{}, errors.New("should not place a replayed order")
+	}
+	svc := newWithStore(store, &fakePaymentService{supported: false})
+
+	orderID, summary, err := svc.CheckoutWithPayment(t.Context(), 7, "", "retired_method", "idem-key")
+	if err != nil {
+		t.Fatalf("replay error = %v", err)
+	}
+	if orderID != 77 {
+		t.Fatalf("order id = %d, want 77", orderID)
+	}
+	if summary.Total != 2810 || summary.DiscountCode != "SAVE500" || summary.DiscountAmount != 500 {
+		t.Fatalf("summary = %+v, want replay totals", summary)
+	}
+	if placed {
+		t.Fatal("replayed checkout attempted to place another order")
+	}
+}
+
 // Changing the cart after a checkout was prepared must not place an order for
 // the stale snapshot; the checkout is re-prepared from the current cart.
 func TestCheckoutWithPayment_RepricesAfterCartChange(t *testing.T) {
@@ -561,12 +595,13 @@ func TestCheckoutWithPayment_CompletedTokenCannotBeReused(t *testing.T) {
 }
 
 type fakeCheckoutStore struct {
-	settings         db.CommerceSettings
-	checkout         *db.Checkout
-	latest           *db.Checkout
-	validateDiscount func(ctx context.Context, code string, subtotal money.Cents, now time.Time) (*db.DiscountCode, money.Cents, error)
-	updateDiscount   func(ctx context.Context, userID int, token string, discountCode string, discountAmount, shippingFee, taxAmount, totalAmount money.Cents) (*db.Checkout, error)
-	placeOrder       func(ctx context.Context, userID int, checkoutToken string, deliveryAddress string, deliveryNotice string, payment db.PaymentRecordInput) (db.CheckoutPlacement, error)
+	settings          db.CommerceSettings
+	checkout          *db.Checkout
+	latest            *db.Checkout
+	existingPlacement *db.CheckoutPlacement
+	validateDiscount  func(ctx context.Context, code string, subtotal money.Cents, now time.Time) (*db.DiscountCode, money.Cents, error)
+	updateDiscount    func(ctx context.Context, userID int, token string, discountCode string, discountAmount, shippingFee, taxAmount, totalAmount money.Cents) (*db.Checkout, error)
+	placeOrder        func(ctx context.Context, userID int, checkoutToken string, deliveryAddress string, deliveryNotice string, payment db.PaymentRecordInput) (db.CheckoutPlacement, error)
 }
 
 func (f *fakeCheckoutStore) GetCommerceSettings(context.Context) (db.CommerceSettings, error) {
@@ -589,7 +624,7 @@ func (f *fakeCheckoutStore) GetLatestOpenCheckout(context.Context, int) (*db.Che
 }
 
 func (f *fakeCheckoutStore) GetCheckoutPlacementByIdempotency(context.Context, int, string) (*db.CheckoutPlacement, error) {
-	return nil, nil
+	return f.existingPlacement, nil
 }
 
 func (f *fakeCheckoutStore) PlaceOrderFromCheckoutWithPayment(ctx context.Context, userID int, checkoutToken string, deliveryAddress string, deliveryNotice string, payment db.PaymentRecordInput) (db.CheckoutPlacement, error) {
@@ -817,6 +852,29 @@ func TestApplyDiscount_ResolvesEmptyToken(t *testing.T) {
 	}
 	if state.Summary.DiscountCode != "SAVE500" || state.Summary.DiscountAmount != 500 {
 		t.Fatalf("summary discount = %q/%d, want SAVE500/500", state.Summary.DiscountCode, state.Summary.DiscountAmount)
+	}
+}
+
+func TestApplyDiscount_RejectsMalformedCodeBeforeLookup(t *testing.T) {
+	store := newFakeCheckoutStore(openTestCheckout("tok-malformed"))
+	validated := false
+	store.validateDiscount = func(context.Context, string, money.Cents, time.Time) (*db.DiscountCode, money.Cents, error) {
+		validated = true
+		return nil, 0, db.ErrDiscountNotFound
+	}
+	svc := newWithStore(store, &fakePaymentService{supported: true})
+
+	for _, code := range []string{"bad code!", "x", "CAFÉ"} {
+		state, err := svc.ApplyDiscount(t.Context(), 7, "tok-malformed", code)
+		if !errors.Is(err, ErrDiscountInvalid) {
+			t.Fatalf("ApplyDiscount(%q) error = %v, want ErrDiscountInvalid", code, err)
+		}
+		if state.Token != "" || len(state.Items) != 0 || state.Summary != (Summary{}) || !state.ExpiresAt.IsZero() {
+			t.Fatalf("ApplyDiscount(%q) state = %+v, want empty", code, state)
+		}
+	}
+	if validated {
+		t.Fatal("malformed code reached the store lookup")
 	}
 }
 
