@@ -47,6 +47,7 @@ type CatalogService interface {
 	Search(ctx context.Context, query string) ([]catalogsvc.Product, error)
 	SearchInCategory(ctx context.Context, query, category string) ([]catalogsvc.Product, error)
 	SearchPage(ctx context.Context, query, category string, page, limit int) ([]catalogsvc.Product, int, error)
+	SearchFilteredPage(ctx context.Context, filter catalogsvc.Filter, page, limit int) ([]catalogsvc.Product, int, error)
 	ProductCount(ctx context.Context, filter catalogsvc.Filter) (int, error)
 	ActiveStore(ctx context.Context, slug string) (*catalogsvc.Partner, error)
 	ActiveStores(ctx context.Context) ([]catalogsvc.Partner, error)

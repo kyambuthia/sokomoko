@@ -12,7 +12,10 @@ import (
 	"github.com/kyambuthia/sokomoko/internal/ui"
 )
 
-var ErrInvalidProductSlug = errors.New("invalid product slug")
+var (
+	ErrInvalidProductSlug = errors.New("invalid product slug")
+	ErrInvalidPriceRange  = errors.New("minimum price cannot exceed maximum price")
+)
 
 const (
 	maxQueryLength     = 100
@@ -20,6 +23,12 @@ const (
 	maxCatalogPage     = 1_000_000
 	// AllCategories is the header's "no filter" category label.
 	AllCategories = "All Departments"
+
+	SortRelevance = db.ProductSortRelevance
+	SortPriceAsc  = db.ProductSortPriceAsc
+	SortPriceDesc = db.ProductSortPriceDesc
+	SortNewest    = db.ProductSortNewest
+	SortName      = db.ProductSortName
 )
 
 type Product struct {
@@ -51,11 +60,15 @@ type Category struct {
 
 // Filter narrows catalog listings.
 type Filter struct {
-	Query     string
-	Category  string
-	PartnerID int
-	Limit     int
-	Offset    int
+	Query       string
+	Category    string
+	PartnerID   int
+	MinPrice    *money.Cents
+	MaxPrice    *money.Cents
+	InStockOnly bool
+	Sort        string
+	Limit       int
+	Offset      int
 }
 
 // partnerSlugPattern matches the partners.slug check, which allows dashes and underscores.
@@ -186,33 +199,70 @@ func (s *Service) SearchInCategory(ctx context.Context, query, category string) 
 	return s.Browse(ctx, Filter{Query: query, Category: category, Limit: defaultSearchLimit})
 }
 
+// NormalizeSort maps a raw sort parameter to a supported catalog sort order.
+// Unknown values and "relevance" fall back to SortRelevance.
+func NormalizeSort(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case SortPriceAsc:
+		return SortPriceAsc
+	case SortPriceDesc:
+		return SortPriceDesc
+	case SortNewest:
+		return SortNewest
+	case SortName:
+		return SortName
+	default:
+		return SortRelevance
+	}
+}
+
 // SearchPage returns one bounded page and the total number of catalog matches.
 // The query and image fetches stop when the HTTP request is cancelled.
 func (s *Service) SearchPage(ctx context.Context, query, category string, page, limit int) ([]Product, int, error) {
-	query = normalizeQuery(query)
-	category = strings.TrimSpace(category)
-	if strings.EqualFold(category, AllCategories) || strings.EqualFold(category, "all") {
-		category = ""
-	}
-	if query == "" && category == "" {
-		return []Product{}, 0, nil
-	}
+	return s.SearchFilteredPage(ctx, Filter{Query: query, Category: category}, page, limit)
+}
+
+// SearchFilteredPage returns one bounded page and the total number of catalog
+// matches after applying price, stock, and sort filters.
+func (s *Service) SearchFilteredPage(ctx context.Context, filter Filter, page, limit int) ([]Product, int, error) {
 	if page < 1 {
 		page = 1
 	} else if page > maxCatalogPage {
 		page = maxCatalogPage
 	}
 	if limit < 1 {
-		limit = 24
+		limit = 1
 	} else if limit > 50 {
 		limit = 50
 	}
 
-	filter := db.ProductFilter{
-		Query: query, Category: category, PublicOnly: true,
+	if filter.MinPrice != nil && *filter.MinPrice < 0 {
+		return nil, 0, ErrInvalidPriceRange
+	}
+	if filter.MaxPrice != nil && *filter.MaxPrice < 0 {
+		return nil, 0, ErrInvalidPriceRange
+	}
+	if filter.MinPrice != nil && filter.MaxPrice != nil && *filter.MinPrice > *filter.MaxPrice {
+		return nil, 0, ErrInvalidPriceRange
+	}
+
+	query := normalizeQuery(filter.Query)
+	category := strings.TrimSpace(filter.Category)
+	if strings.EqualFold(category, AllCategories) || strings.EqualFold(category, "all") {
+		category = ""
+	}
+	if query == "" && category == "" {
+		return []Product{}, 0, nil
+	}
+
+	dbFilter := db.ProductFilter{
+		Query: query, Category: category, PartnerID: filter.PartnerID,
+		MinPrice: filter.MinPrice, MaxPrice: filter.MaxPrice,
+		InStockOnly: filter.InStockOnly, PublicOnly: true,
+		Sort:  NormalizeSort(filter.Sort),
 		Limit: limit, Offset: (page - 1) * limit,
 	}
-	products, total, err := s.store.ListProductsPage(ctx, filter)
+	products, total, err := s.store.ListProductsPage(ctx, dbFilter)
 	if err != nil {
 		return nil, 0, err
 	}

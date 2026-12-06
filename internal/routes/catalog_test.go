@@ -26,6 +26,10 @@ func (s *stubRoutesCatalog) SearchPage(ctx context.Context, query, category stri
 	return nil, 0, nil
 }
 
+func (s *stubRoutesCatalog) SearchFilteredPage(ctx context.Context, filter catalogsvc.Filter, page, limit int) ([]catalogsvc.Product, int, error) {
+	return s.SearchPage(ctx, filter.Query, filter.Category, page, limit)
+}
+
 type stubSearchAuth struct {
 	app.AuthService
 }

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/kyambuthia/sokomoko/internal/money"
 )
 
 // activePartnerSQL excludes products whose partner is suspended. Products
@@ -468,13 +470,25 @@ func (s *Store) deleteProduct(ctx context.Context, id, actorID int, actorRole st
 	})
 }
 
+// Product sort orders accepted by ProductFilter.Sort.
+const (
+	ProductSortRelevance = ""
+	ProductSortPriceAsc  = "price_asc"
+	ProductSortPriceDesc = "price_desc"
+	ProductSortNewest    = "newest"
+	ProductSortName      = "name"
+)
+
 // ProductFilter narrows ListProducts. Zero values mean "no filter".
 type ProductFilter struct {
 	Query       string
 	Category    string // category slug or case-insensitive name
 	PartnerID   int
+	MinPrice    *money.Cents
+	MaxPrice    *money.Cents
 	InStockOnly bool
 	PublicOnly  bool // hide products of suspended partners
+	Sort        string
 	Limit       int
 	Offset      int
 }
@@ -609,11 +623,28 @@ func productFilterSQL(filter ProductFilter) (string, []any, string) {
 	if filter.PartnerID > 0 {
 		where = append(where, "p.partner_id = "+addArg(filter.PartnerID))
 	}
+	if filter.MinPrice != nil {
+		where = append(where, "p.price_cents >= "+addArg(int64(*filter.MinPrice)))
+	}
+	if filter.MaxPrice != nil {
+		where = append(where, "p.price_cents <= "+addArg(int64(*filter.MaxPrice)))
+	}
 	if filter.InStockOnly {
 		where = append(where, "stock.available_quantity > 0")
 	}
 	if filter.PublicOnly {
 		where = append(where, activePartnerSQL)
+	}
+
+	switch filter.Sort {
+	case ProductSortPriceAsc:
+		orderBy = "p.price_cents ASC, lower(p.name), p.id"
+	case ProductSortPriceDesc:
+		orderBy = "p.price_cents DESC, lower(p.name), p.id"
+	case ProductSortNewest:
+		orderBy = "p.created_at DESC, p.id DESC"
+	case ProductSortName:
+		orderBy = "lower(p.name), p.id"
 	}
 
 	return strings.Join(where, " AND "), args, orderBy
