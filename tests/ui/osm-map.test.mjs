@@ -1,10 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-class FakeHTMLElement {}
+class FakeHTMLElement {
+  constructor() {
+    this.attributes = new Map();
+    this.style = {};
+    this.hidden = false;
+  }
+  setAttribute(key, value) {
+    this.attributes.set(key, String(value));
+  }
+  removeAttribute(key) {
+    this.attributes.delete(key);
+  }
+  hasAttribute(key) {
+    return this.attributes.has(key) || (key === "hidden" && this.hidden);
+  }
+}
 globalThis.HTMLElement = FakeHTMLElement;
 
-const { bindOsmPicker, formatLocationPin, parseLocationPin, UIOsmPickerElement } =
+const { bindOsmPicker, formatLocationPin, parseLocationPin, UIOsmPickerElement, UIOsmMap } =
   await import("../../internal/ui/static/scripts/ui/osm-map.js");
 
 class FakeInput {
@@ -78,6 +93,9 @@ class FakeMap {
     this._lng = lng;
     this.emitChange({ lat, lng });
   }
+  clearPin() {
+    this.clearCalls = (this.clearCalls || 0) + 1;
+  }
   emitChange(detail = { lat: this._lat, lng: this._lng }) {
     for (const handler of this.listeners.get("change") || []) {
       handler({ type: "change", detail, target: this });
@@ -86,16 +104,18 @@ class FakeMap {
 }
 
 class FakeRoot {
-  constructor({ map = null, latInput = null, lngInput = null, clearButtons = [] } = {}) {
+  constructor({ map = null, latInput = null, lngInput = null, clearButtons = [], status = null } = {}) {
     this.map = map;
     this.latInput = latInput;
     this.lngInput = lngInput;
     this.clearButtons = clearButtons;
+    this.status = status;
   }
   querySelector(selector) {
     if (selector === "ui-osm-map") return this.map;
     if (selector.includes("[data-osm-lat]")) return this.latInput;
     if (selector.includes("[data-osm-lng]")) return this.lngInput;
+    if (selector === "[data-map-status]") return this.status;
     return null;
   }
   querySelectorAll(selector) {
@@ -187,6 +207,43 @@ test("the clear button empties coordinates and removes hidden search names when 
   assert.equal(lngInput.hasAttribute("name"), false);
 });
 
+test("the clear button also clears the map pin and updates the status text", () => {
+  const clear = new FakeButton({ "data-osm-clear": "" });
+  const status = new FakeInput("span");
+  const { map, latInput, lngInput, root } = pickerSetup({ clearButtons: [clear] });
+  root.status = status;
+  latInput.value = "-1.286389";
+  lngInput.value = "36.817223";
+
+  clear.dispatch("click");
+
+  assert.equal(map.clearCalls, 1);
+  assert.equal(status.textContent, "Map pin cleared.");
+});
+
+test("typing leaves coordinate text alone until change normalizes it", (t) => {
+  const previousDocument = globalThis.document;
+  globalThis.document = { activeElement: null };
+  t.after(() => {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  });
+
+  const { map, latInput, lngInput } = pickerSetup({ hidden: false });
+  globalThis.document.activeElement = latInput;
+  latInput.value = "1.23456789";
+  lngInput.value = "-2.5";
+  latInput.dispatch("input");
+
+  assert.deepEqual(map.pinCalls, [{ lat: 1.23456789, lng: -2.5, recenter: true }]);
+  assert.equal(latInput.value, "1.23456789");
+  assert.equal(lngInput.value, "-2.5");
+
+  latInput.dispatch("change");
+  assert.equal(latInput.value, "1.234568");
+  assert.equal(lngInput.value, "-2.500000");
+});
+
 test("the clear button keeps hidden input names unless data-clear-name is set", () => {
   const clear = new FakeButton({ "data-osm-clear": "" });
   const { latInput, lngInput } = pickerSetup({ clearButtons: [clear] });
@@ -242,4 +299,21 @@ test("UIOsmPickerElement is a custom element that binds on connect and unbinds o
   lngInput.value = "35";
   lngInput.dispatch("input");
   assert.deepEqual(map.pinCalls, [{ lat: -1.5, lng: 36.25, recenter: true }]);
+});
+
+test("UIOsmMap.clearPin hides the marker and clears the pinned coordinates", () => {
+  const map = new UIOsmMap();
+  map.pin = new FakeHTMLElement();
+  map._pinned = true;
+  map.setAttribute("lat", "-1.286389");
+  map.setAttribute("lng", "36.817223");
+  map.render = () => {};
+
+  map.clearPin();
+
+  assert.equal(map._pinned, false);
+  assert.equal(map.pin.hidden, true);
+  assert.equal(map.pin.hasAttribute("hidden"), true);
+  assert.equal(map.hasAttribute("lat"), false);
+  assert.equal(map.hasAttribute("lng"), false);
 });

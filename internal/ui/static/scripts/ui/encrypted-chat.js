@@ -51,7 +51,7 @@ export class UIEncryptedChat extends HTMLElement {
    const resize=()=>{encInput.style.height="auto";encInput.style.height=Math.min(encInput.scrollHeight,180)+"px";};
    encInput.addEventListener("input",resize,options);
    encInput.addEventListener("keydown",e=>{
-    if(e.key==="Enter"&&!e.shiftKey){
+    if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){
      e.preventDefault();
      const form=this.querySelector("[data-encrypted-compose]");
      if(form)form.requestSubmit?form.requestSubmit():form.submit();
@@ -295,6 +295,6 @@ export class UIEncryptedChat extends HTMLElement {
    }list.append(li);
   }
   const last=this.querySelector("[data-encrypted-history]")?.lastElementChild;
-  if(last)last.scrollIntoView({behavior:"smooth",block:"end"});
+  if(last)last.scrollIntoView({behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches?"auto":"smooth",block:"end"});
  }
 }

@@ -47,38 +47,39 @@
         {{ if .Product.Category }}<p class="muted small">{{ .Product.Category }}</p>{{ end }}
         <h1>{{ .Product.Name }}</h1>
         {{ if .Product.PartnerName }}<p class="small muted">Sold by {{ if .Product.PartnerSlug }}<a href="/stores/{{ .Product.PartnerSlug }}">{{ .Product.PartnerName }}</a>{{ else }}<span class="strong">{{ .Product.PartnerName }}</span>{{ end }}</p>{{ end }}
-        {{ if .Product.CanMessageSeller }}<div><a class="btn btn-secondary btn-sm" href="/messages/new?product_id={{ .Product.ID }}">Message seller</a></div>{{ end }}
+        {{ if and .Product.CanMessageSeller (or (not .Viewer.SignedIn) (eq .Viewer.Role "user")) }}<div><a class="btn btn-secondary btn-sm" href="/messages/new?product_id={{ .Product.ID }}">Message seller</a></div>{{ end }}
         <p class="detail__price">{{ money .Product.Price }}</p>
         <p class="small">{{ if .Product.InStock }}{{ .Product.StockQuantity }} in stock{{ else }}<span class="badge">sold out</span>{{ end }}</p>
+        {{ if .Viewer.SignedIn }}
+        <div class="row">
+          {{ if .Saved }}
+          <form method="POST" action="/account/saved/{{ .Product.ID }}/remove">
+            {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+            <input type="hidden" name="next" value="/products/{{ .Product.Slug }}">
+            <button type="submit" class="btn btn-secondary btn-sm" aria-pressed="true">{{ icon "heart" }}Saved</button>
+          </form>
+          {{ else }}
+          <form method="POST" action="/account/saved/{{ .Product.ID }}">
+            {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+            <input type="hidden" name="next" value="/products/{{ .Product.Slug }}">
+            <button type="submit" class="btn btn-secondary btn-sm" aria-pressed="false">{{ icon "heart" }}Save</button>
+          </form>
+          {{ end }}
+        </div>
+        {{ else }}
+        <div><a class="btn btn-secondary btn-sm" href="/login?next=/products/{{ .Product.Slug }}">{{ icon "heart" }}Save</a></div>
+        {{ end }}
       </div>
       {{ if .Product.InStock }}
       <ui-add-to-cart>
         <form action="/cart/add" method="POST" class="buybar">
           {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
           <input type="hidden" name="product_id" value="{{ .Product.ID }}">
-          <ui-quantity><input class="input" type="number" name="quantity" value="1" min="1" max="{{ .Product.StockQuantity }}" inputmode="numeric" aria-label="Quantity"></ui-quantity>
+          {{ $maxQty := .Product.StockQuantity }}{{ if gt $maxQty 99 }}{{ $maxQty = 99 }}{{ end }}
+          <ui-quantity><input class="input" type="number" name="quantity" value="1" min="1" max="{{ $maxQty }}" inputmode="numeric" aria-label="Quantity"></ui-quantity>
           <button type="submit" class="btn">{{ icon "cart" }}Add to cart</button>
         </form>
       </ui-add-to-cart>
-      {{ end }}
-      {{ if .Viewer.SignedIn }}
-      <div class="row">
-        {{ if .Saved }}
-        <form method="POST" action="/account/saved/{{ .Product.ID }}/remove">
-          {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
-          <input type="hidden" name="next" value="/products/{{ .Product.Slug }}">
-          <button type="submit" class="btn btn-secondary btn-sm" aria-pressed="true">{{ icon "heart" }}Saved</button>
-        </form>
-        {{ else }}
-        <form method="POST" action="/account/saved/{{ .Product.ID }}">
-          {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
-          <input type="hidden" name="next" value="/products/{{ .Product.Slug }}">
-          <button type="submit" class="btn btn-secondary btn-sm" aria-pressed="false">{{ icon "heart" }}Save</button>
-        </form>
-        {{ end }}
-      </div>
-      {{ else }}
-      <div><a class="btn btn-secondary btn-sm" href="/login?next=/products/{{ .Product.Slug }}">{{ icon "heart" }}Save</a></div>
       {{ end }}
       {{ if .Product.Description }}<p class="detail__desc">{{ .Product.Description }}</p>{{ end }}
     </div>

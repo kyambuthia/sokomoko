@@ -5,11 +5,15 @@ import (
 	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
+	"github.com/kyambuthia/sokomoko/internal/auth"
+	"github.com/kyambuthia/sokomoko/internal/db"
+	"github.com/kyambuthia/sokomoko/internal/domain"
 	catalogsvc "github.com/kyambuthia/sokomoko/internal/service/catalog"
 	"github.com/kyambuthia/sokomoko/internal/ui"
 )
@@ -18,6 +22,7 @@ type stubRoutesCatalog struct {
 	app.CatalogService
 	searchPageFn         func(context.Context, string, string, int, int) ([]catalogsvc.Product, int, error)
 	searchFilteredPageFn func(context.Context, catalogsvc.Filter, int, int) ([]catalogsvc.Product, int, error)
+	productBySlugFn      func(context.Context, string) (*catalogsvc.Product, error)
 }
 
 func (s *stubRoutesCatalog) SearchPage(ctx context.Context, query, category string, page, limit int) ([]catalogsvc.Product, int, error) {
@@ -32,6 +37,13 @@ func (s *stubRoutesCatalog) SearchFilteredPage(ctx context.Context, filter catal
 		return s.searchFilteredPageFn(ctx, filter, page, limit)
 	}
 	return s.SearchPage(ctx, filter.Query, filter.Category, page, limit)
+}
+
+func (s *stubRoutesCatalog) ProductBySlug(ctx context.Context, slug string) (*catalogsvc.Product, error) {
+	if s.productBySlugFn != nil {
+		return s.productBySlugFn(ctx, slug)
+	}
+	return nil, nil
 }
 
 type stubSearchAuth struct {
@@ -87,4 +99,81 @@ func TestSearch_SanitizesNULAndInvalidUTF8(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProductDetailCapsQuantityAndGuardsSellerMessage(t *testing.T) {
+	tmpls, err := ui.ParseTemplatesWithDemo(false)
+	if err != nil {
+		t.Fatalf("ParseTemplatesWithDemo: %v", err)
+	}
+
+	product := &catalogsvc.Product{
+		ID:               42,
+		Name:             "Desk lamp",
+		Slug:             "desk-lamp",
+		Price:            1500,
+		Currency:         "USD",
+		StockQuantity:    150,
+		Category:         "Home",
+		CanMessageSeller: true,
+		ImageURL:         "/media/product-images/42",
+		ImageAlt:         "Desk lamp",
+	}
+	a := &app.App{
+		Catalog: &stubRoutesCatalog{
+			productBySlugFn: func(_ context.Context, slug string) (*catalogsvc.Product, error) {
+				if slug != "desk-lamp" {
+					t.Fatalf("slug = %q; want desk-lamp", slug)
+				}
+				return product, nil
+			},
+		},
+		Auth:      &stubSearchAuth{},
+		Templates: tmpls,
+	}
+
+	render := func(t *testing.T, role string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/products/desk-lamp", nil)
+		if role != "" {
+			req = req.WithContext(auth.ContextWithUser(req.Context(), &db.User{
+				ID: 7, Username: "alice", Email: "alice@example.com", Role: role,
+			}))
+		}
+		rec := httptest.NewRecorder()
+		ProductDetail(a).ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /products/desk-lamp code=%d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+
+	t.Run("quantity max is capped at 99", func(t *testing.T) {
+		body := render(t, "")
+		match := regexp.MustCompile(`name="quantity"[^>]*\bmax="(\d+)"`).FindStringSubmatch(body)
+		if match == nil {
+			t.Fatalf("quantity input missing max attribute:\n%s", body)
+		}
+		if match[1] != "99" {
+			t.Fatalf("quantity max = %s; want 99 when stock is 150", match[1])
+		}
+	})
+
+	t.Run("message seller hidden for non-user roles", func(t *testing.T) {
+		for _, role := range []string{domain.RolePartner, domain.RoleAdmin, domain.RoleStaff} {
+			t.Run(role, func(t *testing.T) {
+				if body := render(t, role); strings.Contains(body, "Message seller") {
+					t.Fatalf("%s product page must not link to the user-only messaging route", role)
+				}
+			})
+		}
+	})
+
+	t.Run("message seller visible to guests and users", func(t *testing.T) {
+		for _, role := range []string{"", domain.RoleUser} {
+			if body := render(t, role); !strings.Contains(body, "Message seller") {
+				t.Fatalf("role %q product page missing Message seller link", role)
+			}
+		}
+	})
 }

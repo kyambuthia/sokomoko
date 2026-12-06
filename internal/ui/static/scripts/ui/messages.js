@@ -24,7 +24,7 @@ export class UIMessages extends HTMLElement {
       };
       textarea.addEventListener("input", resize, options);
       textarea.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
           e.preventDefault();
           this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit();
         }
@@ -130,7 +130,10 @@ export class UIMessages extends HTMLElement {
   scrollToBottom() {
     if (!this.list) return;
     const last = this.list.lastElementChild;
-    if (last) last.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (last) last.scrollIntoView({
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth",
+      block: "end",
+    });
   }
 
   async markRead() {

@@ -82,18 +82,21 @@ export function icon(name) {
 
 let toastRegion;
 
-// toast shows a short status message. Messages are announced politely and
-// dismiss themselves; there is no colour, only an icon.
+// toast shows a short status message. Errors are announced assertively and
+// everything else politely; there is no colour, only an icon.
 export function toast(message, kind = "info") {
+  const isError = kind === "error";
   if (!toastRegion) {
     toastRegion = document.createElement("div");
     toastRegion.className = "toasts";
-    toastRegion.setAttribute("role", "status");
-    toastRegion.setAttribute("aria-live", "polite");
     document.body.append(toastRegion);
   }
+  toastRegion.setAttribute("role", isError ? "alert" : "status");
+  toastRegion.setAttribute("aria-live", isError ? "assertive" : "polite");
   const item = document.createElement("div");
   item.className = "toast";
+  item.setAttribute("role", isError ? "alert" : "status");
+  item.setAttribute("aria-live", isError ? "assertive" : "polite");
   const names = { success: "success", error: "alert", info: "info" };
   const text = document.createElement("span");
   text.textContent = message;

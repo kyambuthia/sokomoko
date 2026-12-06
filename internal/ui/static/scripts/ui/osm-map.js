@@ -143,7 +143,7 @@ export class UIOsmPicker {
     if (existing) return existing;
 
     this._onMapChange = (event) => this.syncFromMap(event);
-    this._onInput = () => this.syncFromInputs();
+    this._onInput = (event) => this.syncFromInputs(event);
     this._listen(this.map, "change", this._onMapChange);
     this._listen(this.latInput, "input", this._onInput);
     this._listen(this.latInput, "change", this._onInput);
@@ -167,18 +167,27 @@ export class UIOsmPicker {
     const lat = coordValue({ value: detail?.lat });
     const lng = coordValue({ value: detail?.lng });
     if (lat === null || lng === null) return false;
-    this.latInput.value = lat.toFixed(6);
-    this.lngInput.value = lng.toFixed(6);
+    if (!this._suppressInputEcho) {
+      this.latInput.value = lat.toFixed(6);
+      this.lngInput.value = lng.toFixed(6);
+    }
     setInputName(this.latInput, this.latName);
     setInputName(this.lngInput, this.lngName);
     return true;
   }
 
-  syncFromInputs() {
+  syncFromInputs(event) {
     const lat = coordValue(this.latInput);
     const lng = coordValue(this.lngInput);
     if (lat === null || lng === null || typeof this.map?.setPin !== "function") return false;
-    this.map.setPin(lat, lng, true);
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    this._suppressInputEcho = event?.type === "input" &&
+      (active === this.latInput || active === this.lngInput);
+    try {
+      this.map.setPin(lat, lng, true);
+    } finally {
+      this._suppressInputEcho = false;
+    }
     return true;
   }
 
@@ -189,6 +198,9 @@ export class UIOsmPicker {
       removeInputName(this.latInput);
       removeInputName(this.lngInput);
     }
+    this.map?.clearPin?.();
+    const status = query(this.root, "[data-map-status]");
+    if (status) status.textContent = "Map pin cleared.";
     return this;
   }
 
@@ -238,8 +250,13 @@ export class UIOsmMap extends BaseElement {
     this._zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(this.getAttribute("zoom")) || DEFAULT_ZOOM));
     this._centerLat = this._lat;
     this._centerLng = this._lng;
+    this._pinned = true;
 
     this.classList.add("osm-map");
+    if (!this.hasAttribute("role")) this.setAttribute("role", "region");
+    if (!this.hasAttribute("aria-label")) {
+      this.setAttribute("aria-label", this.hasAttribute("readonly") ? "Location map" : "Choose a location on the map");
+    }
     this.tiles = document.createElement("div");
     this.tiles.className = "osm-map__tiles";
     this.pin = document.createElement("div");
@@ -273,6 +290,7 @@ export class UIOsmMap extends BaseElement {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     this._lat = clampLat(lat);
     this._lng = wrapLng(lng);
+    this._pinned = true;
     if (recenter) {
       this._centerLat = this._lat;
       this._centerLng = this._lng;
@@ -281,6 +299,18 @@ export class UIOsmMap extends BaseElement {
     this.setAttribute("lng", this._lng.toFixed(6));
     this.render();
     this.dispatchEvent(new CustomEvent("change", { detail: { lat: this._lat, lng: this._lng }, bubbles: true }));
+  }
+
+  clearPin() {
+    this._pinned = false;
+    if (this.pin) {
+      this.pin.hidden = true;
+      this.pin.setAttribute?.("hidden", "");
+    }
+    this.removeAttribute?.("lat");
+    this.removeAttribute?.("lng");
+    this.render();
+    return this;
   }
 
   refresh() {
@@ -406,6 +436,9 @@ export class UIOsmMap extends BaseElement {
       }
     }
 
+    this.pin.hidden = !this._pinned;
+    if (this._pinned) this.pin.removeAttribute?.("hidden");
+    else this.pin.setAttribute?.("hidden", "");
     const pinWorld = latLngToWorld(this._lat, this._lng, this._zoom);
     this.pin.style.left = `${Math.round(pinWorld.x - topLeftX)}px`;
     this.pin.style.top = `${Math.round(pinWorld.y - topLeftY)}px`;

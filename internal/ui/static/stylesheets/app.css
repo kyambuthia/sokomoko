@@ -19,7 +19,7 @@
   --bg: #ffffff;
   --fg: #000000;
   --fg-2: #555555;      /* secondary text, 7.4:1 on white */
-  --fg-3: #8a8a8a;      /* placeholders and disabled */
+  --fg-3: #666666;      /* placeholders and disabled, 5.7:1 on white */
   --fill: #f4f4f4;      /* grouped surfaces */
   --fill-2: #e8e8e8;    /* pressed and hover */
   --line: rgba(0, 0, 0, 0.12);
@@ -62,7 +62,7 @@
   --bg: #000000;
   --fg: #ffffff;
   --fg-2: #a6a6a6;
-  --fg-3: #6e6e6e;
+  --fg-3: #969696;
   --fill: #111111;
   --fill-2: #222222;
   --line: rgba(255, 255, 255, 0.16);
@@ -78,7 +78,7 @@
     --bg: #000000;
     --fg: #ffffff;
     --fg-2: #a6a6a6;
-    --fg-3: #6e6e6e;
+    --fg-3: #969696;
     --fill: #111111;
     --fill-2: #222222;
     --line: rgba(255, 255, 255, 0.16);
@@ -1059,7 +1059,7 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
   -moz-appearance: textfield;
 }
 .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.stepper input:focus { outline: none; box-shadow: none; }
+.stepper input:focus:not(:focus-visible) { outline: none; box-shadow: none; }
 .stepper .input { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; }
 .stepper-sm button { width: 32px; height: 32px; }
 
@@ -1181,6 +1181,8 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
   padding: var(--s3) var(--s4);
 }
 .line__img { width: 4rem; height: 4rem; border-radius: var(--r-sm); background: var(--fill); object-fit: contain; padding: var(--s1); mix-blend-mode: multiply; }
+:root[data-theme="dark"] .line__img { mix-blend-mode: normal; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .line__img { mix-blend-mode: normal; } }
 .line__body { display: grid; gap: var(--s2); min-width: 0; }
 .line a { text-decoration: none; }
 .line__controls { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
@@ -1742,7 +1744,7 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
   font-size: var(--t-md);
   line-height: 1.4;
 }
-.chat-composer__input:focus {
+.chat-composer__input:focus:not(:focus-visible) {
   outline: none;
   box-shadow: none;
 }
