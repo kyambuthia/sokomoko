@@ -108,6 +108,7 @@ type CheckoutService interface {
 	CheckoutWithPayment(ctx context.Context, userID int, deliveryAddress, paymentMethod, idempotencyKey string) (int64, checkoutsvc.Summary, error)
 	PreparedCheckout(ctx context.Context, userID int, checkoutToken string) (checkoutsvc.PageState, error)
 	SaveDraft(ctx context.Context, userID int, checkoutToken string, deliveryAddress string, paymentMethod string) (checkoutsvc.PageState, error)
+	ApplyDiscount(ctx context.Context, userID int, checkoutToken string, rawCode string) (checkoutsvc.PageState, error)
 	Prepare(ctx context.Context, userID int, reservationKey string) error
 }
 
@@ -142,7 +143,10 @@ type AdminService interface {
 	Partners(ctx context.Context) ([]adminsvc.Partner, []adminsvc.PartnerAccount, error)
 	SetPartnerStatus(ctx context.Context, actor *adminsvc.Actor, idRaw, status string) error
 	UpdatePartner(ctx context.Context, actor *adminsvc.Actor, idRaw string, input adminsvc.PartnerInput) error
+	CreateDiscountCode(ctx context.Context, actor *adminsvc.Actor, input adminsvc.CreateDiscountCodeInput) (adminsvc.DiscountCode, error)
 	DeleteCategory(ctx context.Context, actor *adminsvc.Actor, idRaw string) error
+	DiscountCodes(ctx context.Context) ([]adminsvc.DiscountCode, error)
+	SetDiscountCodeActive(ctx context.Context, actor *adminsvc.Actor, id int, active bool) error
 	UpdateCategory(ctx context.Context, actor *adminsvc.Actor, idRaw string, input adminsvc.CategoryInput) error
 	DeactivateUser(ctx context.Context, actor *adminsvc.Actor, userIDRaw string) error
 	ReactivateUser(ctx context.Context, actor *adminsvc.Actor, userIDRaw string) error
