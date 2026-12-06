@@ -757,6 +757,129 @@ func TestTOTPEndpoints(t *testing.T) {
 	})
 }
 
+func TestTOTPPasswordVerificationRateLimit(t *testing.T) {
+	user := &auth.User{ID: 7, Role: domain.RoleUser}
+	newHandler := func(account app.AccountService) *Handler {
+		return &Handler{app: app.New(app.Dependencies{
+			Account: account,
+			Auth: auth.NewService(nil, auth.Config{
+				AuthAbuseMaxFailures: 2,
+				AuthAbuseBackoffBase: time.Minute,
+				AuthAbuseBackoffMax:  time.Minute,
+			}),
+		})}
+	}
+	post := func(h *Handler, call func(*Handler, http.ResponseWriter, *http.Request), body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req = req.WithContext(auth.WithUser(req.Context(), user))
+		rec := httptest.NewRecorder()
+		call(h, rec, req)
+		return rec
+	}
+
+	t.Run("disable locks out repeated wrong passwords", func(t *testing.T) {
+		account := &identityAccountService{
+			disableTOTPWithPasswordFn: func(context.Context, int, string) error {
+				return accountsvc.ErrInvalidPassword
+			},
+		}
+		h := newHandler(account)
+		for i := 0; i < 2; i++ {
+			rec := post(h, (*Handler).meTOTPDisable, `{"current_password":"wrong"}`)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("attempt %d status = %d, want 401; body=%s", i+1, rec.Code, rec.Body.String())
+			}
+		}
+		rec := post(h, (*Handler).meTOTPDisable, `{"current_password":"wrong"}`)
+		if rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("locked status = %d, want 429; body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Retry-After") == "" {
+			t.Fatal("expected Retry-After header on locked attempt")
+		}
+		if got := decodeErrEnvelope(t, rec).Code; got != "rate_limited" {
+			t.Fatalf("error code = %q, want rate_limited", got)
+		}
+	})
+
+	t.Run("disable clears failures on success", func(t *testing.T) {
+		passwordErr := accountsvc.ErrInvalidPassword
+		account := &identityAccountService{
+			disableTOTPWithPasswordFn: func(context.Context, int, string) error {
+				return passwordErr
+			},
+		}
+		h := newHandler(account)
+		if rec := post(h, (*Handler).meTOTPDisable, `{"current_password":"wrong"}`); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("initial wrong password status = %d, want 401", rec.Code)
+		}
+		passwordErr = nil
+		if rec := post(h, (*Handler).meTOTPDisable, `{"current_password":"correct"}`); rec.Code != http.StatusOK {
+			t.Fatalf("successful password status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		passwordErr = accountsvc.ErrInvalidPassword
+		for i := 0; i < 2; i++ {
+			rec := post(h, (*Handler).meTOTPDisable, `{"current_password":"wrong"}`)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("post-success attempt %d status = %d, want 401; failures should have cleared", i+1, rec.Code)
+			}
+		}
+	})
+
+	t.Run("recovery codes lock out repeated wrong passwords", func(t *testing.T) {
+		account := &identityAccountService{
+			regenerateRecoveryCodesFn: func(context.Context, int, string) ([]string, error) {
+				return nil, accountsvc.ErrInvalidPassword
+			},
+		}
+		h := newHandler(account)
+		for i := 0; i < 2; i++ {
+			rec := post(h, (*Handler).meTOTPRecoveryCodes, `{"current_password":"wrong"}`)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("attempt %d status = %d, want 401; body=%s", i+1, rec.Code, rec.Body.String())
+			}
+		}
+		rec := post(h, (*Handler).meTOTPRecoveryCodes, `{"current_password":"wrong"}`)
+		if rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("locked status = %d, want 429; body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Retry-After") == "" {
+			t.Fatal("expected Retry-After header on locked attempt")
+		}
+		if got := decodeErrEnvelope(t, rec).Code; got != "rate_limited" {
+			t.Fatalf("error code = %q, want rate_limited", got)
+		}
+	})
+
+	t.Run("recovery codes clear failures on success", func(t *testing.T) {
+		passwordErr := accountsvc.ErrInvalidPassword
+		account := &identityAccountService{
+			regenerateRecoveryCodesFn: func(context.Context, int, string) ([]string, error) {
+				if passwordErr != nil {
+					return nil, passwordErr
+				}
+				return []string{"AAAA-BBBB"}, nil
+			},
+		}
+		h := newHandler(account)
+		if rec := post(h, (*Handler).meTOTPRecoveryCodes, `{"current_password":"wrong"}`); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("initial wrong password status = %d, want 401", rec.Code)
+		}
+		passwordErr = nil
+		if rec := post(h, (*Handler).meTOTPRecoveryCodes, `{"current_password":"correct"}`); rec.Code != http.StatusOK {
+			t.Fatalf("successful password status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		passwordErr = accountsvc.ErrInvalidPassword
+		for i := 0; i < 2; i++ {
+			rec := post(h, (*Handler).meTOTPRecoveryCodes, `{"current_password":"wrong"}`)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("post-success attempt %d status = %d, want 401; failures should have cleared", i+1, rec.Code)
+			}
+		}
+	})
+}
+
 func TestIdentityEndpointsRequireAuthenticationAndHonorDemoMode(t *testing.T) {
 	account := &identityAccountService{}
 

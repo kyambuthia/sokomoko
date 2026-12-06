@@ -28,6 +28,7 @@ type stubIdentityAccountService struct {
 	confirmResultUserID   int
 	confirmEmail          string
 	confirmErr            error
+	confirmCalls          int
 
 	requestToken string
 	requestErr   error
@@ -79,6 +80,7 @@ func (s *stubIdentityAccountService) RequestEmailVerification(_ context.Context,
 }
 
 func (s *stubIdentityAccountService) ConfirmEmailVerificationForUser(_ context.Context, expectedUserID int, rawToken string) (int, string, error) {
+	s.confirmCalls++
 	s.confirmExpectedUserID = expectedUserID
 	s.confirmToken = rawToken
 	return s.confirmResultUserID, s.confirmEmail, s.confirmErr
@@ -115,6 +117,35 @@ func identityTestApp(t *testing.T, svc *stubIdentityAccountService) *app.App {
 	}
 }
 
+// abuseLimiterTestAuth exposes the real auth abuse limiter while keeping the
+// account-page dependencies that would otherwise need a database.
+type abuseLimiterTestAuth struct {
+	*auth.Service
+}
+
+func (s *abuseLimiterTestAuth) CSRFToken(*http.Request) string { return "csrf-test" }
+
+func (s *abuseLimiterTestAuth) ListAPITokens(context.Context, int) ([]db.APIToken, error) {
+	return nil, nil
+}
+
+func rateLimitedIdentityTestApp(t *testing.T, svc *stubIdentityAccountService, maxFailures int) *app.App {
+	t.Helper()
+	tmpls, err := ui.ParseTemplatesWithDemo(false)
+	if err != nil {
+		t.Fatalf("ParseTemplatesWithDemo: %v", err)
+	}
+	return &app.App{
+		Account: svc,
+		Auth: &abuseLimiterTestAuth{Service: auth.NewService(nil, auth.Config{
+			AuthAbuseMaxFailures: maxFailures,
+			AuthAbuseBackoffBase: time.Minute,
+			AuthAbuseBackoffMax:  time.Minute,
+		})},
+		Templates: tmpls,
+	}
+}
+
 func identityRequest(method, target string, form url.Values, userID int) *http.Request {
 	var body io.Reader
 	if form != nil {
@@ -141,7 +172,7 @@ func identityFlashFromResponse(rec *httptest.ResponseRecorder) Flash {
 }
 
 func TestAccountEmailConfirmUsesSignedInUserScope(t *testing.T) {
-	t.Run("mismatched token is rejected", func(t *testing.T) {
+	t.Run("GET renders the prefilled form without confirming", func(t *testing.T) {
 		svc := &stubIdentityAccountService{confirmResultUserID: 0}
 		a := identityTestApp(t, svc)
 
@@ -151,32 +182,53 @@ func TestAccountEmailConfirmUsesSignedInUserScope(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET /account/email/confirm code=%d, want 200", rec.Code)
 		}
-		if svc.confirmExpectedUserID != 7 {
-			t.Fatalf("expected user id passed to service=%d, want 7", svc.confirmExpectedUserID)
+		if svc.confirmCalls != 0 {
+			t.Fatalf("ConfirmEmailVerificationForUser calls=%d, want 0", svc.confirmCalls)
 		}
-		if svc.confirmToken != "tok-other" {
-			t.Fatalf("token passed to service=%q, want tok-other", svc.confirmToken)
+		body := rec.Body.String()
+		if !strings.Contains(body, `value="tok-other"`) {
+			t.Fatalf("expected prefilled token in response")
 		}
-		if !strings.Contains(rec.Body.String(), "invalid or has expired") {
-			t.Fatalf("expected invalid token message in response")
+		if !strings.Contains(body, `method="POST"`) {
+			t.Fatalf("expected POST confirmation form in response")
 		}
 	})
 
-	t.Run("matching token is confirmed", func(t *testing.T) {
+	t.Run("POST confirms the matching token", func(t *testing.T) {
 		svc := &stubIdentityAccountService{confirmResultUserID: 7, confirmEmail: "alice@example.com"}
 		a := identityTestApp(t, svc)
 
 		rec := httptest.NewRecorder()
-		AccountEmailConfirm(a)(rec, identityRequest(http.MethodGet, "/account/email/confirm?token=tok-own", nil, 7))
+		form := url.Values{"token": {"tok-own"}}
+		AccountEmailConfirm(a)(rec, identityRequest(http.MethodPost, "/account/email/confirm", form, 7))
 
 		if rec.Code != http.StatusOK {
-			t.Fatalf("GET /account/email/confirm code=%d, want 200", rec.Code)
+			t.Fatalf("POST /account/email/confirm code=%d, want 200", rec.Code)
 		}
-		if svc.confirmExpectedUserID != 7 || svc.confirmToken != "tok-own" {
-			t.Fatalf("service called with user=%d token=%q, want 7/tok-own", svc.confirmExpectedUserID, svc.confirmToken)
+		if svc.confirmCalls != 1 || svc.confirmExpectedUserID != 7 || svc.confirmToken != "tok-own" {
+			t.Fatalf("service calls=%d user=%d token=%q, want 1/7/tok-own", svc.confirmCalls, svc.confirmExpectedUserID, svc.confirmToken)
 		}
 		if !strings.Contains(rec.Body.String(), "alice@example.com") || !strings.Contains(rec.Body.String(), "is verified") {
 			t.Fatalf("expected confirmed email message in response")
+		}
+	})
+
+	t.Run("POST rejects a token for another user", func(t *testing.T) {
+		svc := &stubIdentityAccountService{confirmResultUserID: 0}
+		a := identityTestApp(t, svc)
+
+		rec := httptest.NewRecorder()
+		form := url.Values{"token": {"tok-other"}}
+		AccountEmailConfirm(a)(rec, identityRequest(http.MethodPost, "/account/email/confirm", form, 7))
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST /account/email/confirm code=%d, want 200", rec.Code)
+		}
+		if svc.confirmCalls != 1 || svc.confirmExpectedUserID != 7 || svc.confirmToken != "tok-other" {
+			t.Fatalf("service calls=%d user=%d token=%q, want 1/7/tok-other", svc.confirmCalls, svc.confirmExpectedUserID, svc.confirmToken)
+		}
+		if !strings.Contains(rec.Body.String(), "invalid or has expired") {
+			t.Fatalf("expected invalid token message in response")
 		}
 	})
 }
@@ -312,6 +364,87 @@ func TestAccountMFADisableRequiresCurrentPassword(t *testing.T) {
 			t.Fatalf("flash=%+v, want success message about disabled TOTP", flash)
 		}
 	})
+}
+
+func TestMFAHandlersRateLimitPasswordVerification(t *testing.T) {
+	type handlerCase struct {
+		name        string
+		handler     func(*app.App) http.HandlerFunc
+		setErr      func(*stubIdentityAccountService, error)
+		successCode int
+	}
+	cases := []handlerCase{
+		{
+			name:        "disable",
+			handler:     AccountMFADisable,
+			setErr:      func(s *stubIdentityAccountService, err error) { s.disableErr = err },
+			successCode: http.StatusFound,
+		},
+		{
+			name:        "recovery codes",
+			handler:     AccountMFARecoveryCodes,
+			setErr:      func(s *stubIdentityAccountService, err error) { s.regenerateErr = err },
+			successCode: http.StatusOK,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name+" locks out repeated wrong passwords", func(t *testing.T) {
+			svc := &stubIdentityAccountService{totpEnabled: true, regenerateCodes: []string{"code"}}
+			tc.setErr(svc, accountsvc.ErrInvalidPassword)
+			a := rateLimitedIdentityTestApp(t, svc, 2)
+			form := url.Values{"current_password": {"wrong-password"}}
+
+			for i := 0; i < 2; i++ {
+				rec := httptest.NewRecorder()
+				tc.handler(a)(rec, identityRequest(http.MethodPost, "/account/mfa", form, 7))
+				if rec.Code != http.StatusFound {
+					t.Fatalf("attempt %d code=%d, want 302", i+1, rec.Code)
+				}
+			}
+
+			rec := httptest.NewRecorder()
+			tc.handler(a)(rec, identityRequest(http.MethodPost, "/account/mfa", form, 7))
+			if rec.Code != http.StatusTooManyRequests {
+				t.Fatalf("locked attempt code=%d, want 429", rec.Code)
+			}
+			if rec.Header().Get("Retry-After") == "" {
+				t.Fatal("expected Retry-After header on locked attempt")
+			}
+			if body := rec.Body.String(); !strings.Contains(body, "Too many attempts") {
+				t.Fatalf("expected rate limit message in body")
+			}
+		})
+
+		t.Run(tc.name+" clears failures on success", func(t *testing.T) {
+			svc := &stubIdentityAccountService{totpEnabled: true, regenerateCodes: []string{"code"}}
+			tc.setErr(svc, accountsvc.ErrInvalidPassword)
+			a := rateLimitedIdentityTestApp(t, svc, 2)
+			form := url.Values{"current_password": {"wrong-password"}}
+
+			rec := httptest.NewRecorder()
+			tc.handler(a)(rec, identityRequest(http.MethodPost, "/account/mfa", form, 7))
+			if rec.Code != http.StatusFound {
+				t.Fatalf("initial wrong password code=%d, want 302", rec.Code)
+			}
+
+			tc.setErr(svc, nil)
+			rec = httptest.NewRecorder()
+			tc.handler(a)(rec, identityRequest(http.MethodPost, "/account/mfa", form, 7))
+			if rec.Code != tc.successCode {
+				t.Fatalf("successful password code=%d, want %d", rec.Code, tc.successCode)
+			}
+
+			tc.setErr(svc, accountsvc.ErrInvalidPassword)
+			for i := 0; i < 2; i++ {
+				rec = httptest.NewRecorder()
+				tc.handler(a)(rec, identityRequest(http.MethodPost, "/account/mfa", form, 7))
+				if rec.Code != http.StatusFound {
+					t.Fatalf("post-success attempt %d code=%d, want 302; failures should have cleared", i+1, rec.Code)
+				}
+			}
+		})
+	}
 }
 
 func TestAccountMFASetupAlreadyEnabled(t *testing.T) {

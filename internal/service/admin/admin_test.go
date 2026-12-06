@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kyambuthia/sokomoko/internal/db"
+	"github.com/kyambuthia/sokomoko/internal/domain"
 )
 
 func TestUpdateOrder_NonAdmin_ReturnsForbidden(t *testing.T) {
@@ -23,6 +24,23 @@ func TestDeactivateUser_InvalidID_ReturnsError(t *testing.T) {
 	err := svc.DeactivateUser(t.Context(), &Actor{ID: 1, Role: "admin"}, "abc")
 	if !errors.Is(err, ErrInvalidUserID) {
 		t.Fatalf("expected ErrInvalidUserID, got %v", err)
+	}
+}
+
+// userStore serves a fixed user lookup; other store methods are not used.
+type userStore struct {
+	store
+	user *db.User
+}
+
+func (s userStore) GetUserByID(context.Context, int) (*db.User, error) { return s.user, nil }
+
+func TestDeactivateUser_AdminCannotDeactivateAnotherAdmin(t *testing.T) {
+	svc := newWithStore(userStore{user: &db.User{ID: 2, Role: domain.RoleAdmin}})
+
+	err := svc.DeactivateUser(t.Context(), &Actor{ID: 1, Role: domain.RoleAdmin}, "2")
+	if !errors.Is(err, ErrProtectedUser) {
+		t.Fatalf("expected ErrProtectedUser, got %v", err)
 	}
 }
 

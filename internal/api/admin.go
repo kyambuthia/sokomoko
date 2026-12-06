@@ -29,6 +29,7 @@ type teamMemberDTO struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 	Role     string `json:"role"`
+	Active   bool   `json:"active"`
 }
 
 type auditLogDTO struct {
@@ -359,18 +360,57 @@ func (h *Handler) adminTeamList(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	if status != "" && status != "active" && status != "deactivated" {
+		writeError(w, http.StatusBadRequest, "invalid_status", "Status must be active or deactivated")
+		return
+	}
 	page, limit, ok := parsePageParams(w, r)
 	if !ok {
 		return
 	}
-	members, total, err := h.app.Admin.TeamMembers(r.Context(), r.URL.Query().Get("q"), page, limit)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "workspace_unavailable", "Unable to load team")
-		return
+	query := r.URL.Query().Get("q")
+	var members []adminsvc.TeamMember
+	var total int
+	active := true
+	switch status {
+	case "", "active":
+		var err error
+		members, total, err = h.app.Admin.TeamMembers(r.Context(), query, page, limit)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "workspace_unavailable", "Unable to load team")
+			return
+		}
+	case "deactivated":
+		active = false
+		deactivated, err := h.app.Admin.DeactivatedMembers(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "workspace_unavailable", "Unable to load team")
+			return
+		}
+		needle := strings.ToLower(strings.TrimSpace(query))
+		filtered := make([]adminsvc.TeamMember, 0, len(deactivated))
+		for _, member := range deactivated {
+			if needle == "" ||
+				strings.Contains(strings.ToLower(member.Username), needle) ||
+				strings.Contains(strings.ToLower(member.Email), needle) {
+				filtered = append(filtered, member)
+			}
+		}
+		total = len(filtered)
+		offset := (page - 1) * limit
+		if offset > total {
+			offset = total
+		}
+		end := offset + limit
+		if end > total {
+			end = total
+		}
+		members = filtered[offset:end]
 	}
 	items := make([]teamMemberDTO, 0, len(members))
 	for _, member := range members {
-		items = append(items, mapTeamMember(member))
+		items = append(items, mapTeamMember(member, active))
 	}
 	writeData(w, http.StatusOK, struct {
 		Items []teamMemberDTO `json:"items"`
@@ -415,8 +455,8 @@ func (h *Handler) adminAudit(w http.ResponseWriter, r *http.Request) {
 	writeData(w, http.StatusOK, items)
 }
 
-func mapTeamMember(member adminsvc.TeamMember) teamMemberDTO {
-	return teamMemberDTO{ID: member.ID, Username: member.Username, Email: member.Email, Role: member.Role}
+func mapTeamMember(member adminsvc.TeamMember, active bool) teamMemberDTO {
+	return teamMemberDTO{ID: member.ID, Username: member.Username, Email: member.Email, Role: member.Role, Active: active}
 }
 
 func mapAuditLog(log adminsvc.AuditLog) auditLogDTO {

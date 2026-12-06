@@ -485,6 +485,9 @@ func (s *Service) DeactivateUser(ctx context.Context, actor *Actor, userIDRaw st
 	if target == nil {
 		return ErrUserNotFound
 	}
+	if target.Role == domain.RoleAdmin {
+		return ErrProtectedUser
+	}
 	ctx = db.WithAudit(ctx, actor.ID, "user.deactivate", "user", userID, "deactivated via admin team")
 	if err := s.store.DeleteUserForActor(ctx, actor.ID, userID); err != nil {
 		if errors.Is(err, db.ErrWorkspaceActorNotFound) {

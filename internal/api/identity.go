@@ -13,6 +13,14 @@ import (
 
 const totpIssuer = "Sokomoko"
 
+// passwordAbuseLimiter throttles repeated password re-verification attempts.
+// It is optional so existing auth stubs do not need to implement it.
+type passwordAbuseLimiter interface {
+	CheckPasswordVerificationLock(w http.ResponseWriter, r *http.Request, scope string, userID int) (bool, int64)
+	RecordPasswordVerificationFailure(r *http.Request, scope string, userID int, generation int64)
+	ClearPasswordVerificationFailures(r *http.Request, scope string, userID int)
+}
+
 func (h *Handler) meEmailVerify(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
@@ -200,6 +208,16 @@ func (h *Handler) meTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
 		return
 	}
+	limiter, _ := h.app.Auth.(passwordAbuseLimiter)
+	generation := int64(-1)
+	if limiter != nil {
+		locked, gen := limiter.CheckPasswordVerificationLock(w, r, "mfa:password", uid)
+		generation = gen
+		if locked {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "Too many attempts. Please wait and try again.")
+			return
+		}
+	}
 	var input struct {
 		CurrentPassword string `json:"current_password"`
 	}
@@ -216,7 +234,13 @@ func (h *Handler) meTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	err := h.app.Account.DisableTOTPWithPassword(r.Context(), uid, input.CurrentPassword)
 	switch {
 	case err == nil:
+		if limiter != nil {
+			limiter.ClearPasswordVerificationFailures(r, "mfa:password", uid)
+		}
 	case errors.Is(err, accountsvc.ErrInvalidPassword):
+		if limiter != nil {
+			limiter.RecordPasswordVerificationFailure(r, "mfa:password", uid, generation)
+		}
 		writeError(w, http.StatusUnauthorized, "invalid_password", "Current password is incorrect")
 		return
 	case errors.Is(err, accountsvc.ErrUserNotFound):
@@ -241,6 +265,16 @@ func (h *Handler) meTOTPRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
 		return
 	}
+	limiter, _ := h.app.Auth.(passwordAbuseLimiter)
+	generation := int64(-1)
+	if limiter != nil {
+		locked, gen := limiter.CheckPasswordVerificationLock(w, r, "mfa:password", uid)
+		generation = gen
+		if locked {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "Too many attempts. Please wait and try again.")
+			return
+		}
+	}
 	var input struct {
 		CurrentPassword string `json:"current_password"`
 	}
@@ -257,7 +291,13 @@ func (h *Handler) meTOTPRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	recoveryCodes, err := h.app.Account.RegenerateRecoveryCodes(r.Context(), uid, input.CurrentPassword)
 	switch {
 	case err == nil:
+		if limiter != nil {
+			limiter.ClearPasswordVerificationFailures(r, "mfa:password", uid)
+		}
 	case errors.Is(err, accountsvc.ErrInvalidPassword):
+		if limiter != nil {
+			limiter.RecordPasswordVerificationFailure(r, "mfa:password", uid, generation)
+		}
 		writeError(w, http.StatusUnauthorized, "invalid_password", "Current password is incorrect")
 		return
 	case errors.Is(err, accountsvc.ErrTOTPNotEnabled):

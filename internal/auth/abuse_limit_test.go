@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -94,5 +96,39 @@ func TestAuthAbuseLimiter_SaturatedMapFailsClosed(t *testing.T) {
 	locked, _ = limiter.IsLocked("brand-new-untracked-key", afterExpiry)
 	if locked {
 		t.Fatal("expected untracked key to be allowed after expired entry is evicted")
+	}
+}
+
+func TestPasswordVerificationAbuseHelpersLockAndClear(t *testing.T) {
+	svc := NewService(nil, Config{
+		AuthAbuseMaxFailures: 2,
+		AuthAbuseBackoffBase: time.Minute,
+		AuthAbuseBackoffMax:  time.Minute,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/me/mfa/totp/disable", nil)
+
+	rec := httptest.NewRecorder()
+	locked, generation := svc.CheckPasswordVerificationLock(rec, req, "mfa:password", 7)
+	if locked {
+		t.Fatal("expected unlocked before failures")
+	}
+
+	svc.RecordPasswordVerificationFailure(req, "mfa:password", 7, generation)
+	svc.RecordPasswordVerificationFailure(req, "mfa:password", 7, generation)
+
+	rec = httptest.NewRecorder()
+	locked, _ = svc.CheckPasswordVerificationLock(rec, req, "mfa:password", 7)
+	if !locked {
+		t.Fatal("expected locked after repeated failures")
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Fatal("expected Retry-After header when locked")
+	}
+
+	svc.ClearPasswordVerificationFailures(req, "mfa:password", 7)
+	rec = httptest.NewRecorder()
+	locked, _ = svc.CheckPasswordVerificationLock(rec, req, "mfa:password", 7)
+	if locked {
+		t.Fatal("expected success to clear the lock")
 	}
 }
