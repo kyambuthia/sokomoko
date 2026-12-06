@@ -28,6 +28,7 @@ var (
 	ErrResponseExpired         = errors.New("provider response deadline has passed")
 	ErrAvailabilityUnavailable = errors.New("service availability is unavailable")
 	ErrLastActiveResource      = errors.New("listing must keep at least one active resource")
+	ErrDuplicateResource       = errors.New("resource name already exists")
 
 	errResourceStoreUnavailable = errors.New("service resource store is unavailable")
 )
@@ -429,6 +430,8 @@ func mapResourceWriteError(err error) error {
 		return ErrLastActiveResource
 	case errors.Is(err, db.ErrServiceResourceInvalid):
 		return ErrInvalid
+	case errors.Is(err, db.ErrUniqueConstraint):
+		return ErrDuplicateResource
 	default:
 		return err
 	}

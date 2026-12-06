@@ -41,14 +41,16 @@
         </form>
       </div>
       {{ else if eq .Booking.Status "confirmed" }}
-      {{ if .CanStart }}
+      {{ if or .CanStart .CanMarkNoShow }}
       <div class="row">
+        {{ if .CanStart }}
         <form method="POST" action="/service-bookings/{{ .Booking.ID }}/status">
           <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
           <input type="hidden" name="version" value="{{ .Booking.Version }}">
           <input type="hidden" name="action" value="start">
           <button class="btn btn-sm" type="submit">Start appointment</button>
         </form>
+        {{ end }}
         {{ if .CanMarkNoShow }}
         <ui-confirm title="Mark customer as a no-show?" message="This releases the reserved time and records the appointment as missed." confirm-label="Mark no-show" cancel-label="Keep appointment">
           <form method="POST" action="/service-bookings/{{ .Booking.ID }}/status">

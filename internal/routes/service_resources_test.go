@@ -319,6 +319,57 @@ func TestPartnerServiceResourceCreate(t *testing.T) {
 	}
 }
 
+func TestPartnerServiceEditRendersFlashNotice(t *testing.T) {
+	a := &app.App{
+		Directory: &stubServiceResourceDirectory{editFn: func(context.Context, *directorysvc.Actor, int) (*directorysvc.ServiceListing, error) {
+			return serviceResourceTestListing(), nil
+		}},
+		Auth:      &stubServiceResourceAuth{},
+		Templates: serviceResourceTestTemplates(t),
+	}
+	req := serviceResourceTestUser(httptest.NewRequest(http.MethodGet, "/services/7/edit", nil), domain.RolePartner)
+	req.SetPathValue("id", "7")
+	flashRec := httptest.NewRecorder()
+	setFlash(flashRec, "danger", "A resource with that name already exists.")
+	cookies := flashRec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("flash cookie not set")
+	}
+	req.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	PartnerServiceEdit(a).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `class="notice notice-error"`) || !strings.Contains(body, "A resource with that name already exists.") {
+		t.Fatalf("partner service edit missing flash notice:\n%s", body)
+	}
+}
+
+func TestPartnerServiceResourceCreateReportsDuplicateName(t *testing.T) {
+	bookings := &stubServiceResourceBookings{
+		createFn: func(context.Context, *bookingsvc.Actor, int, string) (bookingsvc.ServiceResource, error) {
+			return bookingsvc.ServiceResource{}, bookingsvc.ErrDuplicateResource
+		},
+	}
+	a := &app.App{Bookings: bookings}
+	form := url.Values{"name": {"Chair 2"}}
+	req := serviceResourceTestUser(httptest.NewRequest(http.MethodPost, "/partner/services/7/resources", strings.NewReader(form.Encode())), domain.RolePartner)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetPathValue("id", "7")
+	rec := httptest.NewRecorder()
+	PartnerServiceResourceCreate(a).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/services/7/edit" {
+		t.Fatalf("redirect = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if flash := decodeFlash(t, rec); flash.Kind != "danger" || flash.Message != "A resource with that name already exists." {
+		t.Fatalf("flash = %+v; want duplicate-name danger flash", flash)
+	}
+}
+
 func TestPartnerServiceResourceUpdateTogglesActive(t *testing.T) {
 	var gotResourceID int64
 	var gotName string
@@ -366,6 +417,29 @@ func TestPartnerServiceResourceUpdateExplainsLastActiveResource(t *testing.T) {
 
 	if flash := decodeFlash(t, rec); flash.Kind != "danger" || !strings.Contains(flash.Message, "last active") {
 		t.Fatalf("flash = %+v; want clear last-active error", flash)
+	}
+}
+
+func TestPartnerServiceResourceUpdateReportsDuplicateName(t *testing.T) {
+	bookings := &stubServiceResourceBookings{
+		updateFn: func(context.Context, *bookingsvc.Actor, int, int64, string, bool) (bookingsvc.ServiceResource, error) {
+			return bookingsvc.ServiceResource{}, bookingsvc.ErrDuplicateResource
+		},
+	}
+	a := &app.App{Bookings: bookings}
+	form := url.Values{"name": {"Chair 2"}, "active": {"true"}, "action": {"save"}}
+	req := serviceResourceTestUser(httptest.NewRequest(http.MethodPost, "/partner/services/7/resources/12", strings.NewReader(form.Encode())), domain.RolePartner)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetPathValue("id", "7")
+	req.SetPathValue("resourceID", "12")
+	rec := httptest.NewRecorder()
+	PartnerServiceResourceUpdate(a).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/services/7/edit" {
+		t.Fatalf("redirect = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if flash := decodeFlash(t, rec); flash.Kind != "danger" || flash.Message != "A resource with that name already exists." {
+		t.Fatalf("flash = %+v; want duplicate-name danger flash", flash)
 	}
 }
 

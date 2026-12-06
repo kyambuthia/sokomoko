@@ -452,6 +452,7 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 		data := servicePage{Title: "Services", Role: domain.RolePartner, CSRFToken: a.Auth.CSRFToken(r), EditID: id, Categories: serviceCategories}
 		actor := directoryActor(r)
 		if r.Method == http.MethodGet {
+			data.Flash = popFlash(w, r)
 			data.Form = directorysvc.Input{Category: "hair", DurationMinutes: 30, PriceMode: "fixed", Price: "0.00", Currency: "KES", DeliveryMode: "premises", State: "draft", Timezone: "Africa/Nairobi"}
 			if id > 0 {
 				v, err := a.Directory.Edit(r.Context(), actor, id)

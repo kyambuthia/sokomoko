@@ -44,6 +44,8 @@ func PartnerServiceResourceCreate(a *app.App) http.HandlerFunc {
 			redirectWithFlash(w, r, serviceEditPath(listingID), "success", message)
 		case errors.Is(err, bookingsvc.ErrInvalid):
 			redirectWithFlash(w, r, serviceEditPath(listingID), "danger", "Enter a resource name of 1 to 80 characters.")
+		case errors.Is(err, bookingsvc.ErrDuplicateResource):
+			redirectWithFlash(w, r, serviceEditPath(listingID), "danger", "A resource with that name already exists.")
 		case errors.Is(err, bookingsvc.ErrForbidden):
 			http.Error(w, "Forbidden", http.StatusForbidden)
 		case errors.Is(err, directorysvc.ErrServiceNotFound):
@@ -112,6 +114,8 @@ func PartnerServiceResourceUpdate(a *app.App) http.HandlerFunc {
 			redirectWithFlash(w, r, serviceEditPath(listingID), "danger", "This is the last active resource. Add or activate another resource before deactivating it.")
 		case errors.Is(err, bookingsvc.ErrInvalid):
 			redirectWithFlash(w, r, serviceEditPath(listingID), "danger", "Enter a resource name of 1 to 80 characters.")
+		case errors.Is(err, bookingsvc.ErrDuplicateResource):
+			redirectWithFlash(w, r, serviceEditPath(listingID), "danger", "A resource with that name already exists.")
 		case errors.Is(err, bookingsvc.ErrForbidden):
 			http.Error(w, "Forbidden", http.StatusForbidden)
 		case errors.Is(err, directorysvc.ErrServiceNotFound):
