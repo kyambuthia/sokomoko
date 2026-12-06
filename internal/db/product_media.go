@@ -34,6 +34,19 @@ func validateProductVideo(video *ProductVideo) error {
 	return nil
 }
 
+// deleteProductMediaBlobs removes physical blobs after a media transaction has
+// committed successfully. Blob failures never roll back committed catalog data.
+func (s *Store) deleteProductMediaBlobs(ctx context.Context, keys []string) {
+	if s.blobs == nil {
+		return
+	}
+	for _, key := range keys {
+		if key != "" {
+			_ = s.blobs.Delete(ctx, key)
+		}
+	}
+}
+
 func (s *Store) saveProductVideoTx(ctx context.Context, q querier, productID int, video *ProductVideo) error {
 	if err := validateProductVideo(video); err != nil {
 		return err
@@ -68,31 +81,34 @@ func (s *Store) saveProductVideoTx(ctx context.Context, q querier, productID int
 	return err
 }
 
-func (s *Store) deleteProductVideoTx(ctx context.Context, q querier, productID int) error {
+// deleteProductVideoTx removes the stored video row and returns blob keys that
+// the caller must delete only after the surrounding transaction commits.
+func (s *Store) deleteProductVideoTx(ctx context.Context, q querier, productID int) ([]string, error) {
 	var blobKey string
 	err := q.QueryRowContext(ctx,
 		`SELECT COALESCE(blob_key, '') FROM product_video_blobs WHERE product_id = $1`,
 		productID,
 	).Scan(&blobKey)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+		return nil, err
 	}
 	if _, err := q.ExecContext(ctx,
 		`DELETE FROM product_video_blobs WHERE product_id = $1`,
 		productID,
 	); err != nil {
-		return err
+		return nil, err
 	}
-	if blobKey != "" && s.blobs != nil {
-		_ = s.blobs.Delete(ctx, blobKey)
+	if blobKey == "" {
+		return nil, nil
 	}
-	return nil
+	return []string{blobKey}, nil
 }
 
 // deleteUploadedProductImagesTx removes images that have stored blobs.
 // Rows with only a URL, such as bundled gallery images, are left in place.
 // Deleting the image row cascades to product_image_blobs.
-func (s *Store) deleteUploadedProductImagesTx(ctx context.Context, q querier, productID int) error {
+// It returns the blob keys to delete only after the transaction commits.
+func (s *Store) deleteUploadedProductImagesTx(ctx context.Context, q querier, productID int) ([]string, error) {
 	var keys []string
 	rows, err := q.QueryContext(ctx,
 		`SELECT COALESCE(blob.blob_key, '')
@@ -102,13 +118,13 @@ func (s *Store) deleteUploadedProductImagesTx(ctx context.Context, q querier, pr
 		productID,
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for rows.Next() {
 		var key string
 		if err := rows.Scan(&key); err != nil {
 			_ = rows.Close()
-			return err
+			return nil, err
 		}
 		if key != "" {
 			keys = append(keys, key)
@@ -116,7 +132,7 @@ func (s *Store) deleteUploadedProductImagesTx(ctx context.Context, q querier, pr
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return err
+		return nil, err
 	}
 	_ = rows.Close()
 
@@ -126,14 +142,42 @@ func (s *Store) deleteUploadedProductImagesTx(ctx context.Context, q querier, pr
 		 WHERE image.id = blob.product_image_id AND image.product_id = $1`,
 		productID,
 	); err != nil {
-		return err
+		return nil, err
 	}
-	if s.blobs != nil {
-		for _, key := range keys {
-			_ = s.blobs.Delete(ctx, key)
-		}
+	return keys, nil
+}
+
+// deletePrimaryUploadedProductImageTx removes only the image at position 0
+// when it is stored in a blob. Gallery images at later positions stay put.
+// It returns the blob keys to delete only after the transaction commits.
+func (s *Store) deletePrimaryUploadedProductImageTx(ctx context.Context, q querier, productID int) ([]string, error) {
+	var imageID int64
+	var blobKey string
+	err := q.QueryRowContext(ctx,
+		`SELECT image.id, COALESCE(blob.blob_key, '')
+		 FROM product_images AS image
+		 JOIN product_image_blobs AS blob ON blob.product_image_id = image.id
+		 WHERE image.product_id = $1 AND image.position = 0
+		 ORDER BY image.id
+		 LIMIT 1`,
+		productID,
+	).Scan(&imageID, &blobKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return nil
+	if err != nil {
+		return nil, err
+	}
+	if _, err := q.ExecContext(ctx,
+		`DELETE FROM product_images WHERE id = $1`,
+		imageID,
+	); err != nil {
+		return nil, err
+	}
+	if blobKey == "" {
+		return nil, nil
+	}
+	return []string{blobKey}, nil
 }
 
 func (s *Store) insertProductImageTx(ctx context.Context, q querier, productID int64, image ProductImage, position int) error {
@@ -343,9 +387,7 @@ func (s *Store) DeleteProductImage(ctx context.Context, productID, imageID int) 
 	if err != nil {
 		return err
 	}
-	if blobKey != "" && s.blobs != nil {
-		_ = s.blobs.Delete(ctx, blobKey)
-	}
+	s.deleteProductMediaBlobs(ctx, []string{blobKey})
 	return nil
 }
 

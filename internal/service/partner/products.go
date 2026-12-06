@@ -43,8 +43,9 @@ type Category struct {
 }
 
 type PartnerOption struct {
-	ID   int
-	Name string
+	ID     int
+	Name   string
+	Status string
 }
 
 type ProductsData struct {
@@ -95,6 +96,9 @@ type ProductInput struct {
 	// replaces those uploads instead, and URL-only images stay either way.
 	RemoveImage bool
 	RemoveVideo bool
+	// PartnerName describes the product's current owner so the edit form can
+	// keep a suspended partner selected.
+	PartnerName string
 }
 
 func (s *Service) ProductsForActor(ctx context.Context, actor *Actor) (ProductsData, error) {
@@ -135,7 +139,7 @@ func (s *Service) ProductOptionsForActor(ctx context.Context, actor *Actor) (Pro
 	}
 	for _, partner := range partners {
 		if partner.Status == "active" && (!actorIsPartner(actor) || partner.ID == partnerID) {
-			data.Partners = append(data.Partners, PartnerOption{ID: partner.ID, Name: partner.Name})
+			data.Partners = append(data.Partners, PartnerOption{ID: partner.ID, Name: partner.Name, Status: partner.Status})
 		}
 	}
 	return data, nil
@@ -199,7 +203,7 @@ func (s *Service) productsForActor(ctx context.Context, actor *Actor, limit, off
 	}
 	for _, p := range partners {
 		if p.Status == "active" && (!actorIsPartner(actor) || p.ID == filter.PartnerID) {
-			data.Partners = append(data.Partners, PartnerOption{ID: p.ID, Name: p.Name})
+			data.Partners = append(data.Partners, PartnerOption{ID: p.ID, Name: p.Name, Status: p.Status})
 		}
 	}
 	return data, total, nil
@@ -271,7 +275,15 @@ func (s *Service) CreateProductForActor(ctx context.Context, actor *Actor, input
 		Currency:      commerceSettings.Currency,
 		StockQuantity: stock,
 		CategoryID:    parseOptionalID(input.CategoryID),
-		PartnerID:     parseOptionalID(input.PartnerID),
+	}
+	if actorIsPartner(actor) {
+		product.PartnerID = parseOptionalID(input.PartnerID)
+	} else {
+		partnerID, err := s.resolvePartnerID(ctx, input.PartnerID)
+		if err != nil {
+			return err
+		}
+		product.PartnerID = partnerID
 	}
 	if input.Image != nil {
 		product.Images = []db.ProductImage{{
@@ -347,6 +359,7 @@ func (s *Service) ProductForEdit(ctx context.Context, actor *Actor, idRaw string
 		Stock:       strconv.Itoa(product.StockQuantity),
 		ImageURL:    product.PrimaryImage(),
 		VideoURL:    product.VideoURL,
+		PartnerName: product.PartnerName,
 	}
 	if product.CategoryID.Valid {
 		input.CategoryID = strconv.FormatInt(product.CategoryID.Int64, 10)
@@ -360,7 +373,8 @@ func (s *Service) ProductForEdit(ctx context.Context, actor *Actor, idRaw string
 // UpdateProductForActor changes a product's details and sets its available
 // stock. The slug stays the same so product links keep working. With no new
 // upload and RemoveImage false, existing images stay. RemoveImage deletes
-// only blob-backed uploads. A new upload replaces those uploads instead.
+// only the blob-backed primary image, keeping gallery images. A new upload
+// replaces the primary image instead.
 // Product videos stay unchanged unless a replacement is uploaded or removed.
 func (s *Service) UpdateProductForActor(ctx context.Context, actor *Actor, idRaw string, input ProductInput) error {
 	product, err := s.productForActor(ctx, actor, idRaw)
@@ -400,7 +414,7 @@ func (s *Service) UpdateProductForActor(ctx context.Context, actor *Actor, idRaw
 			}
 		}
 	} else {
-		partnerID, err := s.resolvePartnerID(ctx, input.PartnerID)
+		partnerID, err := s.resolveProductPartnerID(ctx, input.PartnerID, oldPartnerID)
 		if err != nil {
 			return err
 		}
@@ -608,6 +622,19 @@ func (s *Service) resolvePartnerID(ctx context.Context, raw string) (sql.NullInt
 		}
 	}
 	return sql.NullInt64{}, ErrInvalidPartner
+}
+
+// resolveProductPartnerID allows an admin or staff member to keep a product's
+// current suspended partner while still rejecting a move to a different
+// suspended or missing partner.
+func (s *Service) resolveProductPartnerID(ctx context.Context, raw string, current sql.NullInt64) (sql.NullInt64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw != "" && current.Valid {
+		if id, err := strconv.Atoi(raw); err == nil && id > 0 && int64(id) == current.Int64 {
+			return current, nil
+		}
+	}
+	return s.resolvePartnerID(ctx, raw)
 }
 
 func samePartnerID(a, b sql.NullInt64) bool {

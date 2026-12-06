@@ -66,9 +66,10 @@ type Product struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 
-	// RemoveUploadedImages asks UpdateProduct to delete blob-backed images in
-	// the same transaction. URL-only images stay. This is not a stored column.
-	// A new image that carries bytes takes precedence and replaces uploads.
+	// RemoveUploadedImages asks UpdateProduct to delete the blob-backed primary
+	// image in the same transaction. Gallery images stay. This is not a stored
+	// column. A new image that carries bytes takes precedence and replaces the
+	// primary upload.
 	RemoveUploadedImages bool
 	// RemoveUploadedVideo asks UpdateProduct to delete the stored product video.
 	RemoveUploadedVideo bool
