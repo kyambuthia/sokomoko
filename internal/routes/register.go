@@ -78,6 +78,8 @@ func RegisterPublic(a *app.App, mux *http.ServeMux) {
 	mux.Handle("/account/tokens/{id}/revoke", customer(demoReadOnly(a, "/account", AccountTokenRevoke(a))))
 	mux.Handle("/account/service-bookings", withRole(a, domain.RoleUser, AccountServiceBookings(a)))
 	mux.Handle("/account/orders/{id}/cancel", customer(demoReadOnly(a, "/account", AccountOrderCancel(a))))
+	mux.Handle("/account/saved/{id}", customer(demoReadOnly(a, "/account", AccountSavedProductAdd(a))))
+	mux.Handle("/account/saved/{id}/remove", customer(demoReadOnly(a, "/account", AccountSavedProductRemove(a))))
 	mux.Handle("/account/bookings/{id}/cancel", withRole(a, domain.RoleUser, demoReadOnly(a, "/account/service-bookings", AccountBookingCancel(a))))
 	mux.Handle("/account/password", customer(demoReadOnly(a, "/account/password", a.Auth.PasswordChange(a.Templates.PasswordChange, "/account/password", "/account"))))
 	registerMessaging(a, mux, "storefront", roleUser)

@@ -63,6 +63,10 @@ type stubAccountService struct {
 	app.AccountService
 }
 
+func (s *stubAccountService) SavedProducts(context.Context, int) ([]accountsvc.SavedProduct, error) {
+	return nil, nil
+}
+
 func (s *stubAccountService) OrdersForUserPage(_ context.Context, _ int, _, _ int) ([]accountsvc.Order, int, error) {
 	return nil, 0, nil
 }

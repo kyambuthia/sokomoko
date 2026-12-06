@@ -57,6 +57,10 @@ func (s *stubIdentityAccountService) OrdersForUserPage(context.Context, int, int
 	return nil, 0, nil
 }
 
+func (s *stubIdentityAccountService) SavedProducts(context.Context, int) ([]accountsvc.SavedProduct, error) {
+	return nil, nil
+}
+
 func (s *stubIdentityAccountService) GetProfile(_ context.Context, userID int) (*accountsvc.Profile, error) {
 	return &accountsvc.Profile{
 		ID:          userID,

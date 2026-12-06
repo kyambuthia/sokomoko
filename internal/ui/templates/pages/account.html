@@ -253,6 +253,45 @@
     {{ end }}
   </section>
 
+  <section class="section" id="saved" aria-labelledby="saved-title">
+    <h2 class="section-title" id="saved-title">Saved Products</h2>
+    {{ if .SavedProducts }}
+    <ul class="list">
+      {{ range .SavedProducts }}
+      <li class="line">
+        <img class="line__img" src="{{ .ImageURL }}" alt="{{ .ImageAlt }}" width="64" height="64" loading="lazy">
+        <div class="line__body">
+          <div class="row-between">
+            <a class="strong" href="/products/{{ .Slug }}">{{ .Name }}</a>
+            <span class="strong">{{ money .Price }}</span>
+          </div>
+          <p class="tiny muted">{{ if .InStock }}{{ .StockQuantity }} in stock{{ else }}Sold out{{ end }}</p>
+          <div class="line__controls">
+            {{ if .InStock }}
+            <form action="/cart/add" method="POST">
+              {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+              <input type="hidden" name="product_id" value="{{ .ID }}">
+              <input type="hidden" name="quantity" value="1">
+              <button type="submit" class="btn btn-secondary btn-sm">{{ icon "cart" }}Add to cart</button>
+            </form>
+            {{ else }}
+            <span></span>
+            {{ end }}
+            <form action="/account/saved/{{ .ID }}/remove" method="POST">
+              {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+              <input type="hidden" name="next" value="/account#saved">
+              <button type="submit" class="btn btn-secondary btn-sm">{{ icon "x" }}Remove</button>
+            </form>
+          </div>
+        </div>
+      </li>
+      {{ end }}
+    </ul>
+    {{ else }}
+    <p class="muted">No saved products yet. <a href="/">Browse products</a>.</p>
+    {{ end }}
+  </section>
+
   <section class="section" aria-labelledby="orders-title">
     <h2 class="section-title" id="orders-title">Orders</h2>
     {{ if .Orders }}

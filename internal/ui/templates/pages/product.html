@@ -5,6 +5,7 @@
 {{ define "main-area" }}
 <div class="stack">
   <div><a class="btn btn-plain btn-sm back" href="/">{{ icon "arrow-left" }}Shop</a></div>
+  {{ template "notice" dict "Kind" .Flash.Kind "Text" .Flash.Message }}
   <div class="detail">
     <ui-product-gallery class="detail__media-wrap">
     {{ if or .SplatURL .Product.VideoURL }}
@@ -59,6 +60,25 @@
           <button type="submit" class="btn">{{ icon "cart" }}Add to cart</button>
         </form>
       </ui-add-to-cart>
+      {{ end }}
+      {{ if .Viewer.SignedIn }}
+      <div class="row">
+        {{ if .Saved }}
+        <form method="POST" action="/account/saved/{{ .Product.ID }}/remove">
+          {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+          <input type="hidden" name="next" value="/products/{{ .Product.Slug }}">
+          <button type="submit" class="btn btn-secondary btn-sm" aria-pressed="true">{{ icon "heart" }}Saved</button>
+        </form>
+        {{ else }}
+        <form method="POST" action="/account/saved/{{ .Product.ID }}">
+          {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+          <input type="hidden" name="next" value="/products/{{ .Product.Slug }}">
+          <button type="submit" class="btn btn-secondary btn-sm" aria-pressed="false">{{ icon "heart" }}Save</button>
+        </form>
+        {{ end }}
+      </div>
+      {{ else }}
+      <div><a class="btn btn-secondary btn-sm" href="/login?next=/products/{{ .Product.Slug }}">{{ icon "heart" }}Save</a></div>
       {{ end }}
       {{ if .Product.Description }}<p class="detail__desc">{{ .Product.Description }}</p>{{ end }}
     </div>

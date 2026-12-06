@@ -37,6 +37,8 @@ type ProductPageData struct {
 	Product     *catalogsvc.Product
 	SplatURL    string
 	Breadcrumbs []Breadcrumb
+	Saved       bool
+	Flash       Flash
 	Viewer      Viewer
 	CSRFToken   string
 }
@@ -181,6 +183,16 @@ func ProductDetail(a *app.App) http.HandlerFunc {
 			NotFound(w, r)
 			return
 		}
+		flash := popFlash(w, r)
+		saved := false
+		if userID, ok := requestUserID(r); ok && a.Account != nil {
+			savedStatus, savedErr := a.Account.IsProductSaved(r.Context(), userID, product.ID)
+			if savedErr != nil {
+				slog.WarnContext(r.Context(), "product saved status lookup failed", "product_id", product.ID, "error", savedErr)
+			} else {
+				saved = savedStatus
+			}
+		}
 		crumbs := []Breadcrumb{{Label: "Home", Href: "/"}}
 		if product.Category != "" {
 			crumbs = append(crumbs, Breadcrumb{Label: product.Category, Href: "/search?category=" + urlQueryEscape(product.Category)})
@@ -192,6 +204,8 @@ func ProductDetail(a *app.App) http.HandlerFunc {
 			Product:     product,
 			SplatURL:    ui.ProductSplatURL(product.Slug),
 			Breadcrumbs: crumbs,
+			Saved:       saved,
+			Flash:       flash,
 			Viewer:      viewerFromRequest(r),
 			CSRFToken:   a.Auth.CSRFToken(r),
 		})

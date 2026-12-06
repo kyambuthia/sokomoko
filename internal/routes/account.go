@@ -26,6 +26,7 @@ type AccountPageData struct {
 	Title           string
 	Flash           Flash
 	Orders          []accountsvc.Order
+	SavedProducts   []accountsvc.SavedProduct
 	Bookings        []AccountBookingView
 	APITokens       []AccountAPITokenView
 	NewAPIToken     string
@@ -192,6 +193,17 @@ func loadAccountPageData(a *app.App, w http.ResponseWriter, r *http.Request) (Ac
 		return AccountPageData{}, false
 	}
 
+	var savedProducts []accountsvc.SavedProduct
+	if a.Account != nil {
+		saved, savedErr := a.Account.SavedProducts(r.Context(), userID)
+		if savedErr != nil {
+			slog.ErrorContext(r.Context(), "account saved products", "error", savedErr)
+			serverError(w, r)
+			return AccountPageData{}, false
+		}
+		savedProducts = saved
+	}
+
 	profile := &accountsvc.Profile{}
 	if a.Account != nil {
 		loaded, profileErr := a.Account.GetProfile(r.Context(), userID)
@@ -238,6 +250,7 @@ func loadAccountPageData(a *app.App, w http.ResponseWriter, r *http.Request) (Ac
 		Title:           "Your Account",
 		Flash:           popFlash(w, r),
 		Orders:          orders,
+		SavedProducts:   savedProducts,
 		Bookings:        bookingViews,
 		APITokens:       apiTokenViews,
 		NewAPIToken:     popNewAPITokenFlash(w, r),
@@ -312,6 +325,75 @@ func AccountOrderCancel(a *app.App) http.HandlerFunc {
 			redirectWithFlash(w, r, "/account", "danger", fmt.Sprintf("Order #%d is already being prepared or paid. Contact the store to cancel it.", orderID))
 		default:
 			slog.ErrorContext(r.Context(), "cancel order", "error", err)
+			serverError(w, r)
+		}
+	}
+}
+
+// safeSavedRedirectTarget only allows local paths after saving or removing a
+// product, avoiding open redirects and header injection.
+func safeSavedRedirectTarget(raw string) string {
+	if strings.ContainsAny(raw, "\r\n") {
+		return "/account#saved"
+	}
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "/") &&
+		!strings.HasPrefix(raw, "//") &&
+		!strings.HasPrefix(raw, "/\\") {
+		return raw
+	}
+	return "/account#saved"
+}
+
+// AccountSavedProductAdd saves a product to the signed-in customer's list.
+func AccountSavedProductAdd(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		productID, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil || productID <= 0 {
+			http.NotFound(w, r)
+			return
+		}
+		next := safeSavedRedirectTarget(r.FormValue("next"))
+		userID, _ := requestUserID(r)
+		err = a.Account.SaveProduct(r.Context(), userID, productID)
+		switch {
+		case err == nil:
+			redirectWithFlash(w, r, next, "success", "Saved to your list")
+		case errors.Is(err, accountsvc.ErrProductNotFound):
+			http.NotFound(w, r)
+		default:
+			slog.ErrorContext(r.Context(), "save product", "product_id", productID, "error", err)
+			serverError(w, r)
+		}
+	}
+}
+
+// AccountSavedProductRemove removes a product from the signed-in customer's list.
+func AccountSavedProductRemove(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		productID, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil || productID <= 0 {
+			http.NotFound(w, r)
+			return
+		}
+		next := safeSavedRedirectTarget(r.FormValue("next"))
+		userID, _ := requestUserID(r)
+		err = a.Account.UnsaveProduct(r.Context(), userID, productID)
+		switch {
+		case err == nil:
+			redirectWithFlash(w, r, next, "success", "Removed from saved items")
+		case errors.Is(err, accountsvc.ErrProductNotFound):
+			http.NotFound(w, r)
+		default:
+			slog.ErrorContext(r.Context(), "remove saved product", "product_id", productID, "error", err)
 			serverError(w, r)
 		}
 	}

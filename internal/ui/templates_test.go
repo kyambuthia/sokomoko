@@ -216,6 +216,7 @@ func TestAccountAPITokensTemplateRendersTokensAndNewToken(t *testing.T) {
 		Title           string
 		Flash           flash
 		Orders          []any
+		SavedProducts   []any
 		Bookings        []any
 		APITokens       []tokenView
 		NewAPIToken     string
