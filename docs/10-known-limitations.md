@@ -5,9 +5,11 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
 
 ## Commerce
 
-- **Flat pricing.** One store currency, one flat shipping fee with an optional
-  free-shipping threshold, and one estimated tax rate (`/payments` on the admin
-  host). There is no tax by region, shipping zones, or discounts.
+- **Single-store pricing.** One store currency, one flat shipping fee with an
+  optional free-shipping threshold, and one estimated tax rate (`/payments` on
+  the admin host). Admins can manage percent and fixed promotion codes with
+  optional minimum subtotals, usage caps, and expiry dates. There are no tax
+  rates by region, shipping zones, or automatic promotions.
 - **One warehouse.** The schema supports several, but every read and write uses
   the default warehouse.
 - **Mixed-vendor orders.** A partner user can see and update only orders whose

@@ -64,8 +64,9 @@ and clinical data are not stored. See
 | | `stock_reservations` | Checkout holds with status and expiry |
 | | `stock_movements` | Append-only ledger of every stock change |
 | Cart | `carts`, `cart_items` | One cart per user; line quantity 1 to 999 |
-| Checkout | `checkouts`, `checkout_lines` | Priced snapshot of the cart with a unique token |
-| Orders | `orders`, `order_items` | Placed orders with three status fields and an inventory state |
+| Checkout | `checkouts`, `checkout_lines` | Priced snapshot of the cart with a unique token, plus optional `discount_code` and `discount_cents` |
+| Orders | `orders`, `order_items` | Placed orders with three status fields, an inventory state, and optional `discount_code` and `discount_cents` |
+| Discounts | `discount_codes` | Admin-managed percent or fixed promotion codes with optional minimum subtotal, usage cap, expiry, and active flag (migration 43) |
 | Logistics | `courier_deliveries`, `courier_delivery_events` | Current assignment and append-only assignment/status history (migration 7) |
 | Messaging | `chat_conversations`, `chat_messages` | Context and participant identities, request state, legacy plaintext messages and unique send nonces (migration 8) |
 | | `chat_reads`, `chat_blocks` | Per-user read cursors and blocks across conversations |
@@ -85,7 +86,11 @@ Constraints that encode business rules:
 
 - `inventory_stocks_not_oversold`: `reserved + allocated <= on_hand`.
 - `orders_total_matches` and `checkouts_total_matches`:
-  `total = subtotal + shipping + tax`.
+  `total = subtotal - discount + shipping + tax`.
+- `discount_codes` stores `code` (case-insensitive unique), `kind`
+  (`percent` or `fixed`), `amount_value` (whole percent or cents),
+  `min_subtotal_cents`, nullable `max_uses`, `uses_count`, `active`, nullable
+  `expires_at`, and timestamps. Percent codes are capped at 100.
 - `order_items.line_total_cents` and `checkout_lines.line_total_cents` are
   generated columns (`unit_price * quantity`).
 - `warehouses_single_default_key`: at most one default warehouse.
