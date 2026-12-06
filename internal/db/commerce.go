@@ -243,7 +243,7 @@ func (s *Store) savePaymentProviderConfig(ctx context.Context, actorID int, c Pa
 		if err := tx.QueryRowContext(ctx, "SELECT currency FROM commerce_settings WHERE id = 1 FOR UPDATE").Scan(&currency); err != nil {
 			return err
 		}
-		if requireAdmin && c.Enabled && !slices.Contains(supportedCurrencies, currency) {
+		if requireAdmin && c.Enabled && len(supportedCurrencies) > 0 && !slices.Contains(supportedCurrencies, currency) {
 			return ErrPaymentProviderCurrencyMismatch
 		}
 		if !requireAdmin && c.Enabled {

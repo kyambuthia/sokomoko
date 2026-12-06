@@ -2,7 +2,7 @@
 {{ define "layout" }}{{ template "courier-layout" . }}{{ end }}
 
 {{ define "courier-failure-form" }}
-<form action="/deliveries/{{ .OrderID }}" method="POST" class="courier-failure" data-submit-once aria-label="Report failed attempt for order #{{ .OrderID }}">
+<form action="/deliveries/{{ .ID }}" method="POST" class="courier-failure" data-submit-once aria-label="Report failed attempt for order #{{ .OrderID }}">
   <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
   <input type="hidden" name="view" value="{{ .View }}">
   <input type="hidden" name="status" value="delivery_failed">
@@ -64,7 +64,7 @@
           <input type="hidden" name="status" value="picked_up">
           <button type="submit" class="btn">{{ icon "box" }}Mark picked up</button>
         </form>
-        {{ template "courier-failure-form" dict "OrderID" .OrderID "View" $.View "CSRFToken" $.CSRFToken }}
+        {{ template "courier-failure-form" dict "ID" .ID "OrderID" .OrderID "View" $.View "CSRFToken" $.CSRFToken }}
       {{ else if eq .Status "picked_up" }}
         <form action="/deliveries/{{ .ID }}" method="POST" class="courier-primary" data-submit-once aria-label="Advance order #{{ .OrderID }}">
           <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
@@ -72,7 +72,7 @@
           <input type="hidden" name="status" value="out_for_delivery">
           <button type="submit" class="btn">{{ icon "truck" }}Mark out for delivery</button>
         </form>
-        {{ template "courier-failure-form" dict "OrderID" .OrderID "View" $.View "CSRFToken" $.CSRFToken }}
+        {{ template "courier-failure-form" dict "ID" .ID "OrderID" .OrderID "View" $.View "CSRFToken" $.CSRFToken }}
       {{ else if eq .Status "out_for_delivery" }}
         <ui-confirm title="Mark order #{{ .OrderID }} delivered?" message="This completes the delivery and hides the customer address. The buyer is notified." confirm-label="Mark delivered">
           <form action="/deliveries/{{ .ID }}" method="POST" class="courier-primary" data-submit-once aria-label="Complete order #{{ .OrderID }}">
@@ -82,7 +82,7 @@
             <button type="submit" class="btn">{{ icon "check" }}Mark delivered</button>
           </form>
         </ui-confirm>
-        {{ template "courier-failure-form" dict "OrderID" .OrderID "View" $.View "CSRFToken" $.CSRFToken }}
+        {{ template "courier-failure-form" dict "ID" .ID "OrderID" .OrderID "View" $.View "CSRFToken" $.CSRFToken }}
       {{ else if eq .Status "delivered" }}
         <p class="small muted">Delivery completed.</p>
       {{ else if eq .Status "delivery_failed" }}

@@ -29,9 +29,8 @@ func (s *Service) PaymentExceptions(ctx context.Context) ([]db.PaymentException,
 }
 
 // RequestRefund initiates a Paystack refund once, or an M-Pesa reversal when
-// Daraja confirms the expected amount. A Paystack request is claimed before
-// the provider call and is never sent again after an uncertain response. An
-// M-Pesa reversal stays on the manual queue unless the response amount matches.
+// Daraja confirms the expected amount. Every provider request is claimed before
+// the provider call and is never sent again after an uncertain response.
 func (s *Service) RequestRefund(ctx context.Context, actor *Actor, id int, manualReference string) (*db.PaymentException, error) {
 	if actor == nil || actor.Role != domain.RoleAdmin {
 		return nil, ErrForbidden
@@ -88,9 +87,10 @@ func (s *Service) RequestRefund(ctx context.Context, actor *Actor, id int, manua
 	return s.store.GetPaymentException(ctx, id)
 }
 
-// requestMpesaReversal calls Daraja before the exception leaves the manual
-// queue. A missing or different amount, or any provider error, leaves the
-// row open so an operator can reconcile it by hand.
+// requestMpesaReversal claims the exception before calling Daraja so
+// concurrent admins cannot send duplicate reversals. A missing or different
+// amount, or any provider error, moves the row to review for manual
+// reconciliation.
 func (s *Service) requestMpesaReversal(ctx context.Context, actor *Actor, e *db.PaymentException, manualReference string) (*db.PaymentException, error) {
 	manualReference = strings.TrimSpace(manualReference)
 	if manualReference == "" {
@@ -107,17 +107,24 @@ func (s *Service) requestMpesaReversal(ctx context.Context, actor *Actor, e *db.
 	if !ok {
 		return nil, ErrRefundUnsupported
 	}
-	ctx = context.WithoutCancel(ctx)
-	result, err := refunder.CreateRefund(ctx, config, manualReference, e.Amount, e.Currency)
-	if err != nil {
-		return nil, err
-	}
 	e, claimed, err := s.store.BeginRefundForActor(ctx, actor.ID, e.ID)
 	if errors.Is(err, db.ErrWorkspaceActorNotFound) {
 		return nil, ErrForbidden
 	}
 	if err != nil || !claimed {
 		return e, err
+	}
+	// The refund is claimed and is never sent twice, so finish recording it
+	// even if the admin's browser goes away. Provider calls keep their own
+	// timeout.
+	ctx = context.WithoutCancel(ctx)
+	result, err := refunder.CreateRefund(ctx, config, manualReference, e.Amount, e.Currency)
+	if err != nil {
+		if markErr := s.store.SetPaymentExceptionStatus(ctx, e.ID, "review", "", "M-Pesa reversal outcome unknown; reconcile in Daraja before retrying."); markErr != nil {
+			slog.Error("mark M-Pesa reversal for review", "exception_id", e.ID, "error", markErr)
+		}
+		slog.Error("M-Pesa reversal requires reconciliation", "exception_id", e.ID, "error", err)
+		return nil, err
 	}
 	ctx = db.WithAudit(ctx, actor.ID, "payments.refund.request", "payment_exception", e.ID, "M-Pesa reversal requested")
 	if err := s.recordRefundResult(ctx, e, result); err != nil {
