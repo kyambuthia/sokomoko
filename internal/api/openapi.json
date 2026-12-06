@@ -81,7 +81,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Session revoked",
             "content": {
               "application/json": {
                 "schema": {
@@ -93,26 +93,12 @@
                     "data": {
                       "type": "object",
                       "required": [
-                        "items",
-                        "page",
-                        "limit",
-                        "total"
+                        "logged_out"
                       ],
                       "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/ServiceListing"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "limit": {
-                          "type": "integer"
+                        "logged_out": {
+                          "type": "boolean",
+                          "const": true
                         }
                       }
                     }
@@ -158,46 +144,54 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "id",
-                    "username",
-                    "email",
-                    "role",
-                    "email_verified",
-                    "totp_enabled"
+                    "data"
                   ],
                   "properties": {
-                    "id": {
-                      "type": "integer"
-                    },
-                    "username": {
-                      "type": "string"
-                    },
-                    "email": {
-                      "type": "string",
-                      "format": "email"
-                    },
-                    "role": {
-                      "type": "string",
-                      "enum": [
-                        "user",
-                        "staff",
-                        "admin",
-                        "partner",
-                        "courier"
-                      ]
-                    },
-                    "email_verified": {
-                      "type": "boolean"
-                    },
-                    "pending_email": {
-                      "type": "string",
-                      "format": "email"
-                    },
-                    "totp_enabled": {
-                      "type": "boolean"
-                    },
-                    "csrf_token": {
-                      "type": "string"
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "username",
+                        "email",
+                        "role",
+                        "email_verified",
+                        "totp_enabled"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "staff",
+                            "admin",
+                            "partner",
+                            "courier"
+                          ]
+                        },
+                        "email_verified": {
+                          "type": "boolean"
+                        },
+                        "pending_email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "totp_enabled": {
+                          "type": "boolean"
+                        },
+                        "csrf_token": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
@@ -229,6 +223,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdateRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success",
@@ -241,7 +245,35 @@
                   ],
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/ServiceListing"
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "username",
+                        "email",
+                        "role"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "staff",
+                            "admin",
+                            "partner",
+                            "courier"
+                          ]
+                        }
+                      }
                     }
                   }
                 }
@@ -661,6 +693,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -721,9 +763,6 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
-          },
           "201": {
             "description": "Created"
           },
@@ -1178,6 +1217,33 @@
           },
           {
             "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCategoryQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceAreaQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceDeliveryModeQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServicePartnerIDQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceHasHoursQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceLatQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceLngQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceRadiusKMQueryParam"
           }
         ],
         "responses": {
@@ -1225,6 +1291,9 @@
             "$ref": "#/components/parameters/SlugParam"
           },
           {
+            "$ref": "#/components/parameters/DateQueryParam"
+          },
+          {
             "$ref": "#/components/parameters/ResourceIDQueryParam"
           }
         ],
@@ -1253,6 +1322,33 @@
           },
           {
             "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCategoryQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceAreaQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceDeliveryModeQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServicePartnerIDQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceHasHoursQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceLatQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceLngQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceRadiusKMQueryParam"
           }
         ],
         "responses": {
@@ -1389,6 +1485,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/SlugParam"
+          },
+          {
+            "$ref": "#/components/parameters/DateQueryParam"
           },
           {
             "$ref": "#/components/parameters/ResourceIDQueryParam"
@@ -1579,6 +1678,11 @@
     "/api/v1/checkout": {
       "get": {
         "summary": "Get checkout summary",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CheckoutTokenQueryParam"
+          }
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1617,8 +1721,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Checkout created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -1701,6 +1805,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutUpdateRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -1732,6 +1846,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/TokenParam"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyHeader"
           }
         ],
         "security": [
@@ -1744,8 +1861,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Order placed"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -1916,6 +2033,59 @@
         }
       }
     },
+    "/api/v1/account/orders/{id}/payment": {
+      "get": {
+        "summary": "Get customer order payment status",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentStatus"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/api/v1/account/orders/{id}/cancel": {
       "post": {
         "summary": "Cancel customer order",
@@ -2002,6 +2172,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdParam"
+          },
+          {
+            "$ref": "#/components/parameters/VersionQueryParam"
           }
         ],
         "security": [
@@ -2014,8 +2187,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
+          "204": {
+            "description": "Booking cancelled"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -2056,8 +2229,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Booking requested"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -2172,6 +2345,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "The conversation cannot be started in its current state"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -2326,6 +2502,12 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdParam"
+          },
+          {
+            "$ref": "#/components/parameters/MessageBeforeQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/MessageAfterQueryParam"
           }
         ],
         "security": [
@@ -2390,9 +2572,19 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageSendRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Message sent"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -2405,6 +2597,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "New encrypted events arrived or the submission nonce was already used"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -2432,6 +2627,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageActionRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -2469,6 +2674,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptedChatRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -2580,8 +2795,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Product created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -2854,6 +3069,9 @@
           },
           {
             "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/PartnerOrderStatusQueryParam"
           }
         ],
         "security": [
@@ -2900,6 +3118,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerOrderUpdateRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -2918,6 +3146,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The order cannot move to the requested state"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -2965,6 +3196,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerSettingsRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -2996,6 +3237,9 @@
           },
           {
             "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceStateQueryParam"
           }
         ],
         "security": [
@@ -3035,9 +3279,19 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceListingInput"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Service created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -3110,6 +3364,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceListingInput"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -3206,6 +3470,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "A resource with that name already exists"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -3336,9 +3603,19 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceBookingActionRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Success"
+          "204": {
+            "description": "Booking status updated"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -3555,6 +3832,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOrderUpdateRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -3593,7 +3880,22 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Sales report and traffic summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SalesReport"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -3652,6 +3954,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourierAssignmentRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -3714,9 +4026,19 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCategoryRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Category created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -3753,6 +4075,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCategoryRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -3900,7 +4232,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DiscountCode"
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DiscountCode"
+                    }
+                  }
                 }
               }
             }
@@ -4045,9 +4385,19 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPartnerRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Partner created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -4084,6 +4434,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPartnerRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -4121,9 +4481,19 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPartnerAccountRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Partner account created"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -4152,6 +4522,9 @@
           },
           {
             "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/TeamQueryParam"
           }
         ],
         "security": [
@@ -4216,6 +4589,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The courier still has active deliveries; reassign them before deactivating"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -4330,7 +4706,7 @@
         "summary": "Resolve message report",
         "parameters": [
           {
-            "$ref": "#/components/parameters/IdParam"
+            "$ref": "#/components/parameters/ReportIDParam"
           }
         ],
         "security": [
@@ -4400,6 +4776,11 @@
     "/api/v1/courier/deliveries": {
       "get": {
         "summary": "List assigned deliveries",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CourierViewQueryParam"
+          }
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4444,6 +4825,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourierUpdateRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -4545,7 +4936,7 @@
           },
           "password": {
             "type": "string",
-            "minLength": 12
+            "minLength": 10
           }
         }
       },
@@ -4590,14 +4981,15 @@
             "enum": [
               "agent",
               "script",
-              "integration"
+              "integration",
+              "cli"
             ],
             "default": "agent"
           },
           "expires_in_days": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 365
+            "maximum": 3650
           }
         }
       },
@@ -5300,10 +5692,12 @@
           },
           "listing_version": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 1
           },
           "idempotency_key": {
-            "type": "string"
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 128
           },
           "resource_id": {
             "type": "integer",
@@ -5641,6 +6035,585 @@
             "type": "string"
           }
         }
+      },
+      "MessageSendRequest": {
+        "type": "object",
+        "required": [
+          "body",
+          "nonce"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Plaintext message body for legacy clients; encrypted clients should use /encrypted-chat."
+          },
+          "nonce": {
+            "type": "string"
+          }
+        }
+      },
+      "MessageActionRequest": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "EncryptedChatRequest": {
+        "type": "object",
+        "required": [
+          "op",
+          "device_id",
+          "nonce",
+          "payload",
+          "signature"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "type": "string"
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "string",
+            "description": "Exact JSON payload string signed by the device."
+          },
+          "signature": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileUpdateRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "PasswordChangeRequest": {
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 72
+          }
+        }
+      },
+      "CheckoutUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "delivery_address": {
+            "type": "string"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cash_on_delivery",
+              "mpesa",
+              "paystack"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "description": "M-Pesa phone number for methods that require one."
+          }
+        }
+      },
+      "PartnerOrderUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "partner_status": {
+            "type": "string"
+          },
+          "delivery_status": {
+            "type": "string"
+          },
+          "delivery_notice": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerSettingsRequest": {
+        "type": "object",
+        "required": [
+          "store_name",
+          "store_slug",
+          "contact_email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "store_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "store_slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "ServiceListingInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 3000
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "hair",
+              "beauty",
+              "dental",
+              "wellness",
+              "home",
+              "other"
+            ]
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 480
+          },
+          "price_mode": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "from",
+              "quote"
+            ]
+          },
+          "price": {
+            "type": "string",
+            "description": "Decimal price in the listing currency; quote listings may omit it."
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "KES",
+              "USD"
+            ]
+          },
+          "public_area": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "delivery_mode": {
+            "type": "string",
+            "enum": [
+              "premises",
+              "mobile",
+              "remote"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "archived"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Zero when creating; the current version when updating."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "public_lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "public_lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "weekly_hours": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "weekday",
+                "opens_at",
+                "closes_at"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "weekday": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6
+                },
+                "opens_at": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                },
+                "closes_at": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServiceBookingActionRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "reject",
+              "cancel",
+              "start",
+              "complete",
+              "no_show"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "AdminOrderUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "partner_status": {
+            "type": "string"
+          },
+          "delivery_status": {
+            "type": "string"
+          },
+          "delivery_notice": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminCategoryRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "slug": {
+            "type": "string",
+            "description": "Optional on create; ignored when updating so existing links keep working."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "AdminPartnerRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "slug": {
+            "type": "string",
+            "description": "Optional on create; derived from the name when omitted."
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "AdminPartnerAccountRequest": {
+        "type": "object",
+        "required": [
+          "partner_id",
+          "username",
+          "email",
+          "password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "partner_id": {
+            "type": "string",
+            "description": "Partner id as a positive integer string."
+          },
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 72
+          }
+        }
+      },
+      "CourierAssignmentRequest": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "courier_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "order_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "courier_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "CourierUpdateRequest": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Required when status is failed."
+          }
+        }
+      },
+      "PaymentStatus": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "method",
+          "status",
+          "amount",
+          "amount_minor",
+          "charged_minor",
+          "currency"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "cancelled",
+              "offline"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "charged_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "SalesReport": {
+        "type": "object",
+        "required": [
+          "revenue_total",
+          "order_count",
+          "pending_count",
+          "shipped_count",
+          "delivered_count",
+          "cancelled_count",
+          "traffic"
+        ],
+        "properties": {
+          "revenue_total": {
+            "type": "number"
+          },
+          "order_count": {
+            "type": "integer"
+          },
+          "pending_count": {
+            "type": "integer"
+          },
+          "shipped_count": {
+            "type": "integer"
+          },
+          "delivered_count": {
+            "type": "integer"
+          },
+          "cancelled_count": {
+            "type": "integer"
+          },
+          "traffic": {
+            "type": "object",
+            "required": [
+              "active_api_tokens",
+              "last_24h",
+              "last_7d"
+            ],
+            "properties": {
+              "active_api_tokens": {
+                "type": "integer"
+              },
+              "last_24h": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrafficBreakdown"
+                }
+              },
+              "last_7d": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrafficBreakdown"
+                }
+              }
+            }
+          }
+        }
+      },
+      "TrafficBreakdown": {
+        "type": "object",
+        "required": [
+          "client_kind",
+          "surface",
+          "request_count",
+          "error_4xx_count",
+          "error_5xx_count",
+          "rate_limited_count"
+        ],
+        "properties": {
+          "client_kind": {
+            "type": "string"
+          },
+          "surface": {
+            "type": "string"
+          },
+          "request_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error_4xx_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error_5xx_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rate_limited_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       }
     },
     "parameters": {
@@ -5783,6 +6756,219 @@
           "minimum": 1,
           "maximum": 50,
           "default": 20
+        }
+      },
+      "ServiceQueryParam": {
+        "name": "q",
+        "in": "query",
+        "required": false,
+        "description": "Free-text search across listing title, description, and partner name.",
+        "schema": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "ServiceCategoryQueryParam": {
+        "name": "category",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "hair",
+            "beauty",
+            "dental",
+            "wellness",
+            "home",
+            "other"
+          ]
+        }
+      },
+      "ServiceAreaQueryParam": {
+        "name": "area",
+        "in": "query",
+        "required": false,
+        "description": "Public neighbourhood or town filter.",
+        "schema": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "ServiceDeliveryModeQueryParam": {
+        "name": "delivery_mode",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "premises",
+            "mobile",
+            "remote"
+          ]
+        }
+      },
+      "ServicePartnerIDQueryParam": {
+        "name": "partner_id",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "ServiceHasHoursQueryParam": {
+        "name": "has_hours",
+        "in": "query",
+        "required": false,
+        "description": "Only return listings with at least one published opening interval.",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "ServiceLatQueryParam": {
+        "name": "lat",
+        "in": "query",
+        "required": false,
+        "description": "Latitude for distance filtering; requires lng and radius_km.",
+        "schema": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        }
+      },
+      "ServiceLngQueryParam": {
+        "name": "lng",
+        "in": "query",
+        "required": false,
+        "description": "Longitude for distance filtering; requires lat and radius_km.",
+        "schema": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "ServiceRadiusKMQueryParam": {
+        "name": "radius_km",
+        "in": "query",
+        "required": false,
+        "description": "Maximum distance in kilometres; requires lat and lng.",
+        "schema": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        }
+      },
+      "DateQueryParam": {
+        "name": "date",
+        "in": "query",
+        "required": true,
+        "description": "Availability date in YYYY-MM-DD format.",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "VersionQueryParam": {
+        "name": "version",
+        "in": "query",
+        "required": true,
+        "description": "Current booking version used for optimistic concurrency.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "CheckoutTokenQueryParam": {
+        "name": "token",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IdempotencyKeyHeader": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "description": "Optional idempotency key. When provided it must match the checkout token.",
+        "schema": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        }
+      },
+      "MessageBeforeQueryParam": {
+        "name": "before",
+        "in": "query",
+        "required": false,
+        "description": "Return messages older than this message id.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "MessageAfterQueryParam": {
+        "name": "after",
+        "in": "query",
+        "required": false,
+        "description": "Return messages newer than this message id.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "PartnerOrderStatusQueryParam": {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "description": "Fulfillment queue filter such as all, new, accepted, packing, dispatched, or completed.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ServiceStateQueryParam": {
+        "name": "state",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "published",
+            "archived"
+          ]
+        }
+      },
+      "TeamQueryParam": {
+        "name": "q",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "CourierViewQueryParam": {
+        "name": "view",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "all",
+            "active",
+            "completed"
+          ],
+          "default": "all"
+        }
+      },
+      "ReportIDParam": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Message report id. Encrypted report ids are signed, negative integers.",
+        "schema": {
+          "type": "integer"
         }
       }
     },
