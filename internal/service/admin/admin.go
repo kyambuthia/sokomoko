@@ -91,6 +91,8 @@ type Order struct {
 	DeliveryAddress string
 	TotalAmount     money.Cents
 	Subtotal        money.Cents
+	DiscountCode    string
+	DiscountAmount  money.Cents
 	ShippingFee     money.Cents
 	TaxAmount       money.Cents
 	ItemSummary     string
@@ -276,8 +278,10 @@ func mapAdminOrder(order db.Order) Order {
 		ID: order.ID, Currency: order.Currency, CustomerName: order.CustomerName,
 		Status: order.Status, PartnerStatus: order.PartnerStatus, DeliveryStatus: order.DeliveryStatus,
 		DeliveryNotice: order.DeliveryNotice, DeliveryAddress: order.DeliveryAddress,
-		TotalAmount: order.TotalAmount, Subtotal: order.Subtotal, ShippingFee: order.ShippingFee,
-		TaxAmount: order.TaxAmount, ItemSummary: summary, CreatedAt: order.CreatedAt,
+		TotalAmount: order.TotalAmount, Subtotal: order.Subtotal,
+		DiscountCode: order.DiscountCode, DiscountAmount: order.DiscountAmount,
+		ShippingFee: order.ShippingFee, TaxAmount: order.TaxAmount,
+		ItemSummary: summary, CreatedAt: order.CreatedAt,
 		PaymentMethod: order.PaymentMethod, PaymentStatus: order.PaymentStatus, Items: items,
 	}
 }

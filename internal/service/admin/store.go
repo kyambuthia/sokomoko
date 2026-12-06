@@ -17,6 +17,10 @@ type store interface {
 	CreatePartnerForActor(ctx context.Context, actorID int, partner db.Partner) (int64, error)
 	CreatePartnerUser(ctx context.Context, user db.User, partnerID int) (int64, error)
 	CreatePartnerUserForActor(ctx context.Context, actorID int, user db.User, partnerID int) (int64, error)
+	CreateDiscountCode(ctx context.Context, d db.DiscountCode) (db.DiscountCode, error)
+	ListDiscountCodes(ctx context.Context) ([]db.DiscountCode, error)
+	SetDiscountCodeActive(ctx context.Context, id int, active bool) error
+	CreateAuditLog(ctx context.Context, actorUserID int, action, targetType string, targetID int, details string) error
 	DeleteCategory(ctx context.Context, id int) error
 	DeleteCategoryForActor(ctx context.Context, actorID int, actorRole string, id int) error
 	UpdateCategory(ctx context.Context, category db.Category) error

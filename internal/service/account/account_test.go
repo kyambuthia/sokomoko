@@ -281,6 +281,8 @@ func TestOrderForUser(t *testing.T) {
 					DeliveryNotice:  "Ring bell",
 					DeliveryAddress: "123 Elm St",
 					Subtotal:        money.Cents(1000),
+					DiscountCode:    "SAVE100",
+					DiscountAmount:  money.Cents(100),
 					ShippingFee:     money.Cents(200),
 					TaxAmount:       money.Cents(160),
 					TotalAmount:     money.Cents(1360),
@@ -311,6 +313,9 @@ func TestOrderForUser(t *testing.T) {
 		if order.ID != 20 || order.Currency != "KES" || order.TotalAmount != money.Cents(1360) {
 			t.Fatalf("order mapped incorrectly: %+v", order)
 		}
+		if order.DiscountCode != "SAVE100" || order.DiscountAmount != money.Cents(100) {
+			t.Fatalf("discount mapped incorrectly: %+v", order)
+		}
 		if !order.Cancellable {
 			t.Fatal("pending new order without captured payment should be cancellable")
 		}
@@ -331,10 +336,12 @@ func TestOrdersForUserPage(t *testing.T) {
 				capturedOffset = offset
 				return []db.Order{
 					{
-						ID:            101,
-						Status:        db.OrderStatusProcessing,
-						PartnerStatus: "accepted",
-						PaymentStatus: db.PaymentStatusCaptured,
+						ID:             101,
+						Status:         db.OrderStatusProcessing,
+						PartnerStatus:  "accepted",
+						PaymentStatus:  db.PaymentStatusCaptured,
+						DiscountCode:   "SAVE50",
+						DiscountAmount: money.Cents(50),
 					},
 				}, 15, nil
 			},
@@ -355,6 +362,9 @@ func TestOrdersForUserPage(t *testing.T) {
 		}
 		if orders[0].Cancellable {
 			t.Fatal("accepted order with captured payment must not be cancellable")
+		}
+		if orders[0].DiscountCode != "SAVE50" || orders[0].DiscountAmount != money.Cents(50) {
+			t.Fatalf("discount mapped incorrectly: %+v", orders[0])
 		}
 	})
 
