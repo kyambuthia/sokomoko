@@ -150,7 +150,3 @@ func mapDiscountCode(code db.DiscountCode) DiscountCode {
 	}
 	return mapped
 }
-
-func validDiscountCodeText(code string) bool {
-	return db.IsValidDiscountCode(code)
-}
