@@ -12,7 +12,7 @@
     <a class="btn btn-sm" href="/products/new">{{ icon "plus" }}Add product</a>
   </div>
   {{ if gt .OverdueOrders 0 }}
-  <a class="notice notice-error" href="/orders?status=new">{{ icon "warning" }}<p>{{ .OverdueOrders }} order{{ if ne .OverdueOrders 1 }}s{{ end }} waiting over 2 hours</p></a>
+  <a class="notice notice-error" href="/orders">{{ icon "warning" }}<p>{{ .OverdueOrders }} order{{ if ne .OverdueOrders 1 }}s{{ end }} waiting over 2 hours</p></a>
   {{ end }}
   <dl class="stats">
     <div class="stat"><dt>{{ icon "orders" }} New</dt><dd>{{ .NewOrders }}</dd></div>

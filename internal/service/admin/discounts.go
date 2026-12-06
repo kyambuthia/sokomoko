@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-	"unicode/utf8"
 
 	"github.com/kyambuthia/sokomoko/internal/db"
 	"github.com/kyambuthia/sokomoko/internal/domain"
@@ -64,12 +63,22 @@ func (s *Service) CreateDiscountCode(ctx context.Context, actor *Actor, input Cr
 		return DiscountCode{}, ErrForbiddenUserAction
 	}
 	code := db.NormalizeDiscountCode(input.Code)
-	if !validDiscountCodeText(code) ||
+	if !db.IsValidDiscountCode(code) ||
 		(input.Kind != db.DiscountKindPercent && input.Kind != db.DiscountKindFixed) ||
 		input.AmountValue <= 0 ||
 		(input.Kind == db.DiscountKindPercent && input.AmountValue > 100) ||
 		input.MinSubtotalCents < 0 ||
 		(input.HasMaxUses && input.MaxUses <= 0) {
+		return DiscountCode{}, ErrDiscountInvalid
+	}
+	settings, err := s.store.GetCommerceSettings(ctx)
+	if err != nil {
+		return DiscountCode{}, err
+	}
+	if input.Kind == db.DiscountKindFixed && !money.Cents(input.AmountValue).FitsCurrency(settings.Currency) {
+		return DiscountCode{}, ErrDiscountInvalid
+	}
+	if !input.MinSubtotalCents.FitsCurrency(settings.Currency) {
 		return DiscountCode{}, ErrDiscountInvalid
 	}
 	expiresAt := sql.NullTime{}
@@ -143,14 +152,5 @@ func mapDiscountCode(code db.DiscountCode) DiscountCode {
 }
 
 func validDiscountCodeText(code string) bool {
-	length := utf8.RuneCountInString(code)
-	if length < 2 || length > 40 {
-		return false
-	}
-	for _, r := range code {
-		if (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_' {
-			return false
-		}
-	}
-	return true
+	return db.IsValidDiscountCode(code)
 }

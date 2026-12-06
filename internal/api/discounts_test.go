@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +18,18 @@ import (
 	checkoutsvc "github.com/kyambuthia/sokomoko/internal/service/checkout"
 	paymentsvc "github.com/kyambuthia/sokomoko/internal/service/payment"
 )
+
+func TestWriteCheckoutError_MalformedDiscountIsBadRequest(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeCheckoutError(rec, fmt.Errorf("validate discount: %w", checkoutsvc.ErrDiscountInvalid))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	if body := decodeErrEnvelope(t, rec); body.Code != "invalid_discount_code" {
+		t.Fatalf("error code = %q, want invalid_discount_code", body.Code)
+	}
+}
 
 type stubDiscountCheckout struct {
 	app.CheckoutService

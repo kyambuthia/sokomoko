@@ -11,6 +11,30 @@ import (
 	"github.com/kyambuthia/sokomoko/internal/money"
 )
 
+func TestIsValidDiscountCode(t *testing.T) {
+	valid := []string{"AB", "save10", " SAVE-10 ", "A_B", "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMN"}
+	for _, code := range valid {
+		if !IsValidDiscountCode(code) {
+			t.Fatalf("IsValidDiscountCode(%q) = false, want true", code)
+		}
+	}
+	invalid := []string{"", "A", "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNO", "bad code!", "CAFÉ", "SAVE.10"}
+	for _, code := range invalid {
+		if IsValidDiscountCode(code) {
+			t.Fatalf("IsValidDiscountCode(%q) = true, want false", code)
+		}
+	}
+}
+
+func TestValidateDiscountCodeRejectsMalformedBeforeLookup(t *testing.T) {
+	s := &Store{}
+	for _, code := range []string{"bad code!", "A", "CAFÉ"} {
+		if _, _, err := s.ValidateDiscountCode(t.Context(), code, 1000, time.Now()); !errors.Is(err, ErrDiscountInvalid) {
+			t.Fatalf("ValidateDiscountCode(%q) error = %v, want ErrDiscountInvalid", code, err)
+		}
+	}
+}
+
 func TestCreateDiscountCode(t *testing.T) {
 	s := newTestStore(t)
 

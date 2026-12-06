@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/domain"
@@ -23,6 +24,7 @@ type SignupPageData struct {
 	Title     string
 	Username  string
 	Email     string
+	Next      string
 	Error     string
 	CSRFToken string
 }
@@ -42,6 +44,11 @@ func (s *Service) SignUp(tmpl TemplateRenderer) http.HandlerFunc {
 		data := SignupPageData{
 			Title:     "Create Account",
 			CSRFToken: s.CSRFTokenForSession(r),
+		}
+		if next := strings.TrimSpace(r.FormValue("next")); next != "" {
+			if safe := safeNextPath(next); safe != "/" {
+				data.Next = safe
+			}
 		}
 
 		if r.Method == http.MethodGet {
@@ -99,7 +106,11 @@ func (s *Service) SignUp(tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		http.Redirect(w, r, "/login", http.StatusFound)
+		target := "/login?registered=1"
+		if data.Next != "" {
+			target += "&next=" + url.QueryEscape(data.Next)
+		}
+		http.Redirect(w, r, target, http.StatusFound)
 	}
 }
 

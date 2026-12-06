@@ -23,6 +23,7 @@ type stubBookingMessages struct {
 	app.MessagingService
 	contactsFn func(context.Context, *messagingSvc.Actor, messagingSvc.ChatTarget) ([]messagingSvc.ChatContact, error)
 	inboxFn    func(context.Context, *messagingSvc.Actor, int) (messagingSvc.ChatInbox, error)
+	threadFn   func(context.Context, *messagingSvc.Actor, int, int, int) (messagingSvc.ChatThread, error)
 }
 
 func (s *stubBookingMessages) Contacts(ctx context.Context, actor *messagingSvc.Actor, target messagingSvc.ChatTarget) ([]messagingSvc.ChatContact, error) {
@@ -37,6 +38,13 @@ func (s *stubBookingMessages) Inbox(ctx context.Context, actor *messagingSvc.Act
 		return messagingSvc.ChatInbox{}, nil
 	}
 	return s.inboxFn(ctx, actor, before)
+}
+
+func (s *stubBookingMessages) Thread(ctx context.Context, actor *messagingSvc.Actor, id, before, after int) (messagingSvc.ChatThread, error) {
+	if s.threadFn == nil {
+		return messagingSvc.ChatThread{}, nil
+	}
+	return s.threadFn(ctx, actor, id, before, after)
 }
 
 type stubBookingMessagesAuth struct {
@@ -129,6 +137,95 @@ func TestMessagesPageRejectsInvalidServiceBookingID(t *testing.T) {
 	if contactsCalled {
 		t.Fatal("Contacts called for an invalid service booking id")
 	}
+}
+
+func TestLegacyMessagesArchiveIsReadOnly(t *testing.T) {
+	templates := bookingMessagesTemplates(t)
+	messaging := &stubBookingMessages{
+		inboxFn: func(context.Context, *messagingSvc.Actor, int) (messagingSvc.ChatInbox, error) {
+			return messagingSvc.ChatInbox{
+				Conversations: []domain.ChatConversation{{ID: 7, Name: "Buyer"}},
+				NextBefore:    3,
+			}, nil
+		},
+		threadFn: func(_ context.Context, _ *messagingSvc.Actor, id, before, after int) (messagingSvc.ChatThread, error) {
+			if id != 7 || before != 9 || after != 0 {
+				t.Fatalf("thread args = id %d before %d after %d, want 7/9/0", id, before, after)
+			}
+			return messagingSvc.ChatThread{
+				Conversation: domain.ChatConversation{ID: 7, Name: "Buyer", CanSend: true},
+				Messages:     []domain.ChatMessage{{ID: 11, Sender: "buyer", Body: "Hello"}},
+				OlderBefore:  4,
+			}, nil
+		},
+	}
+	a := &app.App{Messaging: messaging, Auth: &stubBookingMessagesAuth{}, Templates: templates}
+
+	t.Run("inbox links stay in legacy mode", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		messageInbox(a, "storefront").ServeHTTP(rec, bookingMessagesRequest(http.MethodGet, "/messages?legacy=1"))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		for _, want := range []string{
+			"Plaintext messaging is a read-only archive. Use encrypted messaging to send new messages.",
+			`href="/messages/7?legacy=1"`,
+			`href="/messages?legacy=1&before=3"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("legacy inbox missing %q:\n%s", want, body)
+			}
+		}
+		if strings.Contains(body, `action="/messages/start"`) {
+			t.Fatalf("legacy inbox rendered a plaintext start form:\n%s", body)
+		}
+	})
+
+	t.Run("thread pagination stays in legacy mode and hides reply", func(t *testing.T) {
+		req := bookingMessagesRequest(http.MethodGet, "/messages/7?legacy=1&before=9")
+		req.SetPathValue("id", "7")
+		rec := httptest.NewRecorder()
+		messageThread(a, "storefront").ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		for _, want := range []string{
+			"Plaintext messaging is a read-only archive. Use encrypted messaging to send new messages.",
+			`href="/messages/7?legacy=1&before=4"`,
+			`href="/messages/7?legacy=1"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("legacy thread missing %q:\n%s", want, body)
+			}
+		}
+		if strings.Contains(body, `action="/messages/7/send"`) {
+			t.Fatalf("legacy thread rendered a plaintext reply form:\n%s", body)
+		}
+	})
+
+	t.Run("compose hides the plaintext start form", func(t *testing.T) {
+		messaging.contactsFn = func(context.Context, *messagingSvc.Actor, messagingSvc.ChatTarget) ([]messagingSvc.ChatContact, error) {
+			return []messagingSvc.ChatContact{{
+				Target:  messagingSvc.ChatTarget{ServiceBookingID: 42},
+				Name:    "Salon",
+				Request: true,
+			}}, nil
+		}
+		rec := httptest.NewRecorder()
+		messageInbox(a, "storefront").ServeHTTP(rec, bookingMessagesRequest(http.MethodGet, "/messages?service_booking_id=42&legacy=1"))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Plaintext messaging is a read-only archive. Use encrypted messaging to send new messages.") {
+			t.Fatalf("legacy compose missing read-only notice:\n%s", body)
+		}
+		if strings.Contains(body, `action="/messages/start"`) {
+			t.Fatalf("legacy compose rendered a plaintext start form:\n%s", body)
+		}
+	})
 }
 
 func TestBookingViewsShowMessageLinks(t *testing.T) {

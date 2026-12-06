@@ -7,6 +7,7 @@
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
   <form action="/signup" method="POST" class="form">
     {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+    {{ if .Next }}<input type="hidden" name="next" value="{{ .Next }}">{{ end }}
     <div class="field">
       <label class="label" for="username">Username</label>
       <input class="input" type="text" id="username" name="username" value="{{ .Username }}" required autofocus autocomplete="username" autocapitalize="none" minlength="3" maxlength="32" aria-describedby="username-hint">
@@ -23,6 +24,6 @@
     </div>
     <button type="submit" class="btn btn-block">Create account</button>
   </form>
-  <p class="small">Have an account? <a href="/login">Sign in</a></p>
+  <p class="small">Have an account? <a href="/login{{ if .Next }}?next={{ urlquery .Next }}{{ end }}">Sign in</a></p>
 </div>
 {{ end }}

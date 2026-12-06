@@ -19,6 +19,7 @@ type LoginPageData struct {
 	Username             string
 	Error                string
 	Next                 string
+	Registered           bool
 	CSRFToken            string
 	PasswordResetEnabled bool
 	MFARequired          bool
@@ -50,7 +51,14 @@ func (s *Service) Login(tmpl TemplateRenderer) http.HandlerFunc {
 	cfg := loginConfig{title: "Login", abuseScope: "login:user", allowedRoles: []string{domain.RoleUser}, tmpl: tmpl}
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.handleLogin(w, r, cfg, func(username string) any {
-			return LoginPageData{Title: cfg.title, Username: username, CSRFToken: s.CSRFTokenForSession(r), Next: safeNextPath(r.FormValue("next")), PasswordResetEnabled: !s.passwordResetDisabled}
+			return LoginPageData{
+				Title:                cfg.title,
+				Username:             username,
+				CSRFToken:            s.CSRFTokenForSession(r),
+				Next:                 safeNextPath(r.FormValue("next")),
+				Registered:           r.URL.Query().Get("registered") == "1",
+				PasswordResetEnabled: !s.passwordResetDisabled,
+			}
 		}, func(data any, msg string) any {
 			d := data.(LoginPageData)
 			d.Error = msg

@@ -5,6 +5,7 @@
 <div class="auth stack">
   <h1>Sign in</h1>
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
+  {{ if field . "Registered" }}{{ template "notice" dict "Kind" "success" "Text" "Account created. Sign in to continue." }}{{ end }}
   {{ if field . "MFARequired" }}
   <p class="small muted">Enter the code from your authenticator app, or use one of your recovery codes.</p>
   <form action="/login" method="POST" class="form">
@@ -38,7 +39,7 @@
     </div>
     <button type="submit" class="btn btn-block">Sign in</button>
   </form>
-  <p class="row-between small"><a href="/signup">Create account</a>{{ if .PasswordResetEnabled }}<a href="/password-reset/request">Forgot password?</a>{{ end }}</p>
+  <p class="row-between small"><a href="/signup{{ if and (field . "Next") (ne (field . "Next") "/") }}?next={{ urlquery (field . "Next") }}{{ end }}">Create account</a>{{ if .PasswordResetEnabled }}<a href="/password-reset/request">Forgot password?</a>{{ end }}</p>
   {{ end }}
   {{ if and demoMode (not (field . "MFARequired")) }}
   <aside class="card card-fill stack" aria-label="Demo buyer credentials">
