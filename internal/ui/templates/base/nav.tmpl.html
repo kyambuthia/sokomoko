@@ -81,6 +81,7 @@
 {{ template "ws-link" dict "Mode" $m "Href" "/reports" "Icon" "chart" "Label" "Reports" "Cur" (eq $p.Title "Sales Reports") }}
 {{ if eq (field $p "Role") "admin" }}
 {{ template "ws-link" dict "Mode" $m "Href" "/payments" "Icon" "wallet" "Label" "Payments" "Cur" (eq $p.Title "Payments") }}
+{{ template "ws-link" dict "Mode" $m "Href" "/discounts" "Icon" "gift" "Label" "Discounts" "Cur" (eq $p.Title "Discount Codes") }}
 {{ template "ws-link" dict "Mode" $m "Href" "/partners" "Icon" "store" "Label" "Partners" "Cur" (eq $p.Title "Partners") }}
 {{ template "ws-link" dict "Mode" $m "Href" "/team" "Icon" "users" "Label" "Team" "Cur" (eq $p.Title "Team Management") }}
 {{ template "ws-link" dict "Mode" $m "Href" "/staff/signup" "Icon" "user-plus" "Label" "Add staff" "Cur" (eq $p.Title "Staff Account Setup") }}

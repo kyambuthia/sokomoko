@@ -1,0 +1,93 @@
+{{ define "title" }}{{ .Title }} · admin · sokomoko{{ end }}
+{{ define "layout" }}{{ template "admin-layout" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+  <div class="page-head">
+    <div class="page-head__title">
+      <h1>{{ .Title }}</h1>
+      <p class="page-head__sub">{{ .Description }}</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" href="#new-discount">{{ icon "plus" }}New discount</a>
+  </div>
+  {{ template "notice" dict "Kind" "success" "Text" .FormMessage }}
+  {{ template "notice" dict "Kind" "danger" "Text" .FormError }}
+  {{ if .DiscountCodes }}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Code</th><th>Discount</th><th class="num">Min subtotal</th><th class="num">Uses</th><th>Expires</th><th>Status</th><th class="actions"><span class="sr-only">Actions</span></th></tr>
+      </thead>
+      <tbody>
+        {{ range .DiscountCodes }}
+        <tr>
+          <td><strong>{{ .Code }}</strong></td>
+          <td>{{ .DiscountDisplay }}</td>
+          <td class="num">{{ .MinSubtotalDisplay }}</td>
+          <td class="num">{{ .UsesDisplay }}</td>
+          <td class="muted">{{ .ExpiresDisplay }}</td>
+          <td>{{ if .Active }}<span class="badge badge-solid">Active</span>{{ else }}<span class="badge badge-muted">Inactive</span>{{ end }}</td>
+          <td class="actions">
+            <form method="POST" action="/discounts" class="inline-form">
+              {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}
+              <input type="hidden" name="action" value="toggle">
+              <input type="hidden" name="discount_id" value="{{ .ID }}">
+              <input type="hidden" name="active" value="{{ if .Active }}false{{ else }}true{{ end }}">
+              <button type="submit" class="btn btn-secondary btn-sm">{{ if .Active }}Deactivate{{ else }}Activate{{ end }}</button>
+            </form>
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  {{ template "empty" dict "Icon" "gift" "Text" "No discount codes yet." }}
+  {{ end }}
+
+  <section class="card stack" aria-labelledby="new-discount-title" id="new-discount">
+    <h2 id="new-discount-title">Create discount code</h2>
+    <form method="POST" action="/discounts" class="form" data-submit-once>
+      {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+      <input type="hidden" name="action" value="create">
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="discount-code">Code</label>
+          <input class="input" type="text" id="discount-code" name="code" value="{{ .DiscountForm.Code }}" maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="SAVE10" required>
+          <small class="hint">2–40 letters, numbers, dashes, or underscores.</small>
+        </div>
+        <div class="field">
+          <label class="label" for="discount-kind">Type</label>
+          <select class="select" id="discount-kind" name="kind" required>
+            <option value="percent" {{ if eq .DiscountForm.Kind "percent" }}selected{{ end }}>Percent off</option>
+            <option value="fixed" {{ if eq .DiscountForm.Kind "fixed" }}selected{{ end }}>Fixed amount</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="discount-amount">Amount</label>
+          <input class="input" type="text" id="discount-amount" name="amount" value="{{ .DiscountForm.Amount }}" inputmode="decimal" placeholder="10 or 5.00" required>
+          <small class="hint">Percent uses 1–100. Fixed uses a money amount such as 5.00.</small>
+        </div>
+        <div class="field">
+          <label class="label" for="discount-min-subtotal">Minimum subtotal <span class="muted">(optional)</span></label>
+          <input class="input" type="text" id="discount-min-subtotal" name="min_subtotal" value="{{ .DiscountForm.MinSubtotal }}" inputmode="decimal" placeholder="25.00">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="discount-max-uses">Maximum uses <span class="muted">(optional)</span></label>
+          <input class="input" type="number" id="discount-max-uses" name="max_uses" value="{{ .DiscountForm.MaxUses }}" min="1" step="1" placeholder="100">
+        </div>
+        <div class="field">
+          <label class="label" for="discount-expires">Expires <span class="muted">(optional)</span></label>
+          <input class="input" type="date" id="discount-expires" name="expires_at" value="{{ .DiscountForm.ExpiresAt }}">
+          <small class="hint">Ends at 23:59 UTC on this date.</small>
+        </div>
+      </div>
+      <div><button type="submit" class="btn">{{ icon "plus" }}Add discount code</button></div>
+    </form>
+  </section>
+</div>
+{{ end }}

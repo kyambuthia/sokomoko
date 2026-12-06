@@ -263,6 +263,7 @@
           <span class="strong">#{{ .ID }}</span>
           <span class="strong">{{ money .TotalAmount }}</span>
         </div>
+        {{ if and .DiscountCode (gt .DiscountAmount 0) }}<p class="tiny muted">Promo {{ .DiscountCode }} (-{{ money .DiscountAmount }})</p>{{ end }}
         {{ if .PaymentReviewRequired }}
         <div class="row-between">
           <span class="badge badge-solid">payment under review</span>

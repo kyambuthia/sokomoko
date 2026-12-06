@@ -63,6 +63,8 @@ type AdminPageData struct {
 	Categories      []adminsvc.Category
 	CategoryForm    adminsvc.CategoryInput
 	EditCategoryID  int // the category form edits this category
+	DiscountCodes   []AdminDiscountCodeView
+	DiscountForm    AdminDiscountForm
 	Partners        []adminsvc.Partner
 	PartnerAccounts []adminsvc.PartnerAccount
 	PartnerForm     adminsvc.PartnerInput

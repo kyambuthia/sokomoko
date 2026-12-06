@@ -121,6 +121,7 @@ func RegisterAdmin(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	adminHandlers.HandleFunc("/reports", AdminReports(a))
 	adminHandlers.Handle("/deliveries", demoReadOnly(a, "/deliveries", http.HandlerFunc(AdminDeliveriesWithProxyTrust(a, trustProxyHeaders))))
 	adminHandlers.Handle("/categories", demoReadOnly(a, "/categories", http.HandlerFunc(AdminCategories(a))))
+	adminHandlers.Handle("/discounts", demoReadOnly(a, "/discounts", auth.RequireRole(domain.RoleAdmin, http.HandlerFunc(AdminDiscounts(a)))))
 	adminHandlers.Handle("/audit", auth.RequireRole(domain.RoleAdmin, http.HandlerFunc(AdminAudit(a))))
 	adminHandlers.Handle("/team", demoReadOnly(a, "/team", auth.RequireRole(domain.RoleAdmin, http.HandlerFunc(AdminTeam(a)))))
 	adminHandlers.Handle("/partners", demoReadOnly(a, "/partners", auth.RequireRole(domain.RoleAdmin, http.HandlerFunc(AdminPartners(a)))))

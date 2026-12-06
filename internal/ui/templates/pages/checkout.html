@@ -9,6 +9,7 @@
     <ui-countdown deadline="{{ .ExpiresAt }}" expired-message="Hold expired. Reload to reserve again."><span class="badge" data-countdown>{{ icon "clock" }}Held 15 min</span></ui-countdown>
     {{ end }}
   </div>
+  {{ template "notice" dict "Kind" .Flash.Kind "Text" .Flash.Message }}
   {{ template "notice" dict "Kind" "danger" "Text" .Error }}
 
   {{ if .DemoMode }}
@@ -53,10 +54,25 @@
       </ul>
       <dl class="kv small">
         <div><dt>Subtotal</dt><dd>{{ money .Subtotal }}</dd></div>
+        {{ if and .DiscountCode (gt .DiscountAmount 0) }}
+        <div><dt>Discount ({{ .DiscountCode }})</dt><dd>-{{ money .DiscountAmount }}</dd></div>
+        {{ end }}
         <div><dt>Shipping</dt><dd>{{ if eq .ShippingFee 0 }}Free{{ else }}{{ money .ShippingFee }}{{ end }}</dd></div>
         <div><dt>Tax (est.)</dt><dd>{{ money .TaxAmount }}</dd></div>
         <div class="total"><dt>Total</dt><dd>{{ money .TotalAmount }}</dd></div>
       </dl>
+      <form action="{{ .FormAction }}" method="POST" class="form stack-sm" aria-label="Promo code">
+        {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+        <input type="hidden" name="idempotency_key" value="{{ .IdempotencyKey }}">
+        <div class="field">
+          <label class="label" for="discount_code">Promo code</label>
+          <input class="input" id="discount_code" name="discount_code" value="{{ .DiscountCode }}" maxlength="40" autocapitalize="characters" placeholder="SAVE10">
+        </div>
+        <div class="row">
+          <button type="submit" class="btn btn-secondary btn-sm" name="intent" value="apply_discount">Apply</button>
+          {{ if .DiscountCode }}<button type="submit" class="btn btn-secondary btn-sm" name="intent" value="remove_discount">Remove</button>{{ end }}
+        </div>
+      </form>
     </aside>
   </div>
   {{ else }}

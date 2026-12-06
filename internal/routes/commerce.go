@@ -34,6 +34,8 @@ type CheckoutPageData struct {
 	Title           string
 	Items           []checkoutsvc.Item
 	Subtotal        money.Cents
+	DiscountCode    string
+	DiscountAmount  money.Cents
 	ShippingFee     money.Cents
 	TaxAmount       money.Cents
 	TotalAmount     money.Cents
@@ -44,6 +46,7 @@ type CheckoutPageData struct {
 	FormAction      string
 	ExpiresAt       string
 	Error           string
+	Flash           Flash
 	CanCheckout     bool
 	CSRFToken       string
 	Viewer          Viewer
@@ -257,6 +260,8 @@ func checkoutPage(a *app.App, r *http.Request, state checkoutsvc.PageState, paym
 		Title:           "Checkout",
 		Items:           state.Items,
 		Subtotal:        state.Summary.Subtotal,
+		DiscountCode:    state.Summary.DiscountCode,
+		DiscountAmount:  state.Summary.DiscountAmount,
 		ShippingFee:     state.Summary.ShippingFee,
 		TaxAmount:       state.Summary.TaxAmount,
 		TotalAmount:     state.Summary.Total,
@@ -306,6 +311,18 @@ func checkoutErrorMessage(err error) (string, bool) {
 		return "Enter a valid M-Pesa number, for example 0712 345 678", true
 	case errors.Is(err, checkoutsvc.ErrInsufficientStock):
 		return "One or more cart items exceed available stock. Review your cart quantities.", true
+	case errors.Is(err, checkoutsvc.ErrDiscountNotFound):
+		return "That promo code was not found. Check the code and try again.", true
+	case errors.Is(err, checkoutsvc.ErrDiscountInvalid):
+		return "That promo code is not valid for this order.", true
+	case errors.Is(err, checkoutsvc.ErrDiscountInactive):
+		return "That promo code is no longer available.", true
+	case errors.Is(err, checkoutsvc.ErrDiscountExpired):
+		return "That promo code has expired.", true
+	case errors.Is(err, checkoutsvc.ErrDiscountUsageLimit):
+		return "That promo code has reached its usage limit.", true
+	case errors.Is(err, checkoutsvc.ErrDiscountMinSubtotal):
+		return "Your subtotal is too low for that promo code.", true
 	default:
 		return "", false
 	}
@@ -336,6 +353,7 @@ func Checkout(a *app.App) http.HandlerFunc {
 		case http.MethodGet, http.MethodHead:
 			state, err := a.Checkout.PreparedCheckout(r.Context(), userID, r.URL.Query().Get("checkout"))
 			data := checkoutPage(a, r, state, paymentMethod)
+			data.Flash = popFlash(w, r)
 			if err != nil {
 				message, known := checkoutErrorMessage(err)
 				if !known {
@@ -358,6 +376,65 @@ func Checkout(a *app.App) http.HandlerFunc {
 		key := strings.TrimSpace(r.FormValue("idempotency_key"))
 		if key == "" {
 			key = strings.TrimSpace(r.URL.Query().Get("checkout"))
+		}
+		intent := strings.TrimSpace(r.FormValue("intent"))
+		if intent == "apply_discount" || intent == "remove_discount" {
+			code := strings.TrimSpace(r.FormValue("discount_code"))
+			if intent == "remove_discount" {
+				code = ""
+			}
+			state, discountErr := a.Checkout.ApplyDiscount(r.Context(), userID, key, code)
+			if discountErr != nil {
+				message, known := checkoutErrorMessage(discountErr)
+				if !known {
+					slog.ErrorContext(r.Context(), "checkout apply discount", "error", discountErr)
+					message = "We could not apply that promo code. Please try again."
+				}
+				var state checkoutsvc.PageState
+				var stateErr error
+				if address != "" || paymentMethod != "" {
+					state, stateErr = a.Checkout.SaveDraft(r.Context(), userID, key, address, paymentMethod)
+					if stateErr != nil {
+						state, stateErr = a.Checkout.PreparedCheckout(r.Context(), userID, key)
+					}
+				} else {
+					state, stateErr = a.Checkout.PreparedCheckout(r.Context(), userID, key)
+				}
+				data := checkoutPage(a, r, state, paymentMethod)
+				if strings.TrimSpace(state.Token) == "" {
+					data.IdempotencyKey = key
+					data.FormAction = checkoutFormAction(key)
+				}
+				if stateErr != nil {
+					if _, known := checkoutErrorMessage(stateErr); !known {
+						slog.ErrorContext(r.Context(), "checkout reload after discount error", "error", stateErr)
+					}
+					data.CanCheckout = false
+				}
+				if code != "" {
+					data.DiscountCode = code
+				}
+				data.Error = message
+				a.RenderStatus(w, a.Templates.Checkout, http.StatusUnprocessableEntity, data)
+				return
+			}
+			if address != "" || paymentMethod != "" {
+				if saved, stateErr := a.Checkout.SaveDraft(r.Context(), userID, state.Token, address, paymentMethod); stateErr == nil {
+					state = saved
+				} else {
+					slog.WarnContext(r.Context(), "checkout save draft after discount", "error", stateErr)
+				}
+			}
+			target := checkoutFormAction(state.Token)
+			if strings.TrimSpace(state.Token) == "" {
+				target = checkoutFormAction(key)
+			}
+			if intent == "remove_discount" {
+				redirectWithFlash(w, r, target, "success", "Promo code removed.")
+			} else {
+				redirectWithFlash(w, r, target, "success", "Promo code applied.")
+			}
+			return
 		}
 
 		phone := strings.TrimSpace(r.FormValue("phone"))
