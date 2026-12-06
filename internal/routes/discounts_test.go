@@ -351,9 +351,11 @@ func TestCheckoutPlaceOrderWithDiscount(t *testing.T) {
 
 func TestAdminDiscountsGETListsCodes(t *testing.T) {
 	expires := time.Date(2030, 1, 2, 23, 59, 59, 0, time.UTC)
+	expired := time.Date(2020, 1, 2, 23, 59, 59, 0, time.UTC)
 	admin := &discountTestAdmin{codes: []adminsvc.DiscountCode{
 		{ID: 1, Code: "SAVE15", Kind: "percent", AmountValue: 15, MinSubtotalCents: 1000, MaxUses: 100, HasMaxUses: true, UsesCount: 2, Active: true, ExpiresAt: &expires},
 		{ID: 2, Code: "FIVE", Kind: "fixed", AmountValue: 500, Active: false},
+		{ID: 3, Code: "OLD10", Kind: "percent", AmountValue: 10, Active: true, ExpiresAt: &expired},
 	}}
 	a := discountTestApp(t, nil, nil, admin, &discountTestAuth{})
 	rec := httptest.NewRecorder()
@@ -366,6 +368,7 @@ func TestAdminDiscountsGETListsCodes(t *testing.T) {
 	for _, want := range []string{
 		`class="table-wrap"`, "Discount Codes", "SAVE15", "15%", "$10.00", "2 / 100", "2 Jan 2030", "Active",
 		"FIVE", "$5.00", "0 / ∞", "Inactive",
+		"OLD10", "2 Jan 2020", "Expired",
 		`for="discount-code"`, `for="discount-kind"`, `for="discount-amount"`,
 		`for="discount-min-subtotal"`, `for="discount-max-uses"`, `for="discount-expires"`,
 		`action="/discounts"`,

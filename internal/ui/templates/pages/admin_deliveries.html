@@ -42,6 +42,9 @@
               <td><ul class="tiny">{{ range .Items }}<li>{{ .Quantity }} × {{ .ProductName }}</li>{{ end }}</ul>{{ if .FailureNote }}<p class="tiny notice-error">Failed attempt: {{ .FailureNote }}</p>{{ end }}</td>
               <td>{{ if .CourierName }}{{ .CourierName }}{{ else }}<span class="muted">Unassigned</span>{{ end }}</td>
               <td class="actions">
+                {{ if or (eq .Status "picked_up") (eq .Status "out_for_delivery") }}
+                <span class="muted">Delivery already started; courier can no longer be reassigned.</span>
+                {{ else }}
                 <form action="/deliveries?page={{ $.DeliveriesPager.Page }}" method="POST" class="stack compact">
                   <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
                   <input type="hidden" name="order_id" value="{{ .OrderID }}">
@@ -52,6 +55,7 @@
                   </select>
                   <button type="submit" class="btn" aria-label="{{ if .CourierUserID }}Reassign courier for order #{{ .OrderID }}{{ else }}Assign courier to order #{{ .OrderID }}{{ end }}">{{ if .CourierUserID }}Reassign{{ else }}Assign{{ end }}</button>
                 </form>
+                {{ end }}
               </td>
             </tr>
           {{ end }}
@@ -59,7 +63,7 @@
         </table>
       </div>
       {{ else }}
-      <div class="empty"><p>No courier accounts yet. Create a courier account to start dispatching.</p><a class="btn" href="/couriers/new">{{ icon "user-plus" }}Add courier</a></div>
+      <div class="empty"><p>No courier accounts yet. {{ if eq .Role "admin" }}Create a courier account to start dispatching.{{ else }}An admin must create a courier account before dispatching can begin.{{ end }}</p>{{ if eq .Role "admin" }}<a class="btn" href="/couriers/new">{{ icon "user-plus" }}Add courier</a>{{ end }}</div>
       {{ end }}
     {{ else }}
       {{ template "empty" dict "Icon" "truck" "Text" "No shipped orders are waiting for courier assignment." }}

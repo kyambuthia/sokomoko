@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -379,13 +380,17 @@ func (h *Handler) adminMessageReportResolve(w http.ResponseWriter, r *http.Reque
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
-	id, ok := parsePositiveID(r.PathValue("id"))
-	if !ok {
+	id, err := strconv.Atoi(strings.TrimSpace(r.PathValue("id")))
+	if err != nil || id == 0 {
 		writeError(w, http.StatusBadRequest, "invalid_report_id", "Invalid report id")
 		return
 	}
 	u := auth.GetUserFromContext(r.Context())
 	if err := h.app.Messaging.ResolveReport(r.Context(), &messagingSvc.Actor{ID: u.ID, Role: u.Role}, id); err != nil {
+		if errors.Is(err, messagingSvc.ErrChatNotFound) {
+			writeError(w, http.StatusNotFound, "report_not_found", "Message report not found")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "workspace_unavailable", "Unable to resolve report")
 		return
 	}

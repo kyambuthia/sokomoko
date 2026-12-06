@@ -38,6 +38,7 @@ type AdminDiscountCodeView struct {
 	HasMaxUses         bool
 	UsesCount          int
 	Active             bool
+	Expired            bool
 	ExpiresAt          *time.Time
 	DiscountDisplay    string
 	MinSubtotalDisplay string
@@ -209,6 +210,7 @@ func discountCodeViews(ctx context.Context, svc app.AdminService) ([]AdminDiscou
 		return nil, err
 	}
 	currency := ui.Currency()
+	now := time.Now()
 	views := make([]AdminDiscountCodeView, 0, len(codes))
 	for _, code := range codes {
 		view := AdminDiscountCodeView{
@@ -221,6 +223,7 @@ func discountCodeViews(ctx context.Context, svc app.AdminService) ([]AdminDiscou
 			HasMaxUses:         code.HasMaxUses,
 			UsesCount:          code.UsesCount,
 			Active:             code.Active,
+			Expired:            code.ExpiresAt != nil && !code.ExpiresAt.After(now),
 			ExpiresAt:          code.ExpiresAt,
 			MinSubtotalDisplay: money.Format(code.MinSubtotalCents, currency),
 			ExpiresDisplay:     "Never",

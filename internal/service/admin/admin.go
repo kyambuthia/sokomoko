@@ -67,6 +67,7 @@ type Product struct {
 	ID            int
 	Name          string
 	Slug          string
+	Description   string
 	Category      string
 	PartnerName   string
 	Price         money.Cents
@@ -75,8 +76,10 @@ type Product struct {
 }
 
 type OrderItem struct {
+	ProductID   int
 	ProductName string
 	Quantity    int
+	UnitPrice   money.Cents
 	LineTotal   money.Cents
 }
 
@@ -172,7 +175,8 @@ func (s *Service) Products(ctx context.Context) ([]Product, error) {
 	mapped := make([]Product, 0, len(products))
 	for _, p := range products {
 		mapped = append(mapped, Product{
-			ID: p.ID, Name: p.Name, Slug: p.Slug, Category: p.Category, PartnerName: p.PartnerName,
+			ID: p.ID, Name: p.Name, Slug: p.Slug, Description: p.Description,
+			Category: p.Category, PartnerName: p.PartnerName,
 			Price: p.Price, Currency: p.Currency, StockQuantity: p.StockQuantity,
 		})
 	}
@@ -199,7 +203,8 @@ func (s *Service) ProductsPage(ctx context.Context, page, limit int) ([]Product,
 	mapped := make([]Product, 0, len(products))
 	for _, p := range products {
 		mapped = append(mapped, Product{
-			ID: p.ID, Name: p.Name, Slug: p.Slug, Category: p.Category, PartnerName: p.PartnerName,
+			ID: p.ID, Name: p.Name, Slug: p.Slug, Description: p.Description,
+			Category: p.Category, PartnerName: p.PartnerName,
 			Price: p.Price, Currency: p.Currency, StockQuantity: p.StockQuantity,
 		})
 	}
@@ -266,7 +271,10 @@ func mapAdminOrder(order db.Order) Order {
 	items := make([]OrderItem, 0, len(order.Items))
 	summary := ""
 	for _, item := range order.Items {
-		items = append(items, OrderItem{ProductName: item.ProductName, Quantity: item.Quantity, LineTotal: item.LineTotal})
+		items = append(items, OrderItem{
+			ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity,
+			UnitPrice: item.UnitPrice, LineTotal: item.LineTotal,
+		})
 	}
 	if len(items) > 0 {
 		summary = fmt.Sprintf("%s × %d", items[0].ProductName, items[0].Quantity)

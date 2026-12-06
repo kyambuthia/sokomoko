@@ -25,6 +25,7 @@ func (s *stubAdminReportService) Reports(_ context.Context) (adminsvc.SalesRepor
 		PendingCount:   1,
 		ShippedCount:   1,
 		DeliveredCount: 1,
+		CancelledCount: 2,
 	}, nil
 }
 
@@ -60,7 +61,7 @@ func TestAdminReportsIncludesTrafficSummary(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	if payload.Data.OrderCount != 3 || payload.Data.Traffic.ActiveAPITokens != 4 {
+	if payload.Data.OrderCount != 3 || payload.Data.CancelledCount != 2 || payload.Data.Traffic.ActiveAPITokens != 4 {
 		t.Fatalf("unexpected payload: %+v", payload.Data)
 	}
 	if len(payload.Data.Traffic.Last24h) != 1 || payload.Data.Traffic.Last24h[0].ClientKind != "agent_token" {

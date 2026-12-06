@@ -69,6 +69,7 @@ type salesReportDTO struct {
 	PendingCount   int               `json:"pending_count"`
 	ShippedCount   int               `json:"shipped_count"`
 	DeliveredCount int               `json:"delivered_count"`
+	CancelledCount int               `json:"cancelled_count"`
 	Traffic        trafficSummaryDTO `json:"traffic"`
 }
 
@@ -344,6 +345,7 @@ func (h *Handler) adminReports(w http.ResponseWriter, r *http.Request) {
 	writeData(w, http.StatusOK, salesReportDTO{
 		RevenueTotal: report.RevenueTotal.Float64(), OrderCount: report.OrderCount,
 		PendingCount: report.PendingCount, ShippedCount: report.ShippedCount, DeliveredCount: report.DeliveredCount,
+		CancelledCount: report.CancelledCount,
 		Traffic: trafficSummaryDTO{
 			ActiveAPITokens: traffic.ActiveAPITokens,
 			Last24h:         mapTraffic(traffic.Last24h),
@@ -442,6 +444,8 @@ func writeAdminError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "resource_not_found", "Resource not found")
 	case errors.Is(err, adminsvc.ErrInvalidOrderState):
 		writeError(w, http.StatusConflict, "invalid_order_state", "Order state transition is invalid")
+	case errors.Is(err, adminsvc.ErrCourierHasActiveDeliveries):
+		writeError(w, http.StatusConflict, "courier_has_active_deliveries", "Reassign active deliveries before deactivating this courier")
 	default:
 		writeError(w, http.StatusInternalServerError, "workspace_update_failed", "Unable to update workspace")
 	}

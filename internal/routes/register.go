@@ -117,7 +117,7 @@ func RegisterAdmin(a *app.App, mux *http.ServeMux, trustProxyHeaders bool) {
 	mux.Handle("/password", withAnyRole(a, roleAdminStaff, demoReadOnly(a, "/password", a.Auth.PasswordChange(a.Templates.PasswordChange, "/password", "/"))))
 
 	adminHandlers := http.NewServeMux()
-	adminHandlers.HandleFunc("/", AdminDashboard(a))
+	adminHandlers.HandleFunc("/{$}", AdminDashboard(a))
 	adminHandlers.HandleFunc("/products", AdminProducts(a))
 	adminHandlers.Handle("/orders", demoReadOnly(a, "/orders", http.HandlerFunc(AdminOrders(a))))
 	adminHandlers.HandleFunc("/orders/export.csv", AdminOrdersExport(a))

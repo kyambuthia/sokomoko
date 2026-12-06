@@ -29,6 +29,7 @@ type Product struct {
 	ID            int
 	Name          string
 	Slug          string
+	Description   string
 	Category      string
 	PartnerName   string
 	Price         money.Cents
@@ -194,7 +195,8 @@ func (s *Service) productsForActor(ctx context.Context, actor *Actor, limit, off
 	data := ProductsData{Settings: *settings}
 	for _, p := range products {
 		data.Products = append(data.Products, Product{
-			ID: p.ID, Name: p.Name, Slug: p.Slug, Category: p.Category, PartnerName: p.PartnerName,
+			ID: p.ID, Name: p.Name, Slug: p.Slug, Description: p.Description,
+			Category: p.Category, PartnerName: p.PartnerName,
 			Price: p.Price, Currency: p.Currency, StockQuantity: p.StockQuantity, PartnerID: int(p.PartnerID.Int64),
 		})
 	}

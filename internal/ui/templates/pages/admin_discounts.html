@@ -26,7 +26,7 @@
           <td class="num">{{ .MinSubtotalDisplay }}</td>
           <td class="num">{{ .UsesDisplay }}</td>
           <td class="muted">{{ .ExpiresDisplay }}</td>
-          <td>{{ if .Active }}<span class="badge badge-solid">Active</span>{{ else }}<span class="badge badge-muted">Inactive</span>{{ end }}</td>
+          <td>{{ if .Expired }}<span class="badge badge-muted">Expired</span>{{ else if .Active }}<span class="badge badge-solid">Active</span>{{ else }}<span class="badge badge-muted">Inactive</span>{{ end }}</td>
           <td class="actions">
             <form method="POST" action="/discounts" class="inline-form">
               {{ if $.CSRFToken }}<input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">{{ end }}

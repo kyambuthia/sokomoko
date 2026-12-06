@@ -25,6 +25,7 @@ type OrderItem struct {
 	ProductID   int
 	ProductName string
 	Quantity    int
+	UnitPrice   money.Cents
 	LineTotal   money.Cents
 }
 
@@ -165,7 +166,10 @@ func (s *Service) UpdateOrder(ctx context.Context, actor *Actor, input UpdateOrd
 func mapOrder(order db.Order) Order {
 	items := make([]OrderItem, 0, len(order.Items))
 	for _, item := range order.Items {
-		items = append(items, OrderItem{ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity, LineTotal: item.LineTotal})
+		items = append(items, OrderItem{
+			ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity,
+			UnitPrice: item.UnitPrice, LineTotal: item.LineTotal,
+		})
 	}
 	return Order{
 		ID:                     order.ID,

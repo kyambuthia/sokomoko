@@ -291,6 +291,7 @@ func mapCart(items []commerceSvc.CartItem, subtotal money.Cents, currency string
 	for _, item := range items {
 		mapped = append(mapped, cartItemDTO{
 			ProductID: item.ProductID, ProductName: item.ProductName,
+			ProductSlug: item.ProductSlug, ProductImage: item.ImageURL,
 			UnitPrice: item.UnitPrice.Float64(), UnitPriceMinor: int64(item.UnitPrice), Quantity: item.Quantity,
 			StockQuantity: item.StockQuantity, LineTotal: item.LineTotal.Float64(), LineTotalMinor: int64(item.LineTotal),
 		})
@@ -406,35 +407,53 @@ func mapAccountOrder(order accountsvc.Order) orderDTO {
 func mapAdminOrder(order adminsvc.Order) orderDTO {
 	items := make([]orderItemDTO, 0, len(order.Items))
 	for _, item := range order.Items {
-		items = append(items, orderItemDTO{ProductName: item.ProductName, Quantity: item.Quantity, LineTotal: item.LineTotal.Float64(), LineTotalMinor: int64(item.LineTotal)})
+		items = append(items, orderItemDTO{
+			ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity,
+			UnitPrice: item.UnitPrice.Float64(), UnitPriceMinor: int64(item.UnitPrice),
+			LineTotal: item.LineTotal.Float64(), LineTotalMinor: int64(item.LineTotal),
+		})
 	}
 	return orderDTO{
 		ID: order.ID, Status: order.Status, PartnerStatus: order.PartnerStatus,
 		DeliveryStatus: order.DeliveryStatus, DeliveryNotice: order.DeliveryNotice,
 		DeliveryAddress: order.DeliveryAddress, DiscountCode: order.DiscountCode,
 		DiscountAmount: order.DiscountAmount.Float64(), DiscountAmountMinor: int64(order.DiscountAmount),
-		TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount), Currency: order.Currency, Items: items,
+		TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount), Currency: order.Currency,
+		CreatedAt: order.CreatedAt, Items: items,
 	}
 }
 
 func mapPartnerOrder(order partnersvc.Order) orderDTO {
 	items := make([]orderItemDTO, 0, len(order.Items))
 	for _, item := range order.Items {
-		items = append(items, orderItemDTO{ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity, LineTotal: item.LineTotal.Float64(), LineTotalMinor: int64(item.LineTotal)})
+		items = append(items, orderItemDTO{
+			ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity,
+			UnitPrice: item.UnitPrice.Float64(), UnitPriceMinor: int64(item.UnitPrice),
+			LineTotal: item.LineTotal.Float64(), LineTotalMinor: int64(item.LineTotal),
+		})
 	}
 	return orderDTO{
 		ID: order.ID, Status: order.Status, PartnerStatus: order.PartnerStatus,
 		DeliveryStatus: order.DeliveryStatus, DeliveryNotice: order.DeliveryNotice,
-		DeliveryAddress: order.DeliveryAddress, TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount), Currency: order.Currency, Items: items,
+		DeliveryAddress: order.DeliveryAddress, TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount),
+		Currency: order.Currency, CreatedAt: order.CreatedAt, Items: items,
 	}
 }
 
 func mapPartnerProduct(product partnersvc.Product) productDTO {
-	return productDTO{ID: product.ID, Name: product.Name, Category: product.Category, Price: product.Price.Float64(), PriceMinor: int64(product.Price), Currency: product.Currency, StockQuantity: product.StockQuantity}
+	return productDTO{
+		ID: product.ID, Name: product.Name, Slug: product.Slug, Description: product.Description,
+		Category: product.Category, Price: product.Price.Float64(), PriceMinor: int64(product.Price),
+		Currency: product.Currency, StockQuantity: product.StockQuantity, StoreName: product.PartnerName,
+	}
 }
 
 func mapAdminProduct(product adminsvc.Product) productDTO {
-	return productDTO{Name: product.Name, Category: product.Category, Price: product.Price.Float64(), PriceMinor: int64(product.Price), Currency: product.Currency, StockQuantity: product.StockQuantity}
+	return productDTO{
+		ID: product.ID, Name: product.Name, Slug: product.Slug, Description: product.Description,
+		Category: product.Category, Price: product.Price.Float64(), PriceMinor: int64(product.Price),
+		Currency: product.Currency, StockQuantity: product.StockQuantity, StoreName: product.PartnerName,
+	}
 }
 
 // CORSMiddleware grants cross-origin credentialed API access only to origins
