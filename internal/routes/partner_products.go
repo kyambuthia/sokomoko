@@ -204,13 +204,15 @@ func PartnerProductEdit(a *app.App) http.HandlerFunc {
 		data.Role, _ = partnerIdentity(r)
 		data.Title = "Edit Product"
 		data.EditID = id
+		data.Partners = view.Partners
+		data.StoreName = view.Settings.StoreName
 		data.GalleryImages = gallery
 		imageURL := ui.ProductImageURL(current.ImageURL, current.Name, current.Name, "")
 		data.CanRemoveImage = strings.HasPrefix(current.ImageURL, "/media/product-images/")
 		data.CanRemoveVideo = current.VideoURL != ""
 		data.Form = partnersvc.CreateProductInput{Name: current.Name, Description: current.Description,
 			Price: current.Price, Stock: current.Stock, CategoryID: current.CategoryID, ImageURL: imageURL,
-			VideoURL: current.VideoURL}
+			VideoURL: current.VideoURL, PartnerID: current.PartnerID}
 		data.DefaultName = current.Name
 		if flash := popFlash(w, r); flash.Message != "" {
 			if flash.Kind == "danger" {
@@ -241,6 +243,7 @@ func PartnerProductEdit(a *app.App) http.HandlerFunc {
 			Price:       r.FormValue("price"),
 			Stock:       r.FormValue("stock_quantity"),
 			CategoryID:  r.FormValue("category_id"),
+			PartnerID:   r.FormValue("partner_id"),
 			ImageURL:    imageURL,
 			Image:       imageUpload,
 			VideoURL:    current.VideoURL,
@@ -250,7 +253,7 @@ func PartnerProductEdit(a *app.App) http.HandlerFunc {
 		}
 		data.Form = partnersvc.CreateProductInput{Name: input.Name, Description: input.Description,
 			Price: input.Price, Stock: input.Stock, CategoryID: input.CategoryID, ImageURL: imageURL,
-			VideoURL: current.VideoURL, RemoveVideo: input.RemoveVideo}
+			VideoURL: current.VideoURL, PartnerID: input.PartnerID, RemoveVideo: input.RemoveVideo}
 		data.DefaultName = strings.TrimSpace(input.Name)
 		data.RemoveImage = input.RemoveImage
 		data.RemoveVideo = input.RemoveVideo
@@ -267,6 +270,11 @@ func PartnerProductEdit(a *app.App) http.HandlerFunc {
 		}
 		if errors.Is(err, partnersvc.ErrProductNotFound) {
 			http.NotFound(w, r)
+			return
+		}
+		if errors.Is(err, partnersvc.ErrForbiddenProductEdit) {
+			data.Error = "Only platform admins and staff can change a product partner."
+			a.RenderStatus(w, a.Templates.PartnerProductNew, http.StatusForbidden, data)
 			return
 		}
 		status := http.StatusBadRequest
@@ -315,6 +323,8 @@ func partnerProductValidationMessage(err error) (string, bool) {
 		return invalidProductImageMessage, true
 	case errors.Is(err, partnersvc.ErrInvalidProductVideo):
 		return invalidProductVideoMessage, true
+	case errors.Is(err, partnersvc.ErrInvalidPartner):
+		return "Selected partner is invalid or inactive.", true
 	default:
 		return "", false
 	}

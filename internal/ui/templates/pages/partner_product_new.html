@@ -36,7 +36,6 @@
           {{ range .Categories }}<option value="{{ .ID }}"{{ if eq (printf "%d" .ID) $.Form.CategoryID }} selected{{ end }}>{{ .Name }}</option>{{ end }}
         </select>
       </div>
-      {{ if not .EditID }}
       {{ if eq $.Role "partner" }}
       <div class="field">
         <span class="label">Store</span>
@@ -50,7 +49,6 @@
           {{ range .Partners }}<option value="{{ .ID }}"{{ if eq (printf "%d" .ID) $.Form.PartnerID }} selected{{ end }}>{{ .Name }}</option>{{ end }}
         </select>
       </div>
-      {{ end }}
       {{ end }}
     </div>
     {{ if .Form.ImageURL }}
