@@ -334,8 +334,8 @@ func TestIntegration_Signup(t *testing.T) {
 	}
 
 	location := resp.Header.Get("Location")
-	if location != "/login" {
-		t.Errorf("Expected redirect to /login, got %s", location)
+	if location != "/login?registered=1" {
+		t.Errorf("Expected redirect to /login?registered=1, got %s", location)
 	}
 
 	user, err := testStore.GetUserByUsername(t.Context(), username)

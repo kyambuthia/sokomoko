@@ -69,7 +69,7 @@
 {{ define "main-area" }}
 {{ if .Encrypted }}{{ template "encrypted-main" . }}{{ else }}
 <div class="stack messages-page">
-  <p class="notice">{{ icon "info" }}<span>Plaintext messaging is a read-only archive. Use encrypted messaging to send new messages. <a href="/messages">Open encrypted messaging</a></span></p>
+  <p class="notice">{{ icon "info" }}<span>Earlier server-readable history. Plaintext messaging is a read-only archive. Use encrypted messaging to send new messages. <a href="/messages">Open encrypted messaging</a></span></p>
   <div class="page-head">
     <div><h1>Messages</h1><p class="small muted">Your handle: <strong>@{{ .Username }}</strong></p></div>
     <div class="row">
