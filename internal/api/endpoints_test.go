@@ -67,6 +67,10 @@ func (s *stubBookingService) AvailabilityForResource(ctx context.Context, slug, 
 	return s.availabilityFn(ctx, slug, date)
 }
 
+func (s *stubBookingService) ListResourcesForActor(context.Context, *bookingsvc.Actor, int, bool) ([]bookingsvc.ServiceResource, error) {
+	return nil, nil
+}
+
 type stubLogisticsService struct {
 	app.LogisticsService
 	jobsByViewFn func(context.Context, *logisticsvc.Actor, string) ([]logisticsvc.CourierDelivery, error)

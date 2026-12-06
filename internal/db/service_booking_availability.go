@@ -2,6 +2,8 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -26,6 +28,24 @@ func (s *Store) ServiceBookingIntervalsForResource(ctx context.Context, listingI
 	}
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()
+
+	if resourceID > 0 {
+		var active bool
+		err := s.DB.QueryRowContext(ctx,
+			`SELECT active FROM service_resources
+			 WHERE id=$1 AND service_listing_id=$2`,
+			resourceID, listingID,
+		).Scan(&active)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrServiceNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !active {
+			return nil, ErrServiceResourceInvalid
+		}
+	}
 
 	query := "SELECT starts_at,ends_at FROM service_bookings " +
 		"WHERE service_listing_id=$1 AND starts_at < $3 AND ends_at > $2 " +

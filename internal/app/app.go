@@ -77,6 +77,7 @@ type BookingService interface {
 	Cancel(context.Context, *bookingsvc.Actor, int, int64) error
 	Respond(context.Context, *bookingsvc.Actor, int, int64, string) error
 	ListResources(context.Context, int, bool) ([]bookingsvc.ServiceResource, error)
+	ListResourcesForActor(context.Context, *bookingsvc.Actor, int, bool) ([]bookingsvc.ServiceResource, error)
 	CreateResource(context.Context, *bookingsvc.Actor, int, string) (bookingsvc.ServiceResource, error)
 	UpdateResource(context.Context, *bookingsvc.Actor, int, int64, string, bool) (bookingsvc.ServiceResource, error)
 }

@@ -46,7 +46,9 @@ type servicePage struct {
 	ValidationFields              []directorysvc.FieldError
 	Duration                      string
 	PublicLat, PublicLng          string
+	MapLat, MapLng                string
 	Title, Role, CSRFToken, Error string
+	Notice                        string
 	BookingKey                    string
 	LocalDate                     string
 	Flash                         Flash
@@ -135,6 +137,7 @@ func Services(a *app.App, own bool) http.HandlerFunc {
 			data.State = r.URL.Query().Get("state")
 			data.Listings, total, err = a.Directory.OwnByState(r.Context(), directoryActor(r), data.State, page, 24)
 		} else {
+			explicitRadius := false
 			if raw := r.URL.Query().Get("has_hours"); raw != "" {
 				data.Filter.HasHours, err = strconv.ParseBool(raw)
 				if err != nil {
@@ -164,6 +167,7 @@ func Services(a *app.App, own bool) http.HandlerFunc {
 					servicePageError(w, r, directorysvc.ErrInvalid)
 					return
 				}
+				explicitRadius = true
 			}
 			if raw := r.URL.Query().Get("partner_id"); raw != "" {
 				data.Filter.PartnerID, err = strconv.Atoi(raw)
@@ -171,6 +175,30 @@ func Services(a *app.App, own bool) http.HandlerFunc {
 					servicePageError(w, r, directorysvc.ErrInvalid)
 					return
 				}
+			}
+			// Distance filtering only applies to at-business services. Ignore a
+			// radius with mobile or remote results instead of returning nothing.
+			if data.Filter.RadiusKM > 0 && (data.Filter.DeliveryMode == "mobile" || data.Filter.DeliveryMode == "remote") {
+				data.Filter.RadiusKM = 0
+				data.Notice = "Distance filtering applies to services at the business; showing mobile and remote matches instead."
+			}
+			// Resolve a named area for the map even when the visitor has not
+			// supplied coordinates. Unknown areas fall back to text matching
+			// rather than a bare 400 when a radius was also requested.
+			if data.Filter.Area != "" && (data.Filter.Lat == nil || data.Filter.Lng == nil) {
+				if lat, lng, ok, geocodeErr := (directorysvc.LocalityGeocoder{}).GeocodeLocality(r.Context(), data.Filter.Area); geocodeErr == nil && ok {
+					data.MapLat = strconv.FormatFloat(lat, 'f', 6, 64)
+					data.MapLng = strconv.FormatFloat(lng, 'f', 6, 64)
+				} else if data.Filter.RadiusKM > 0 {
+					data.Filter.RadiusKM = 0
+					data.Notice = "We could not match that area to map coordinates; showing text matches instead."
+				}
+			}
+			// A map-picked centre without an explicit radius searches within a
+			// practical default instead of failing validation.
+			if !explicitRadius && data.Filter.Lat != nil && data.Filter.Lng != nil &&
+				data.Filter.DeliveryMode != "mobile" && data.Filter.DeliveryMode != "remote" {
+				data.Filter.RadiusKM = 10
 			}
 			data.Listings, total, err = a.Directory.Browse(r.Context(), data.Filter, page)
 		}
@@ -467,7 +495,8 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 			}
 			data.Duration = strconv.Itoa(data.Form.DurationMinutes)
 			data.Weekdays = serviceWeekdayForms(data.Form.WeeklyHours)
-			resources, err := partnerServiceEditResources(a, r.Context(), data.EditID)
+			bookingActor, _ := serviceResourceActor(r)
+			resources, err := partnerServiceEditResources(a, r.Context(), bookingActor, data.EditID)
 			if err != nil {
 				servicePageError(w, r, err)
 				return
@@ -554,7 +583,8 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 			servicePageError(w, r, err)
 			return
 		}
-		data.Resources, err = partnerServiceEditResources(a, r.Context(), data.EditID)
+		bookingActor, _ := serviceResourceActor(r)
+		data.Resources, err = partnerServiceEditResources(a, r.Context(), bookingActor, data.EditID)
 		if err != nil {
 			servicePageError(w, r, err)
 			return
@@ -563,11 +593,11 @@ func PartnerServiceEdit(a *app.App) http.HandlerFunc {
 	}
 }
 
-func partnerServiceEditResources(a *app.App, ctx context.Context, listingID int) ([]bookingsvc.ServiceResource, error) {
+func partnerServiceEditResources(a *app.App, ctx context.Context, actor *bookingsvc.Actor, listingID int) ([]bookingsvc.ServiceResource, error) {
 	if a.Bookings == nil || listingID <= 0 {
 		return nil, nil
 	}
-	return a.Bookings.ListResources(ctx, listingID, true)
+	return a.Bookings.ListResourcesForActor(ctx, actor, listingID, true)
 }
 
 func formatOptionalCoord(v *float64) string {

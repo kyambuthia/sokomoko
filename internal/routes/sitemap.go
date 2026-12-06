@@ -59,7 +59,7 @@ func Sitemap(a *app.App) http.HandlerFunc {
 		}
 
 		if a.Directory != nil {
-			if listings, _, err := a.Directory.Browse(r.Context(), directorysvc.ServiceFilter{Limit: 100}, 1); err == nil {
+			if listings, _, err := a.Directory.Browse(r.Context(), directorysvc.ServiceFilter{Limit: 50}, 1); err == nil {
 				for _, l := range listings {
 					if l.Slug != "" {
 						addURL("/services/" + url.PathEscape(l.Slug))
