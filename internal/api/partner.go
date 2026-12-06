@@ -24,6 +24,7 @@ type partnerProductInput struct {
 	Price       string `json:"price"`
 	Stock       string `json:"stock"`
 	CategoryID  string `json:"category_id"`
+	PartnerID   string `json:"partner_id,omitempty"`
 }
 
 // partnerProductPatch changes only the fields present in the request.
@@ -33,6 +34,7 @@ type partnerProductPatch struct {
 	Price       *string `json:"price"`
 	Stock       *string `json:"stock"`
 	CategoryID  *string `json:"category_id"`
+	PartnerID   *string `json:"partner_id,omitempty"`
 }
 
 type partnerProductImageDTO struct {
@@ -161,7 +163,8 @@ func (h *Handler) partnerProducts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := h.app.Partner.CreateProductForActor(r.Context(), partnerActor(r), partnersvc.CreateProductInput{
-			Name: input.Name, Description: input.Description, Price: input.Price, Stock: input.Stock, CategoryID: input.CategoryID,
+			Name: input.Name, Description: input.Description, Price: input.Price, Stock: input.Stock,
+			CategoryID: input.CategoryID, PartnerID: input.PartnerID,
 		}); err != nil {
 			writePartnerError(w, err)
 			return
@@ -191,7 +194,7 @@ func (h *Handler) partnerProductPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	for field, value := range map[*string]*string{
 		&input.Name: patch.Name, &input.Description: patch.Description, &input.Price: patch.Price,
-		&input.Stock: patch.Stock, &input.CategoryID: patch.CategoryID,
+		&input.Stock: patch.Stock, &input.CategoryID: patch.CategoryID, &input.PartnerID: patch.PartnerID,
 	} {
 		if value != nil {
 			*field = *value
@@ -533,8 +536,11 @@ func mapCategories(categories []partnersvc.Category) []categoryDTO {
 
 func writePartnerError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, partnersvc.ErrForbiddenWorkspace), errors.Is(err, partnersvc.ErrForbiddenOrderUpdate), errors.Is(err, partnersvc.ErrForbiddenSettingsUpdate):
+	case errors.Is(err, partnersvc.ErrForbiddenWorkspace), errors.Is(err, partnersvc.ErrForbiddenOrderUpdate),
+		errors.Is(err, partnersvc.ErrForbiddenSettingsUpdate), errors.Is(err, partnersvc.ErrForbiddenProductEdit):
 		writeError(w, http.StatusForbidden, "forbidden", "Action is not allowed")
+	case errors.Is(err, partnersvc.ErrInvalidPartner):
+		writeError(w, http.StatusBadRequest, "invalid_input", "partner_id must reference an active partner or be empty for Marketplace")
 	case errors.Is(err, partnersvc.ErrInvalidOrderID), errors.Is(err, partnersvc.ErrMissingProductFields), errors.Is(err, partnersvc.ErrInvalidProductPrice), errors.Is(err, partnersvc.ErrInvalidProductStock), errors.Is(err, partnersvc.ErrMissingStoreFields),
 		errors.Is(err, partnersvc.ErrInvalidStoreSlug), errors.Is(err, partnersvc.ErrInvalidContactEmail):
 		writeError(w, http.StatusBadRequest, "invalid_input", "Request data is invalid")

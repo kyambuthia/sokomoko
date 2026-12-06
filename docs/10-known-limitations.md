@@ -33,7 +33,11 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
   uploaded, without transcoding. Products without an image show a bundled
   fallback. Deleting a product removes its image and video bytes; past orders
   retain product records.
-- **A product's partner cannot be changed after creation.**
+- **Partner reassignment is admin/staff only.** Admins and staff can reassign a
+  product's partner, or move it back to Marketplace, on the product edit page
+  (`/products/<id>/edit`) and through
+  `PATCH /api/v1/partner/products/<id>` with `partner_id`. Partner users remain
+  scoped to their own store and cannot reassign products to another partner.
 
 ## Services and local discovery
 
