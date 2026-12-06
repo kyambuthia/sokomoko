@@ -344,3 +344,44 @@ func TestAdminReportsTemplateRendersTrafficAndAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminSetupRendersSetupTokenFieldWhenRequired(t *testing.T) {
+	tmpls, err := ParseTemplatesWithDemo(false)
+	if err != nil {
+		t.Fatalf("ParseTemplatesWithDemo(false): %v", err)
+	}
+
+	data := struct {
+		Title              string
+		Message            string
+		Error              string
+		ShowForm           bool
+		RequiresSetupToken bool
+		CSRFToken          string
+	}{
+		Title:              "Initial Admin Setup",
+		ShowForm:           true,
+		RequiresSetupToken: true,
+		CSRFToken:          "csrf-setup",
+	}
+
+	var buf bytes.Buffer
+	if err := tmpls.AdminSetup.ExecuteTemplate(&buf, "root_template", data); err != nil {
+		t.Fatalf("execute admin setup template: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{`id="setup_token"`, `name="setup_token"`, `type="password"`, "required"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in rendered admin setup template", want)
+		}
+	}
+
+	data.RequiresSetupToken = false
+	buf.Reset()
+	if err := tmpls.AdminSetup.ExecuteTemplate(&buf, "root_template", data); err != nil {
+		t.Fatalf("execute admin setup template without token: %v", err)
+	}
+	if strings.Contains(buf.String(), `id="setup_token"`) {
+		t.Fatal("setup token field rendered when not required")
+	}
+}

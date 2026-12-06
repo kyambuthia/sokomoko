@@ -327,6 +327,9 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "description": "Email delivery is not configured in production"
           }
         }
       }
@@ -439,6 +442,9 @@
           },
           "405": {
             "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "description": "Two-factor authentication is already enabled"
           }
         }
       }

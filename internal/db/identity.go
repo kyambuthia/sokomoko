@@ -131,12 +131,16 @@ func (s *Store) SetUserTOTP(ctx context.Context, userID int, secret string, enab
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()
 
+	return setUserTOTP(ctx, s.DB, userID, secret, enabled)
+}
+
+func setUserTOTP(ctx context.Context, q querier, userID int, secret string, enabled bool) error {
 	var enabledAt any
 	if enabled {
 		enabledAt = time.Now().UTC()
 	}
 
-	result, err := s.DB.ExecContext(ctx,
+	result, err := q.ExecContext(ctx,
 		`UPDATE users
 		 SET totp_secret = $2, totp_enabled_at = $3, totp_last_step = -1
 		 WHERE id = $1 AND deleted_at IS NULL`,
@@ -153,6 +157,21 @@ func (s *Store) SetUserTOTP(ctx context.Context, userID int, secret string, enab
 		return ErrUserInactive
 	}
 	return nil
+}
+
+// EnableUserTOTPWithRecoveryCodes enables TOTP and replaces all recovery codes
+// in one transaction, so a confirmed setup can never leave TOTP enabled
+// without a matching set of recovery codes.
+func (s *Store) EnableUserTOTPWithRecoveryCodes(ctx context.Context, userID int, secret string, codeHashes []string) error {
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := setUserTOTP(ctx, tx, userID, secret, true); err != nil {
+			return err
+		}
+		return replaceRecoveryCodes(ctx, tx, userID, codeHashes)
+	})
 }
 
 // GetUserTOTP returns the stored secret, whether TOTP is enabled, and the last
@@ -232,21 +251,25 @@ func (s *Store) ReplaceRecoveryCodes(ctx context.Context, userID int, codeHashes
 	defer cancel()
 
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx,
-			"DELETE FROM user_recovery_codes WHERE user_id = $1", userID,
+		return replaceRecoveryCodes(ctx, tx, userID, codeHashes)
+	})
+}
+
+func replaceRecoveryCodes(ctx context.Context, q querier, userID int, codeHashes []string) error {
+	if _, err := q.ExecContext(ctx,
+		"DELETE FROM user_recovery_codes WHERE user_id = $1", userID,
+	); err != nil {
+		return wrapDBError(err)
+	}
+	for _, codeHash := range codeHashes {
+		if _, err := q.ExecContext(ctx,
+			"INSERT INTO user_recovery_codes (user_id, code_hash) VALUES ($1, $2)",
+			userID, codeHash,
 		); err != nil {
 			return wrapDBError(err)
 		}
-		for _, codeHash := range codeHashes {
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO user_recovery_codes (user_id, code_hash) VALUES ($1, $2)",
-				userID, codeHash,
-			); err != nil {
-				return wrapDBError(err)
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // ConsumeRecoveryCode marks an unused recovery code as used. It reports false

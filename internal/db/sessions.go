@@ -7,9 +7,16 @@ import (
 	"time"
 )
 
-// revokeUserCredentialsTx clears sessions and reset artifacts after the caller
-// has locked the user row, serializing cleanup with password reset operations.
+// revokeUserCredentialsTx revokes API tokens and clears sessions and reset
+// artifacts after the caller has locked the user row, serializing cleanup with
+// password reset operations.
 func revokeUserCredentialsTx(ctx context.Context, tx *sql.Tx, userID int) error {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`,
+		userID,
+	); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
@@ -365,10 +372,7 @@ func (s *Store) UsePasswordResetToken(ctx context.Context, token, passwordHash s
 			return errResetTargetMissing
 		}
 
-		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = $1", userID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM password_reset_email_outbox WHERE user_id = $1", userID); err != nil {
+		if err := revokeUserCredentialsTx(ctx, tx, userID); err != nil {
 			return err
 		}
 		used = true

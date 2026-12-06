@@ -23,6 +23,10 @@ func (h *Handler) meEmailVerify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
 		return
 	}
+	if h.app.EmailVerificationSender == nil && h.app.Production {
+		writeError(w, http.StatusServiceUnavailable, "email_delivery_unavailable", "Email verification delivery is not configured")
+		return
+	}
 	var input struct {
 		Email string `json:"email"`
 	}
@@ -125,6 +129,9 @@ func (h *Handler) meTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	secret, uri, err := h.app.Account.BeginTOTPSetup(r.Context(), uid, totpIssuer)
 	switch {
 	case err == nil:
+	case errors.Is(err, accountsvc.ErrTOTPAlreadyEnabled):
+		writeError(w, http.StatusConflict, "totp_already_enabled", "Two-factor authentication is already enabled. Disable it first to reconfigure.")
+		return
 	case errors.Is(err, accountsvc.ErrUserNotFound):
 		writeError(w, http.StatusNotFound, "user_not_found", "User not found")
 		return

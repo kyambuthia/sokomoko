@@ -140,3 +140,40 @@ func TestAPIAuthMiddlewareAndCSRFWithBearerTokens(t *testing.T) {
 		t.Fatalf("non-API bearer + cookie without CSRF status = %d, want 403", rrNonAPI.Code)
 	}
 }
+
+func TestLogoutAPIRevokesBearerToken(t *testing.T) {
+	clearAuthTables()
+	svc := newTestService(Config{})
+
+	user := createTestUser("logoutbearer", "logoutbearer@example.com", "password1234", domain.RoleUser)
+	rawToken := "smk_logout_test_token_12345"
+	tok, err := testStore.CreateAPIToken(t.Context(), user.ID, "agent", "smk_log", rawToken, "agent", sql.NullTime{})
+	if err != nil {
+		t.Fatalf("CreateAPIToken: %v", err)
+	}
+
+	protected := svc.APIAuthMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		svc.LogoutAPI(r.Context(), w, r)
+	}))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+rawToken)
+	rr := httptest.NewRecorder()
+	protected.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("logout status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	tokens, err := testStore.ListAPITokensByUser(t.Context(), user.ID)
+	if err != nil {
+		t.Fatalf("ListAPITokensByUser: %v", err)
+	}
+	for _, item := range tokens {
+		if item.ID == tok.ID {
+			if !item.RevokedAt.Valid {
+				t.Fatal("logout did not revoke the bearer token")
+			}
+			return
+		}
+	}
+	t.Fatal("logout token not found")
+}

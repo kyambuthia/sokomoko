@@ -330,7 +330,7 @@ func TestPartnerServiceEditRendersFlashNotice(t *testing.T) {
 	req := serviceResourceTestUser(httptest.NewRequest(http.MethodGet, "/services/7/edit", nil), domain.RolePartner)
 	req.SetPathValue("id", "7")
 	flashRec := httptest.NewRecorder()
-	setFlash(flashRec, "danger", "A resource with that name already exists.")
+	setFlash(flashRec, "danger", "A resource with that name already exists.", false)
 	cookies := flashRec.Result().Cookies()
 	if len(cookies) == 0 {
 		t.Fatal("flash cookie not set")

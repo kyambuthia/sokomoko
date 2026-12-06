@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"net/mail"
@@ -64,6 +65,7 @@ var (
 	ErrInvalidTOTPCode     = errors.New("invalid TOTP code")
 	ErrInvalidPassword     = errors.New("current password is incorrect")
 	ErrTOTPNotEnabled      = errors.New("two-factor authentication is not enabled")
+	ErrTOTPAlreadyEnabled  = errors.New("two-factor authentication is already enabled")
 	usernamePattern        = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$`)
 )
 
@@ -120,13 +122,18 @@ func (s *Service) UpdateProfile(ctx context.Context, userID int, username, email
 	if user == nil {
 		return nil, ErrUserNotFound
 	}
+	clearEmailVerification := !strings.EqualFold(user.Email, cleanEmail)
 	user.Username = cleanUsername
 	user.Email = cleanEmail
-	if err := s.store.UpdateUser(ctx, *user); err != nil {
+	if err := s.store.UpdateUserProfile(ctx, userID, cleanUsername, cleanEmail, clearEmailVerification); err != nil {
 		if errors.Is(err, db.ErrUniqueConstraint) {
 			return nil, ErrProfileConflict
 		}
 		return nil, err
+	}
+	if clearEmailVerification {
+		user.EmailVerifiedAt = sql.NullTime{}
+		user.PendingEmail = sql.NullString{}
 	}
 	return profileFromUser(user), nil
 }
@@ -200,6 +207,9 @@ func (s *Service) BeginTOTPSetup(ctx context.Context, userID int, issuer string)
 	if user == nil {
 		return "", "", ErrUserNotFound
 	}
+	if user.TOTPEnabledAt.Valid {
+		return "", "", ErrTOTPAlreadyEnabled
+	}
 	secret, err = auth.GenerateTOTPSecret()
 	if err != nil {
 		return "", "", err
@@ -220,14 +230,11 @@ func (s *Service) ConfirmTOTPSetup(ctx context.Context, userID int, code string)
 	if _, ok := auth.VerifyTOTPCode(secret, code, time.Now().UTC(), -1); !ok {
 		return nil, ErrInvalidTOTPCode
 	}
-	if err := s.store.SetUserTOTP(ctx, userID, secret, true); err != nil {
-		return nil, err
-	}
 	plain, hashes, err := auth.GenerateRecoveryCodes(8)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.store.ReplaceRecoveryCodes(ctx, userID, hashes); err != nil {
+	if err := s.store.EnableUserTOTPWithRecoveryCodes(ctx, userID, secret, hashes); err != nil {
 		return nil, err
 	}
 	return plain, nil

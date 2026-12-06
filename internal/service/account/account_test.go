@@ -20,11 +20,12 @@ type mockAccountStore struct {
 	listOrdersByUserPageFn                 func(ctx context.Context, userID, limit, offset int) ([]db.Order, int, error)
 	cancelOrderByCustomerFn                func(ctx context.Context, userID, orderID int) error
 	getUserByIDFn                          func(ctx context.Context, id int) (*db.User, error)
-	updateUserFn                           func(ctx context.Context, user db.User) error
+	updateUserProfileFn                    func(ctx context.Context, userID int, username, email string, clearEmailVerification bool) error
 	createEmailVerificationTokenFn         func(ctx context.Context, userID int, email, tokenHash string, expiresAt time.Time, setPending bool) error
 	consumeEmailVerificationTokenFn        func(ctx context.Context, tokenHash string, now time.Time) (int, string, error)
 	consumeEmailVerificationTokenForUserFn func(ctx context.Context, expectedUserID int, tokenHash string, now time.Time) (int, string, error)
 	setUserTOTPFn                          func(ctx context.Context, userID int, secret string, enabled bool) error
+	enableUserTOTPWithRecoveryCodesFn      func(ctx context.Context, userID int, secret string, codeHashes []string) error
 	getUserTOTPFn                          func(ctx context.Context, userID int) (string, bool, int64, error)
 	disableUserTOTPFn                      func(ctx context.Context, userID int) error
 	replaceRecoveryCodesFn                 func(ctx context.Context, userID int, codeHashes []string) error
@@ -62,9 +63,9 @@ func (m *mockAccountStore) GetUserByID(ctx context.Context, id int) (*db.User, e
 	return nil, nil
 }
 
-func (m *mockAccountStore) UpdateUser(ctx context.Context, user db.User) error {
-	if m.updateUserFn != nil {
-		return m.updateUserFn(ctx, user)
+func (m *mockAccountStore) UpdateUserProfile(ctx context.Context, userID int, username, email string, clearEmailVerification bool) error {
+	if m.updateUserProfileFn != nil {
+		return m.updateUserProfileFn(ctx, userID, username, email, clearEmailVerification)
 	}
 	return nil
 }
@@ -93,6 +94,13 @@ func (m *mockAccountStore) ConsumeEmailVerificationTokenForUser(ctx context.Cont
 func (m *mockAccountStore) SetUserTOTP(ctx context.Context, userID int, secret string, enabled bool) error {
 	if m.setUserTOTPFn != nil {
 		return m.setUserTOTPFn(ctx, userID, secret, enabled)
+	}
+	return nil
+}
+
+func (m *mockAccountStore) EnableUserTOTPWithRecoveryCodes(ctx context.Context, userID int, secret string, codeHashes []string) error {
+	if m.enableUserTOTPWithRecoveryCodesFn != nil {
+		return m.enableUserTOTPWithRecoveryCodesFn(ctx, userID, secret, codeHashes)
 	}
 	return nil
 }
@@ -150,13 +158,31 @@ func TestUpdateProfile(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("updates trimmed username and lowercase email while preserving role and password", func(t *testing.T) {
-		var saved db.User
+		var (
+			savedUserID            int
+			savedUsername          string
+			savedEmail             string
+			clearEmailVerification bool
+			profileUpdateCalled    bool
+		)
 		svc := New(&mockAccountStore{
 			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
-				return &db.User{ID: id, Username: "old_name", Email: "old@example.com", PasswordHash: "hash123", Role: "user"}, nil
+				return &db.User{
+					ID:              id,
+					Username:        "old_name",
+					Email:           "old@example.com",
+					PasswordHash:    "hash123",
+					Role:            "user",
+					EmailVerifiedAt: sql.NullTime{Time: time.Now(), Valid: true},
+					PendingEmail:    sql.NullString{String: "pending@example.com", Valid: true},
+				}, nil
 			},
-			updateUserFn: func(ctx context.Context, user db.User) error {
-				saved = user
+			updateUserProfileFn: func(ctx context.Context, userID int, username, email string, clearVerification bool) error {
+				profileUpdateCalled = true
+				savedUserID = userID
+				savedUsername = username
+				savedEmail = email
+				clearEmailVerification = clearVerification
 				return nil
 			},
 		})
@@ -167,8 +193,11 @@ func TestUpdateProfile(t *testing.T) {
 		if profile.Username != "new_name" || profile.Email != "new@example.com" || profile.Role != "user" {
 			t.Fatalf("unexpected profile: %+v", profile)
 		}
-		if saved.PasswordHash != "hash123" || saved.Role != "user" {
-			t.Fatalf("expected password hash and role preserved, got %+v", saved)
+		if !profileUpdateCalled || savedUserID != 7 || savedUsername != "new_name" || savedEmail != "new@example.com" || !clearEmailVerification {
+			t.Fatalf("unexpected profile update args: user=%d username=%q email=%q clear=%v", savedUserID, savedUsername, savedEmail, clearEmailVerification)
+		}
+		if profile.EmailVerified {
+			t.Fatal("changing the email should clear the verified flag in the returned profile")
 		}
 	})
 
@@ -187,12 +216,42 @@ func TestUpdateProfile(t *testing.T) {
 		}
 	})
 
+	t.Run("preserves verification state for a case-only email change", func(t *testing.T) {
+		var clearEmailVerification bool
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{
+					ID:              id,
+					Username:        "old_name",
+					Email:           "old@example.com",
+					Role:            "user",
+					EmailVerifiedAt: sql.NullTime{Time: time.Now(), Valid: true},
+					PendingEmail:    sql.NullString{String: "pending@example.com", Valid: true},
+				}, nil
+			},
+			updateUserProfileFn: func(ctx context.Context, userID int, username, email string, clear bool) error {
+				clearEmailVerification = clear
+				return nil
+			},
+		})
+		profile, err := svc.UpdateProfile(ctx, 7, "new_name", "OLD@Example.com")
+		if err != nil {
+			t.Fatalf("UpdateProfile: %v", err)
+		}
+		if clearEmailVerification {
+			t.Fatal("case-only email change must not clear verification")
+		}
+		if !profile.EmailVerified || profile.PendingEmail != "pending@example.com" {
+			t.Fatalf("verification state changed for case-only update: %+v", profile)
+		}
+	})
+
 	t.Run("maps unique constraint error to ErrProfileConflict", func(t *testing.T) {
 		svc := New(&mockAccountStore{
 			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
 				return &db.User{ID: id, Username: "old_name", Email: "old@example.com", Role: "user"}, nil
 			},
-			updateUserFn: func(ctx context.Context, user db.User) error {
+			updateUserProfileFn: func(context.Context, int, string, string, bool) error {
 				return db.ErrUniqueConstraint
 			},
 		})
@@ -669,6 +728,21 @@ func TestBeginTOTPSetup(t *testing.T) {
 			t.Fatalf("expected ErrUserNotFound, got %v", err)
 		}
 	})
+
+	t.Run("refuses to reconfigure an already enabled account", func(t *testing.T) {
+		svc := New(&mockAccountStore{
+			getUserByIDFn: func(ctx context.Context, id int) (*db.User, error) {
+				return &db.User{ID: id, Username: "alice", TOTPEnabledAt: sql.NullTime{Time: time.Now(), Valid: true}}, nil
+			},
+			setUserTOTPFn: func(ctx context.Context, userID int, secret string, enabled bool) error {
+				t.Fatal("SetUserTOTP must not be called for an already enabled account")
+				return nil
+			},
+		})
+		if _, _, err := svc.BeginTOTPSetup(ctx, 9, "Sokomoko"); !errors.Is(err, ErrTOTPAlreadyEnabled) {
+			t.Fatalf("expected ErrTOTPAlreadyEnabled, got %v", err)
+		}
+	})
 }
 
 func TestConfirmTOTPSetup(t *testing.T) {
@@ -683,19 +757,14 @@ func TestConfirmTOTPSetup(t *testing.T) {
 	t.Run("enables TOTP and stores hashed recovery codes", func(t *testing.T) {
 		var (
 			enabledSecret string
-			enabled       bool
 			storedHashes  []string
 		)
 		svc := New(&mockAccountStore{
 			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
 				return secret, false, -1, nil
 			},
-			setUserTOTPFn: func(ctx context.Context, userID int, gotSecret string, gotEnabled bool) error {
+			enableUserTOTPWithRecoveryCodesFn: func(ctx context.Context, userID int, gotSecret string, codeHashes []string) error {
 				enabledSecret = gotSecret
-				enabled = gotEnabled
-				return nil
-			},
-			replaceRecoveryCodesFn: func(ctx context.Context, userID int, codeHashes []string) error {
 				storedHashes = append([]string(nil), codeHashes...)
 				return nil
 			},
@@ -705,8 +774,8 @@ func TestConfirmTOTPSetup(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ConfirmTOTPSetup: %v", err)
 		}
-		if enabledSecret != secret || !enabled {
-			t.Fatalf("SetUserTOTP called with secret=%q enabled=%v", enabledSecret, enabled)
+		if enabledSecret != secret {
+			t.Fatalf("EnableUserTOTPWithRecoveryCodes called with secret=%q", enabledSecret)
 		}
 		if len(codes) != 8 {
 			t.Fatalf("recovery code count = %d, want 8", len(codes))
@@ -731,8 +800,8 @@ func TestConfirmTOTPSetup(t *testing.T) {
 			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
 				return secret, false, -1, nil
 			},
-			setUserTOTPFn: func(ctx context.Context, userID int, gotSecret string, gotEnabled bool) error {
-				t.Fatal("SetUserTOTP should not be called for an invalid code")
+			enableUserTOTPWithRecoveryCodesFn: func(ctx context.Context, userID int, gotSecret string, codeHashes []string) error {
+				t.Fatal("EnableUserTOTPWithRecoveryCodes should not be called for an invalid code")
 				return nil
 			},
 		})
@@ -757,7 +826,7 @@ func TestConfirmTOTPSetup(t *testing.T) {
 			getUserTOTPFn: func(ctx context.Context, userID int) (string, bool, int64, error) {
 				return secret, false, -1, nil
 			},
-			setUserTOTPFn: func(ctx context.Context, userID int, gotSecret string, gotEnabled bool) error {
+			enableUserTOTPWithRecoveryCodesFn: func(ctx context.Context, userID int, gotSecret string, codeHashes []string) error {
 				return enableErr
 			},
 		})

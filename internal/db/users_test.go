@@ -1,6 +1,9 @@
 package db
 
-import "testing"
+import (
+	"database/sql"
+	"testing"
+)
 
 func TestListUsersByRolesPagesAndSearches(t *testing.T) {
 	s := newTestStore(t)
@@ -43,4 +46,47 @@ func usernames(users []User) []string {
 		names[i] = u.Username
 	}
 	return names
+}
+
+func TestDeleteUserRevokesAPITokens(t *testing.T) {
+	s := newTestStore(t)
+	userID := mustCreateUser(t, s, RoleUser)
+	token, err := s.CreateAPIToken(t.Context(), userID, "agent", "smk_del", "smk_delete_secret", "agent", sql.NullTime{})
+	if err != nil {
+		t.Fatalf("CreateAPIToken: %v", err)
+	}
+	if err := s.DeleteUser(t.Context(), userID); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	var revokedAt sql.NullTime
+	if err := s.DB.QueryRow("SELECT revoked_at FROM api_tokens WHERE id = $1", token.ID).Scan(&revokedAt); err != nil {
+		t.Fatalf("select token: %v", err)
+	}
+	if !revokedAt.Valid {
+		t.Fatal("API token was not revoked when the account was deactivated")
+	}
+}
+
+func TestUpdateUserProfileDoesNotTouchPasswordOrRole(t *testing.T) {
+	s := newTestStore(t)
+	userID := mustCreateUser(t, s, RoleUser)
+	if _, err := s.DB.Exec(
+		"UPDATE users SET password_hash = 'original-hash', role = 'staff' WHERE id = $1", userID,
+	); err != nil {
+		t.Fatalf("seed credentials: %v", err)
+	}
+
+	if err := s.UpdateUserProfile(t.Context(), userID, "renamed_profile", "renamed@example.com", true); err != nil {
+		t.Fatalf("UpdateUserProfile: %v", err)
+	}
+	user, err := s.GetUserByID(t.Context(), userID)
+	if err != nil || user == nil {
+		t.Fatalf("GetUserByID: user=%v err=%v", user, err)
+	}
+	if user.Username != "renamed_profile" || user.Email != "renamed@example.com" {
+		t.Fatalf("profile not updated: %+v", user)
+	}
+	if user.PasswordHash != "original-hash" || user.Role != RoleStaff {
+		t.Fatalf("profile update overwrote credentials: hash=%q role=%q", user.PasswordHash, user.Role)
+	}
 }

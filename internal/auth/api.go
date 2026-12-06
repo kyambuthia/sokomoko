@@ -312,9 +312,15 @@ func (s *Service) SignUpAPI(ctx context.Context, w http.ResponseWriter, r *http.
 	return user, csrfToken, http.StatusCreated, "", ""
 }
 
-// LogoutAPI revokes the active session and clears the session cookie.
+// LogoutAPI revokes the active session and API token, and clears the session
+// cookie.
 func (s *Service) LogoutAPI(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	s.revokeRequestSessions(ctx, r, "api logout")
+	if token := GetAPITokenFromContext(ctx); token != nil {
+		if _, err := s.store.RevokeAPIToken(ctx, token.UserID, token.ID); err != nil {
+			slog.WarnContext(ctx, "api logout token revoke failed", "user_id", token.UserID, "token_id", token.ID, "error", err)
+		}
+	}
 	s.clearSessionCookie(w, r)
 }
 

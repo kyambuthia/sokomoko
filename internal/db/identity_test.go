@@ -196,6 +196,28 @@ func TestTOTPEnrollmentReplayProtectionAndDisable(t *testing.T) {
 	}
 }
 
+func TestEnableUserTOTPWithRecoveryCodes(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	userID := mustCreateUser(t, s, RoleUser)
+
+	hashes := []string{"hash-one", "hash-two"}
+	if err := s.EnableUserTOTPWithRecoveryCodes(ctx, userID, "JBSWY3DPEHPK3PXP", hashes); err != nil {
+		t.Fatalf("EnableUserTOTPWithRecoveryCodes: %v", err)
+	}
+	secret, enabled, _, err := s.GetUserTOTP(ctx, userID)
+	if err != nil || secret != "JBSWY3DPEHPK3PXP" || !enabled {
+		t.Fatalf("GetUserTOTP = (%q, %v, %v), want enabled secret", secret, enabled, err)
+	}
+	var count int
+	if err := s.DB.QueryRow("SELECT count(*) FROM user_recovery_codes WHERE user_id = $1", userID).Scan(&count); err != nil {
+		t.Fatalf("count recovery codes: %v", err)
+	}
+	if count != len(hashes) {
+		t.Fatalf("recovery code count = %d, want %d", count, len(hashes))
+	}
+}
+
 func TestRecoveryCodesAreSingleUseAndReplaced(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
