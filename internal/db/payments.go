@@ -24,13 +24,15 @@ type PaymentRecordInput struct {
 func checkoutPlacementTx(ctx context.Context, q querier, userID int, key string) (*CheckoutPlacement, error) {
 	var placement CheckoutPlacement
 	err := q.QueryRowContext(ctx,
-		`SELECT ik.order_id, ik.payment_id, o.subtotal_cents, o.shipping_cents, o.tax_cents, o.total_cents, o.currency
+		`SELECT ik.order_id, ik.payment_id, o.subtotal_cents, o.shipping_cents, o.tax_cents, o.total_cents, o.currency,
+		        o.discount_code, o.discount_cents
 		 FROM idempotency_keys ik
 		 JOIN orders o ON o.id = ik.order_id
 		 WHERE ik.user_id = $1 AND ik.operation = $2 AND ik.idempotency_key = $3 AND ik.completed_at IS NOT NULL`,
 		userID, checkoutCompleteOperation, key,
 	).Scan(&placement.OrderID, &placement.PaymentID, &placement.Subtotal, &placement.ShippingFee,
-		&placement.TaxAmount, &placement.TotalAmount, &placement.Currency)
+		&placement.TaxAmount, &placement.TotalAmount, &placement.Currency,
+		&placement.DiscountCode, &placement.DiscountAmount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -176,11 +178,22 @@ func (s *Store) PlaceOrderFromCheckoutWithPayment(ctx context.Context, userID in
 		}
 
 		totals := OrderTotals{
-			Subtotal:    checkout.SubtotalAmount,
-			ShippingFee: checkout.ShippingFee,
-			TaxAmount:   checkout.TaxAmount,
-			Total:       checkout.TotalAmount,
-			Currency:    checkout.Currency,
+			Subtotal:       checkout.SubtotalAmount,
+			ShippingFee:    checkout.ShippingFee,
+			TaxAmount:      checkout.TaxAmount,
+			Total:          checkout.TotalAmount,
+			DiscountCode:   checkout.DiscountCode,
+			DiscountAmount: checkout.DiscountAmount,
+			Currency:       checkout.Currency,
+		}
+		if checkout.DiscountCode != "" {
+			_, redeemedAmount, err := redeemDiscountCodeTx(ctx, tx, checkout.DiscountCode, checkout.SubtotalAmount, timeNow())
+			if err != nil {
+				return err
+			}
+			if redeemedAmount != checkout.DiscountAmount {
+				return ErrDiscountInvalid
+			}
 		}
 		orderID, err := createOrderTx(ctx, tx, userID, address, deliveryNotice, totals, lines,
 			allocation{userID: userID, reservationKey: key})
@@ -232,6 +245,7 @@ func (s *Store) PlaceOrderFromCheckoutWithPayment(ctx context.Context, userID in
 			OrderID: orderID, PaymentID: paymentID, Subtotal: checkout.SubtotalAmount,
 			ShippingFee: checkout.ShippingFee, TaxAmount: checkout.TaxAmount,
 			TotalAmount: checkout.TotalAmount, Currency: checkout.Currency,
+			DiscountCode: checkout.DiscountCode, DiscountAmount: checkout.DiscountAmount,
 		}
 		return nil
 	})

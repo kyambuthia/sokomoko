@@ -6,9 +6,11 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/kyambuthia/sokomoko/internal/money"
 )
 
-const checkoutColumns = `id, user_id, token, status, currency, payment_method,
+const checkoutColumns = `id, user_id, token, status, currency, discount_code, discount_cents, payment_method,
        subtotal_cents, shipping_cents, tax_cents, total_cents,
        delivery_address, expires_at, completed_at, order_id, created_at, updated_at`
 
@@ -16,6 +18,7 @@ func scanCheckout(row interface{ Scan(...any) error }) (*Checkout, error) {
 	checkout := &Checkout{}
 	err := row.Scan(
 		&checkout.ID, &checkout.UserID, &checkout.Token, &checkout.Status, &checkout.Currency,
+		&checkout.DiscountCode, &checkout.DiscountAmount,
 		&checkout.PaymentMethod, &checkout.SubtotalAmount, &checkout.ShippingFee, &checkout.TaxAmount,
 		&checkout.TotalAmount, &checkout.DeliveryAddress, &checkout.ExpiresAt, &checkout.CompletedAt,
 		&checkout.OrderID, &checkout.CreatedAt, &checkout.UpdatedAt,
@@ -231,6 +234,7 @@ func (s *Store) UpsertCheckout(ctx context.Context, userID int, input CheckoutIn
 		paymentMethod = "cash_on_delivery"
 	}
 	currency := strings.ToUpper(strings.TrimSpace(input.Currency))
+	discountCode := NormalizeDiscountCode(input.DiscountCode)
 	expiresAt := input.ExpiresAt.UTC()
 	if expiresAt.IsZero() {
 		expiresAt = time.Now().UTC()
@@ -273,12 +277,14 @@ func (s *Store) UpsertCheckout(ctx context.Context, userID int, input CheckoutIn
 
 		var checkoutID int
 		err := tx.QueryRowContext(ctx,
-			`INSERT INTO checkouts (user_id, token, status, currency, payment_method,
+			`INSERT INTO checkouts (user_id, token, status, currency, discount_code, discount_cents, payment_method,
 			                        subtotal_cents, shipping_cents, tax_cents, total_cents, expires_at)
-			 VALUES ($1, $2, 'open', COALESCE(NULLIF($3, ''), (SELECT currency FROM commerce_settings WHERE id = 1)), $4, $5, $6, $7, $8, $9)
+			 VALUES ($1, $2, 'open', COALESCE(NULLIF($3, ''), (SELECT currency FROM commerce_settings WHERE id = 1)), $4, $5, $6, $7, $8, $9, $10, $11)
 			 ON CONFLICT (token) DO UPDATE SET
 			     status = 'open',
 			     currency = EXCLUDED.currency,
+			     discount_code = EXCLUDED.discount_code,
+			     discount_cents = EXCLUDED.discount_cents,
 			     payment_method = EXCLUDED.payment_method,
 			     subtotal_cents = EXCLUDED.subtotal_cents,
 			     shipping_cents = EXCLUDED.shipping_cents,
@@ -289,7 +295,7 @@ func (s *Store) UpsertCheckout(ctx context.Context, userID int, input CheckoutIn
 			     order_id = NULL
 			 WHERE checkouts.user_id = EXCLUDED.user_id AND checkouts.status <> 'completed'
 			 RETURNING id`,
-			userID, token, currency, paymentMethod,
+			userID, token, currency, discountCode, int64(input.DiscountAmount), paymentMethod,
 			int64(input.SubtotalAmount), int64(input.ShippingFee), int64(input.TaxAmount), int64(input.TotalAmount),
 			expiresAt,
 		).Scan(&checkoutID)
@@ -315,6 +321,49 @@ func (s *Store) UpsertCheckout(ctx context.Context, userID int, input CheckoutIn
 		}
 
 		checkout, err = s.loadCheckout(ctx, tx, "WHERE id = $1", checkoutID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return checkout, nil
+}
+
+// UpdateCheckoutDiscount saves a discount and re-priced totals on an open
+// checkout, returning the reloaded row.
+func (s *Store) UpdateCheckoutDiscount(ctx context.Context, userID int, token string, discountCode string, discountAmount, shippingFee, taxAmount, totalAmount money.Cents) (*Checkout, error) {
+	key := strings.TrimSpace(token)
+	if key == "" {
+		return nil, ErrCheckoutNotFound
+	}
+	discountCode = NormalizeDiscountCode(discountCode)
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+
+	var checkout *Checkout
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx,
+			`UPDATE checkouts
+			 SET discount_code = $1,
+			     discount_cents = $2,
+			     shipping_cents = $3,
+			     tax_cents = $4,
+			     total_cents = $5
+			 WHERE user_id = $6 AND token = $7 AND status = 'open' AND expires_at > now()`,
+			discountCode, int64(discountAmount), int64(shippingFee), int64(taxAmount), int64(totalAmount),
+			userID, key,
+		)
+		if err != nil {
+			return err
+		}
+		affected, err := rowsAffected(result)
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return ErrCheckoutNotFound
+		}
+		checkout, err = s.loadCheckout(ctx, tx, "WHERE user_id = $1 AND token = $2", userID, key)
 		return err
 	})
 	if err != nil {

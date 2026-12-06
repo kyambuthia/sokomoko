@@ -183,6 +183,8 @@ type Order struct {
 	DeliveryAddress       string
 	DeliveryNotice        string
 	Currency              string
+	DiscountCode          string
+	DiscountAmount        money.Cents
 	Subtotal              money.Cents
 	ShippingFee           money.Cents
 	TaxAmount             money.Cents
@@ -225,11 +227,13 @@ func (o Order) AwaitingPayment() bool {
 
 // OrderTotals carries the priced breakdown for an order.
 type OrderTotals struct {
-	Subtotal    money.Cents
-	ShippingFee money.Cents
-	TaxAmount   money.Cents
-	Total       money.Cents
-	Currency    string // empty means the store currency
+	Subtotal       money.Cents
+	ShippingFee    money.Cents
+	TaxAmount      money.Cents
+	Total          money.Cents
+	DiscountCode   string
+	DiscountAmount money.Cents
+	Currency       string // empty means the store currency
 }
 
 const (
@@ -245,6 +249,8 @@ type Checkout struct {
 	Token           string
 	Status          string
 	Currency        string
+	DiscountCode    string
+	DiscountAmount  money.Cents
 	PaymentMethod   string
 	SubtotalAmount  money.Cents
 	ShippingFee     money.Cents
@@ -272,6 +278,8 @@ type CheckoutLine struct {
 type CheckoutInput struct {
 	Token          string
 	Currency       string
+	DiscountCode   string
+	DiscountAmount money.Cents
 	PaymentMethod  string
 	SubtotalAmount money.Cents
 	ShippingFee    money.Cents
@@ -343,12 +351,14 @@ type AuditLog struct {
 }
 
 type CheckoutPlacement struct {
-	OrderID     int64
-	PaymentID   int64
-	Subtotal    money.Cents
-	ShippingFee money.Cents
-	TaxAmount   money.Cents
-	TotalAmount money.Cents
-	Currency    string
-	Reused      bool
+	OrderID        int64
+	PaymentID      int64
+	Subtotal       money.Cents
+	ShippingFee    money.Cents
+	TaxAmount      money.Cents
+	TotalAmount    money.Cents
+	Currency       string
+	DiscountCode   string
+	DiscountAmount money.Cents
+	Reused         bool
 }
