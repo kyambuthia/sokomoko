@@ -6,6 +6,7 @@ import { UIBookingAvailability } from "./ui/booking-availability.js";
 import { UIConfirm } from "./ui/confirm.js";
 import { UIOrderForm, UIOrderProgress, UIPaymentStatus } from "./ui/order.js";
 import { UIPassword } from "./ui/password.js";
+import { UIProductGallery } from "./ui/product-gallery.js";
 import { UIQuantity } from "./ui/quantity.js";
 import { UISearch } from "./ui/search.js";
 import { UIServiceLocation } from "./ui/service-location.js";
@@ -38,6 +39,7 @@ const components = {
   "ui-osm-picker": UIOsmPickerElement,
   "ui-password": UIPassword,
   "ui-payment-status": UIPaymentStatus,
+  "ui-product-gallery": UIProductGallery,
   "ui-quantity": UIQuantity,
   "ui-relative-time": UIRelativeTime,
   "ui-search": UISearch,

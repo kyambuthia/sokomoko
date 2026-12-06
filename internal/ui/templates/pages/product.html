@@ -6,10 +6,10 @@
 <div class="stack">
   <div><a class="btn btn-plain btn-sm back" href="/">{{ icon "arrow-left" }}Shop</a></div>
   <div class="detail">
-    <div class="detail__media-wrap">
+    <ui-product-gallery class="detail__media-wrap">
     {{ if or .SplatURL .Product.VideoURL }}
     <ui-splat-viewer class="detail__media" data-model-url="{{ .SplatURL }}" data-video-url="{{ .Product.VideoURL }}" data-poster-url="{{ .Product.ImageURL }}" data-viewer-url='{{ asset "splat-viewer.html" }}'>
-      <img src="{{ .Product.ImageURL }}" alt="{{ .Product.ImageAlt }}" width="720" height="720">
+      <img src="{{ .Product.ImageURL }}" alt="{{ .Product.ImageAlt }}" width="720" height="720" data-gallery-hero>
       {{ if .SplatURL }}
       <iframe class="detail__splat" title="{{ .Product.Name }} 3D view" allow="fullscreen" loading="lazy" hidden></iframe>
       {{ end }}
@@ -25,7 +25,7 @@
     </ui-splat-viewer>
     {{ else }}
     <div class="detail__media">
-      <img src="{{ .Product.ImageURL }}" alt="{{ .Product.ImageAlt }}" width="720" height="720">
+      <img src="{{ .Product.ImageURL }}" alt="{{ .Product.ImageAlt }}" width="720" height="720" data-gallery-hero>
     </div>
     {{ end }}
     {{ $images := field .Product "Images" }}
@@ -40,7 +40,7 @@
       {{ end }}
     </ul>
     {{ end }}
-    </div>
+    </ui-product-gallery>
     <div class="stack">
       <div class="stack-sm">
         {{ if .Product.Category }}<p class="muted small">{{ .Product.Category }}</p>{{ end }}
