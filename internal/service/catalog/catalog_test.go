@@ -472,3 +472,44 @@ func TestProductImageAndVideo(t *testing.T) {
 		}
 	})
 }
+
+func TestSearchFilteredPage_FilterOnlyWithoutQueryOrCategory(t *testing.T) {
+	ctx := context.Background()
+	minPrice := money.Cents(50000)
+	maxPrice := money.Cents(95000)
+	var called bool
+	var captured db.ProductFilter
+
+	svc := New(&mockCatalogStore{
+		listProductsPageFn: func(_ context.Context, filter db.ProductFilter) ([]db.Product, int, error) {
+			called = true
+			captured = filter
+			return []db.Product{{ID: 3, Name: "Next-Gen Game Console", Price: 59900}}, 1, nil
+		},
+	})
+
+	products, total, err := svc.SearchFilteredPage(ctx, Filter{
+		MinPrice:    &minPrice,
+		MaxPrice:    &maxPrice,
+		InStockOnly: true,
+		Sort:        SortPriceAsc,
+	}, 1, 20)
+	if err != nil || !called || total != 1 || len(products) != 1 || products[0].ID != 3 {
+		t.Fatalf("filter-only result = called:%v total:%d products:%+v err:%v", called, total, products, err)
+	}
+	if captured.Sort != SortPriceAsc || !captured.InStockOnly || captured.MinPrice == nil || captured.MaxPrice == nil {
+		t.Fatalf("captured filter mismatch: %+v", captured)
+	}
+
+	emptyCalled := false
+	emptySvc := New(&mockCatalogStore{
+		listProductsPageFn: func(context.Context, db.ProductFilter) ([]db.Product, int, error) {
+			emptyCalled = true
+			return nil, 0, nil
+		},
+	})
+	products, total, err = emptySvc.SearchFilteredPage(ctx, Filter{}, 1, 20)
+	if err != nil || emptyCalled || total != 0 || len(products) != 0 {
+		t.Fatalf("empty filter result = called:%v total:%d len:%d err:%v", emptyCalled, total, len(products), err)
+	}
+}

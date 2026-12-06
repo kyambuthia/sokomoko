@@ -251,7 +251,8 @@ func (s *Service) SearchFilteredPage(ctx context.Context, filter Filter, page, l
 	if strings.EqualFold(category, AllCategories) || strings.EqualFold(category, "all") {
 		category = ""
 	}
-	if query == "" && category == "" {
+	sort := NormalizeSort(filter.Sort)
+	if query == "" && category == "" && filter.PartnerID <= 0 && filter.MinPrice == nil && filter.MaxPrice == nil && !filter.InStockOnly && sort == SortRelevance {
 		return []Product{}, 0, nil
 	}
 
@@ -259,7 +260,7 @@ func (s *Service) SearchFilteredPage(ctx context.Context, filter Filter, page, l
 		Query: query, Category: category, PartnerID: filter.PartnerID,
 		MinPrice: filter.MinPrice, MaxPrice: filter.MaxPrice,
 		InStockOnly: filter.InStockOnly, PublicOnly: true,
-		Sort:  NormalizeSort(filter.Sort),
+		Sort:  sort,
 		Limit: limit, Offset: (page - 1) * limit,
 	}
 	products, total, err := s.store.ListProductsPage(ctx, dbFilter)
