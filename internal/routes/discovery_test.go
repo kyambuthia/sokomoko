@@ -276,17 +276,30 @@ func TestServicesIgnoresRadiusForMobileAndRemote(t *testing.T) {
 				Auth:      &stubServiceResourceAuth{},
 				Templates: serviceResourceTestTemplates(t),
 			}
-			rec := httptest.NewRecorder()
-			Services(a, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/services?delivery_mode="+mode+"&radius_km=5", nil))
+			for _, tc := range []struct {
+				query      string
+				wantCoords bool
+			}{
+				{query: "/services?delivery_mode=" + mode + "&radius_km=5"},
+				{query: "/services?delivery_mode=" + mode + "&radius_km=5&lat=-1.286389&lng=36.817223", wantCoords: true},
+			} {
+				gotFilter = directorysvc.ServiceFilter{}
+				rec := httptest.NewRecorder()
+				Services(a, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.query, nil))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
-			}
-			if gotFilter.DeliveryMode != mode || gotFilter.RadiusKM != 0 {
-				t.Fatalf("filter mode = %q radius = %v; want %s with radius dropped", gotFilter.DeliveryMode, gotFilter.RadiusKM, mode)
-			}
-			if body := rec.Body.String(); !strings.Contains(body, "Distance filtering applies to services at the business") {
-				t.Fatalf("services page missing mobile/remote radius notice:\n%s", body)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d; want 200: %s", tc.query, rec.Code, rec.Body.String())
+				}
+				if gotFilter.DeliveryMode != mode || gotFilter.RadiusKM != 0 || gotFilter.Lat != nil || gotFilter.Lng != nil {
+					t.Fatalf("%s: filter = %+v; want %s with radius/coordinates dropped", tc.query, gotFilter, mode)
+				}
+				body := rec.Body.String()
+				if !strings.Contains(body, "Distance filtering applies to services at the business") {
+					t.Fatalf("%s: services page missing mobile/remote radius notice:\n%s", tc.query, body)
+				}
+				if tc.wantCoords && !strings.Contains(body, `<ui-osm-map lat="-1.286389" lng="36.817223"`) {
+					t.Fatalf("%s: services page did not preserve map coords:\n%s", tc.query, body)
+				}
 			}
 		})
 	}

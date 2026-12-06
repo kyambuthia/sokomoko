@@ -177,8 +177,15 @@ func Services(a *app.App, own bool) http.HandlerFunc {
 				}
 			}
 			// Distance filtering only applies to at-business services. Ignore a
-			// radius with mobile or remote results instead of returning nothing.
-			if data.Filter.RadiusKM > 0 && (data.Filter.DeliveryMode == "mobile" || data.Filter.DeliveryMode == "remote") {
+			// radius/coordinates with mobile or remote results instead of returning nothing or 400.
+			if (data.Filter.RadiusKM > 0 || data.Filter.Lat != nil || data.Filter.Lng != nil) &&
+				(data.Filter.DeliveryMode == "mobile" || data.Filter.DeliveryMode == "remote") {
+				if data.Filter.Lat != nil && data.Filter.Lng != nil {
+					data.MapLat = strconv.FormatFloat(*data.Filter.Lat, 'f', 6, 64)
+					data.MapLng = strconv.FormatFloat(*data.Filter.Lng, 'f', 6, 64)
+				}
+				data.Filter.Lat = nil
+				data.Filter.Lng = nil
 				data.Filter.RadiusKM = 0
 				data.Notice = "Distance filtering applies to services at the business; showing mobile and remote matches instead."
 			}
