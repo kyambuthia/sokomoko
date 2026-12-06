@@ -3,9 +3,12 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/domain"
+	"github.com/kyambuthia/sokomoko/internal/money"
 	adminsvc "github.com/kyambuthia/sokomoko/internal/service/admin"
 	messagingSvc "github.com/kyambuthia/sokomoko/internal/service/messaging"
 )
@@ -31,6 +34,167 @@ func (h *Handler) registerAdminManagementRoutes(mux *http.ServeMux) {
 	mux.Handle(apiPrefix+"/admin/message-reports", h.role(adminOnly, http.HandlerFunc(h.adminMessageReports)))
 	mux.Handle(apiPrefix+"/admin/message-reports/{id}/resolve", h.role(adminOnly, h.demoWriteDisabled(http.HandlerFunc(h.adminMessageReportResolve))))
 	mux.Handle(apiPrefix+"/admin/payments", h.role(adminOnly, http.HandlerFunc(h.adminPayments)))
+	mux.Handle(apiPrefix+"/admin/discounts", h.role(adminOnly, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.adminDiscounts)))))
+	mux.Handle(apiPrefix+"/admin/discounts/{id}", h.role(adminOnly, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.adminDiscount)))))
+}
+
+type discountDTO struct {
+	ID               int        `json:"id"`
+	Code             string     `json:"code"`
+	Kind             string     `json:"kind"`
+	AmountValue      int64      `json:"amount_value"`
+	MinSubtotalMinor int64      `json:"min_subtotal_minor"`
+	MaxUses          *int       `json:"max_uses"`
+	UsesCount        int        `json:"uses_count"`
+	Active           bool       `json:"active"`
+	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type discountInput struct {
+	Code             string `json:"code"`
+	Kind             string `json:"kind"`
+	AmountValue      int64  `json:"amount_value"`
+	MinSubtotalMinor *int64 `json:"min_subtotal_minor"`
+	MinSubtotal      *int64 `json:"min_subtotal"`
+	MaxUses          *int   `json:"max_uses"`
+	ExpiresAt        string `json:"expires_at"`
+	Active           *bool  `json:"active"`
+}
+
+func mapDiscount(code adminsvc.DiscountCode) discountDTO {
+	dto := discountDTO{
+		ID:               code.ID,
+		Code:             code.Code,
+		Kind:             code.Kind,
+		AmountValue:      code.AmountValue,
+		MinSubtotalMinor: int64(code.MinSubtotalCents),
+		UsesCount:        code.UsesCount,
+		Active:           code.Active,
+		ExpiresAt:        code.ExpiresAt,
+		CreatedAt:        code.CreatedAt,
+		UpdatedAt:        code.UpdatedAt,
+	}
+	if code.HasMaxUses {
+		maxUses := code.MaxUses
+		dto.MaxUses = &maxUses
+	}
+	return dto
+}
+
+func (h *Handler) adminDiscounts(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		codes, err := h.app.Admin.DiscountCodes(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "workspace_unavailable", "Unable to load discount codes")
+			return
+		}
+		discounts := make([]discountDTO, 0, len(codes))
+		for _, code := range codes {
+			discounts = append(discounts, mapDiscount(code))
+		}
+		writeData(w, http.StatusOK, map[string]any{"discounts": discounts})
+	case http.MethodPost:
+		var input discountInput
+		if err := decodeJSON(r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+			return
+		}
+		minSubtotal := int64(0)
+		if input.MinSubtotalMinor != nil {
+			minSubtotal = *input.MinSubtotalMinor
+		} else if input.MinSubtotal != nil {
+			minSubtotal = *input.MinSubtotal
+		}
+		expiresAt, ok := parseDiscountExpiry(input.ExpiresAt)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_discount_code", "Expires at must be RFC3339 or YYYY-MM-DD")
+			return
+		}
+		active := true
+		if input.Active != nil {
+			active = *input.Active
+		}
+		createInput := adminsvc.CreateDiscountCodeInput{
+			Code:             input.Code,
+			Kind:             input.Kind,
+			AmountValue:      input.AmountValue,
+			MinSubtotalCents: money.Cents(minSubtotal),
+			Active:           active,
+			ExpiresAt:        expiresAt,
+		}
+		if input.MaxUses != nil {
+			createInput.HasMaxUses = true
+			createInput.MaxUses = *input.MaxUses
+		}
+		created, err := h.app.Admin.CreateDiscountCode(r.Context(), adminActor(r), createInput)
+		if err != nil {
+			writeAdminDiscountError(w, err)
+			return
+		}
+		writeData(w, http.StatusCreated, mapDiscount(created))
+	default:
+		methodNotAllowed(w, http.MethodGet, http.MethodPost)
+	}
+}
+
+func (h *Handler) adminDiscount(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPatch {
+		methodNotAllowed(w, http.MethodPatch)
+		return
+	}
+	id, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_discount_id", "Discount id must be a positive integer")
+		return
+	}
+	var input struct {
+		Active *bool `json:"active"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+	if input.Active == nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "active is required")
+		return
+	}
+	if err := h.app.Admin.SetDiscountCodeActive(r.Context(), adminActor(r), id, *input.Active); err != nil {
+		writeAdminDiscountError(w, err)
+		return
+	}
+	writeData(w, http.StatusOK, map[string]any{"id": id, "active": *input.Active})
+}
+
+func writeAdminDiscountError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, adminsvc.ErrDuplicateDiscountCode):
+		writeError(w, http.StatusConflict, "discount_code_exists", "Discount code already exists")
+	case errors.Is(err, adminsvc.ErrDiscountInvalid):
+		writeError(w, http.StatusBadRequest, "invalid_discount_code", err.Error())
+	case errors.Is(err, adminsvc.ErrForbiddenUserAction):
+		writeError(w, http.StatusForbidden, "forbidden", "Forbidden")
+	case errors.Is(err, adminsvc.ErrDiscountNotFound):
+		writeError(w, http.StatusNotFound, "discount_not_found", "Discount code not found")
+	default:
+		writeError(w, http.StatusInternalServerError, "workspace_unavailable", "Unable to update discount codes")
+	}
+}
+
+func parseDiscountExpiry(raw string) (*time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, true
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02"} {
+		if parsed, err := time.Parse(layout, raw); err == nil {
+			parsed = parsed.UTC()
+			return &parsed, true
+		}
+	}
+	return nil, false
 }
 
 func (h *Handler) adminCategories(w http.ResponseWriter, r *http.Request) {

@@ -307,21 +307,24 @@ type checkoutItemDTO struct {
 }
 
 type checkoutDTO struct {
-	Token            string             `json:"token"`
-	Items            []checkoutItemDTO  `json:"items"`
-	Subtotal         float64            `json:"subtotal"`
-	SubtotalMinor    int64              `json:"subtotal_minor"`
-	ShippingFee      float64            `json:"shipping_fee"`
-	ShippingFeeMinor int64              `json:"shipping_fee_minor"`
-	TaxAmount        float64            `json:"tax_amount"`
-	TaxAmountMinor   int64              `json:"tax_amount_minor"`
-	TotalAmount      float64            `json:"total_amount"`
-	TotalAmountMinor int64              `json:"total_amount_minor"`
-	Currency         string             `json:"currency"`
-	PaymentMethod    string             `json:"payment_method"`
-	DeliveryAddress  string             `json:"delivery_address,omitempty"`
-	CanCheckout      bool               `json:"can_checkout"`
-	PaymentMethods   []paymentMethodDTO `json:"payment_methods,omitempty"`
+	Token               string             `json:"token"`
+	Items               []checkoutItemDTO  `json:"items"`
+	Subtotal            float64            `json:"subtotal"`
+	SubtotalMinor       int64              `json:"subtotal_minor"`
+	DiscountCode        string             `json:"discount_code"`
+	DiscountAmount      float64            `json:"discount_amount"`
+	DiscountAmountMinor int64              `json:"discount_amount_minor"`
+	ShippingFee         float64            `json:"shipping_fee"`
+	ShippingFeeMinor    int64              `json:"shipping_fee_minor"`
+	TaxAmount           float64            `json:"tax_amount"`
+	TaxAmountMinor      int64              `json:"tax_amount_minor"`
+	TotalAmount         float64            `json:"total_amount"`
+	TotalAmountMinor    int64              `json:"total_amount_minor"`
+	Currency            string             `json:"currency"`
+	PaymentMethod       string             `json:"payment_method"`
+	DeliveryAddress     string             `json:"delivery_address,omitempty"`
+	CanCheckout         bool               `json:"can_checkout"`
+	PaymentMethods      []paymentMethodDTO `json:"payment_methods,omitempty"`
 }
 
 type paymentMethodDTO struct {
@@ -341,6 +344,7 @@ func mapCheckout(state checkoutsvc.PageState, methods []paymentMethodDTO) checko
 	}
 	return checkoutDTO{
 		Token: state.Token, Items: items, Subtotal: state.Summary.Subtotal.Float64(), SubtotalMinor: int64(state.Summary.Subtotal),
+		DiscountCode: state.Summary.DiscountCode, DiscountAmount: state.Summary.DiscountAmount.Float64(), DiscountAmountMinor: int64(state.Summary.DiscountAmount),
 		ShippingFee: state.Summary.ShippingFee.Float64(), ShippingFeeMinor: int64(state.Summary.ShippingFee),
 		TaxAmount: state.Summary.TaxAmount.Float64(), TaxAmountMinor: int64(state.Summary.TaxAmount),
 		TotalAmount: state.Summary.Total.Float64(), TotalAmountMinor: int64(state.Summary.Total), Currency: state.Currency,
@@ -361,18 +365,21 @@ type orderItemDTO struct {
 }
 
 type orderDTO struct {
-	ID               int            `json:"id"`
-	Status           string         `json:"status"`
-	PartnerStatus    string         `json:"partner_status"`
-	DeliveryStatus   string         `json:"delivery_status"`
-	DeliveryNotice   string         `json:"delivery_notice,omitempty"`
-	DeliveryAddress  string         `json:"delivery_address,omitempty"`
-	TotalAmount      float64        `json:"total_amount"`
-	TotalAmountMinor int64          `json:"total_amount_minor"`
-	Currency         string         `json:"currency"`
-	CreatedAt        time.Time      `json:"created_at"`
-	Cancellable      *bool          `json:"cancellable,omitempty"` // account orders only
-	Items            []orderItemDTO `json:"items,omitempty"`
+	ID                  int            `json:"id"`
+	Status              string         `json:"status"`
+	PartnerStatus       string         `json:"partner_status"`
+	DeliveryStatus      string         `json:"delivery_status"`
+	DeliveryNotice      string         `json:"delivery_notice,omitempty"`
+	DeliveryAddress     string         `json:"delivery_address,omitempty"`
+	DiscountCode        string         `json:"discount_code"`
+	DiscountAmount      float64        `json:"discount_amount"`
+	DiscountAmountMinor int64          `json:"discount_amount_minor"`
+	TotalAmount         float64        `json:"total_amount"`
+	TotalAmountMinor    int64          `json:"total_amount_minor"`
+	Currency            string         `json:"currency"`
+	CreatedAt           time.Time      `json:"created_at"`
+	Cancellable         *bool          `json:"cancellable,omitempty"` // account orders only
+	Items               []orderItemDTO `json:"items,omitempty"`
 }
 
 func mapAccountOrder(order accountsvc.Order) orderDTO {
@@ -387,7 +394,9 @@ func mapAccountOrder(order accountsvc.Order) orderDTO {
 	return orderDTO{
 		ID: order.ID, Status: order.Status, PartnerStatus: order.PartnerStatus,
 		DeliveryStatus: order.DeliveryStatus, DeliveryNotice: order.DeliveryNotice,
-		DeliveryAddress: order.DeliveryAddress, TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount), Currency: order.Currency,
+		DeliveryAddress: order.DeliveryAddress, DiscountCode: order.DiscountCode,
+		DiscountAmount: order.DiscountAmount.Float64(), DiscountAmountMinor: int64(order.DiscountAmount),
+		TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount), Currency: order.Currency,
 		CreatedAt: order.CreatedAt, Cancellable: &order.Cancellable, Items: items,
 	}
 }
@@ -400,7 +409,9 @@ func mapAdminOrder(order adminsvc.Order) orderDTO {
 	return orderDTO{
 		ID: order.ID, Status: order.Status, PartnerStatus: order.PartnerStatus,
 		DeliveryStatus: order.DeliveryStatus, DeliveryNotice: order.DeliveryNotice,
-		DeliveryAddress: order.DeliveryAddress, TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount), Currency: order.Currency, Items: items,
+		DeliveryAddress: order.DeliveryAddress, DiscountCode: order.DiscountCode,
+		DiscountAmount: order.DiscountAmount.Float64(), DiscountAmountMinor: int64(order.DiscountAmount),
+		TotalAmount: order.TotalAmount.Float64(), TotalAmountMinor: int64(order.TotalAmount), Currency: order.Currency, Items: items,
 	}
 }
 

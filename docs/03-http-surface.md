@@ -118,6 +118,7 @@ address as a draft and re-renders the form with `422`.
 | `/orders` | GET, POST | admin, staff (POST needs admin) | `AdminOrders` (50 per page, `?page=`; updates keep the current page) |
 | `/reports` | GET | admin, staff | `AdminReports` (sales summary plus Traffic & Agents 24 h / 7 d rollups and active API token count) |
 | `/deliveries` | GET, POST | admin, staff | `AdminDeliveries` (50 pending orders per page; counts include non-cancelled orders; POST assigns couriers) |
+| `/discounts` | GET, POST | admin | `Discounts` (list, create, and enable or disable percent and fixed discount codes) |
 | `/couriers/new` | GET, POST | admin | `auth.CourierSignUp` (create a courier account with username and initial password; no email) |
 | `/courier` | GET | public | Redirect to the courier host's `/login` |
 | `/categories` | GET, POST | admin, staff | `AdminCategories` (list, create, rename with `action=update`, delete); `?edit=<id>` opens the edit form |
@@ -262,6 +263,7 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /checkout?token=` | signed in | Read a checkout (re-prepares it if it is no longer open) |
 | `GET /checkout/<token>` | signed in | Read a checkout |
 | `PATCH /checkout/<token>` | signed in | Save `{delivery_address, payment_method}` |
+| `POST /checkout/<token>/discount` | signed in | Apply `{code}` to the open checkout and return the repriced checkout; an empty code removes the discount. Unknown codes return `404 discount_not_found`, malformed codes `400 invalid_discount_code`, and inactive, expired, exhausted, or below-minimum codes `422 discount_inactive`, `discount_expired`, `discount_usage_limit`, or `discount_min_subtotal` |
 | `POST /checkout/<token>/place-order` | signed in | Place the order. Optional `Idempotency-Key` header must equal the token. Replays return the original order. |
 | `GET /account/orders` | signed in | Own orders |
 | `GET /account/orders/<id>` | signed in | One own order, with `cancellable` |
@@ -287,6 +289,9 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /admin/message-reports` | admin | Reported message threads |
 | `POST /admin/message-reports/<id>/resolve` | admin | Mark a report resolved |
 | `GET /admin/payments` | admin | Pricing, providers and payment exceptions |
+| `GET /admin/discounts` | admin | Discount codes as `{discounts}` |
+| `POST /admin/discounts` | admin | Create a percent or fixed code from `{code, kind, amount_value, min_subtotal_minor or min_subtotal, max_uses, expires_at, active}`; `active` defaults true; duplicates return `409 discount_code_exists` |
+| `PATCH /admin/discounts/<id>` | admin | Enable or disable a code with `{active}` |
 | `GET /partner/dashboard` | admin, staff, partner | Dashboard data |
 | `GET /partner/products` | admin, staff, partner | Products and categories |
 | `POST /partner/products` | admin, staff, partner | Create a product |

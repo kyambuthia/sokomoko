@@ -1525,6 +1525,68 @@
         }
       }
     },
+    "/api/v1/checkout/{token}/discount": {
+      "post": {
+        "summary": "Apply or remove a discount code",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TokenParam"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout with the discount applied; an empty code removes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "Discount is inactive, expired, exhausted, or the subtotal is below its minimum"
+          }
+        }
+      }
+    },
     "/api/v1/account/orders": {
       "get": {
         "summary": "List customer orders",
@@ -3412,6 +3474,193 @@
         }
       }
     },
+    "/api/v1/admin/discounts": {
+      "get": {
+        "summary": "List discount codes",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discount codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "discounts"
+                      ],
+                      "properties": {
+                        "discounts": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DiscountCode"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a discount code",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created discount code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscountCode"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "A discount code with the same text already exists"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discounts/{id}": {
+      "patch": {
+        "summary": "Enable or disable a discount code",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountActiveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated active state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "active"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "active": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
     "/api/v1/admin/partners": {
       "get": {
         "summary": "List partners and accounts",
@@ -4135,6 +4384,377 @@
           },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "Checkout": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutItem"
+            }
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "subtotal_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount_code": {
+            "type": "string"
+          },
+          "discount_amount": {
+            "type": "number"
+          },
+          "discount_amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shipping_fee": {
+            "type": "number"
+          },
+          "shipping_fee_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tax_amount": {
+            "type": "number"
+          },
+          "tax_amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_amount": {
+            "type": "number"
+          },
+          "total_amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "payment_method": {
+            "type": "string"
+          },
+          "delivery_address": {
+            "type": "string"
+          },
+          "can_checkout": {
+            "type": "boolean"
+          },
+          "payment_methods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "needs_phone": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CheckoutItem": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "integer"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "unit_price": {
+            "type": "number"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "line_total": {
+            "type": "number"
+          },
+          "line_total_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CheckoutSummary": {
+        "type": "object",
+        "properties": {
+          "subtotal": {
+            "type": "number"
+          },
+          "subtotal_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount_code": {
+            "type": "string"
+          },
+          "discount_amount": {
+            "type": "number"
+          },
+          "discount_amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shipping_fee": {
+            "type": "number"
+          },
+          "shipping_fee_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tax_amount": {
+            "type": "number"
+          },
+          "tax_amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "number"
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "partner_status": {
+            "type": "string"
+          },
+          "delivery_status": {
+            "type": "string"
+          },
+          "delivery_notice": {
+            "type": "string"
+          },
+          "delivery_address": {
+            "type": "string"
+          },
+          "discount_code": {
+            "type": "string"
+          },
+          "discount_amount": {
+            "type": "number"
+          },
+          "discount_amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_amount": {
+            "type": "number"
+          },
+          "total_amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancellable": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            }
+          }
+        }
+      },
+      "OrderItem": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "integer"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "unit_price": {
+            "type": "number"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "line_total": {
+            "type": "number"
+          },
+          "line_total_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DiscountApplyRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Promotion code; an empty string removes the applied discount."
+          }
+        }
+      },
+      "DiscountCreateRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "kind",
+          "amount_value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "fixed"
+            ]
+          },
+          "amount_value": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Whole percent for percent codes, or hundredths of the major unit for fixed codes."
+          },
+          "min_subtotal_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "min_subtotal": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Alias for min_subtotal_minor."
+          },
+          "max_uses": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "RFC3339 timestamp or YYYY-MM-DD date."
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "DiscountActiveRequest": {
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiscountCode": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "fixed"
+            ]
+          },
+          "amount_value": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "min_subtotal_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max_uses": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "uses_count": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

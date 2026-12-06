@@ -36,15 +36,18 @@ type paymentStartDTO struct {
 }
 
 type checkoutSummaryDTO struct {
-	Subtotal         float64 `json:"subtotal"`
-	SubtotalMinor    int64   `json:"subtotal_minor"`
-	ShippingFee      float64 `json:"shipping_fee"`
-	ShippingFeeMinor int64   `json:"shipping_fee_minor"`
-	TaxAmount        float64 `json:"tax_amount"`
-	TaxAmountMinor   int64   `json:"tax_amount_minor"`
-	Total            float64 `json:"total"`
-	TotalMinor       int64   `json:"total_minor"`
-	Currency         string  `json:"currency"`
+	Subtotal            float64 `json:"subtotal"`
+	SubtotalMinor       int64   `json:"subtotal_minor"`
+	DiscountCode        string  `json:"discount_code"`
+	DiscountAmount      float64 `json:"discount_amount"`
+	DiscountAmountMinor int64   `json:"discount_amount_minor"`
+	ShippingFee         float64 `json:"shipping_fee"`
+	ShippingFeeMinor    int64   `json:"shipping_fee_minor"`
+	TaxAmount           float64 `json:"tax_amount"`
+	TaxAmountMinor      int64   `json:"tax_amount_minor"`
+	Total               float64 `json:"total"`
+	TotalMinor          int64   `json:"total_minor"`
+	Currency            string  `json:"currency"`
 }
 
 func (h *Handler) checkout(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +155,7 @@ func (h *Handler) checkoutSession(w http.ResponseWriter, r *http.Request) {
 			OrderID: orderID,
 			Summary: checkoutSummaryDTO{
 				Subtotal: summary.Subtotal.Float64(), SubtotalMinor: int64(summary.Subtotal),
+				DiscountCode: summary.DiscountCode, DiscountAmount: summary.DiscountAmount.Float64(), DiscountAmountMinor: int64(summary.DiscountAmount),
 				ShippingFee: summary.ShippingFee.Float64(), ShippingFeeMinor: int64(summary.ShippingFee),
 				TaxAmount: summary.TaxAmount.Float64(), TaxAmountMinor: int64(summary.TaxAmount),
 				Total: summary.Total.Float64(), TotalMinor: int64(summary.Total), Currency: summary.Currency,
@@ -170,6 +174,27 @@ func (h *Handler) checkoutSession(w http.ResponseWriter, r *http.Request) {
 			placed.Payment = start
 		}
 		writeData(w, http.StatusCreated, placed)
+		return
+	}
+
+	if len(parts) == 2 && parts[1] == "discount" {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		var input struct {
+			Code string `json:"code"`
+		}
+		if err := decodeJSON(r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+			return
+		}
+		state, err := h.app.Checkout.ApplyDiscount(r.Context(), uid, token, input.Code)
+		if err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
+		writeData(w, http.StatusOK, h.checkoutDTO(r.Context(), state))
 		return
 	}
 
@@ -200,6 +225,18 @@ func writeCheckoutError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "insufficient_stock", "One or more items are unavailable")
 	case errors.Is(err, checkoutsvc.ErrCheckoutNotFound):
 		writeError(w, http.StatusNotFound, "checkout_not_found", "Checkout not found")
+	case errors.Is(err, checkoutsvc.ErrDiscountNotFound):
+		writeError(w, http.StatusNotFound, "discount_not_found", "Discount code not found")
+	case errors.Is(err, checkoutsvc.ErrDiscountInvalid):
+		writeError(w, http.StatusBadRequest, "invalid_discount_code", "Discount code is invalid")
+	case errors.Is(err, checkoutsvc.ErrDiscountInactive):
+		writeError(w, http.StatusUnprocessableEntity, "discount_inactive", "Discount code is inactive")
+	case errors.Is(err, checkoutsvc.ErrDiscountExpired):
+		writeError(w, http.StatusUnprocessableEntity, "discount_expired", "Discount code has expired")
+	case errors.Is(err, checkoutsvc.ErrDiscountUsageLimit):
+		writeError(w, http.StatusUnprocessableEntity, "discount_usage_limit", "Discount code has reached its usage limit")
+	case errors.Is(err, checkoutsvc.ErrDiscountMinSubtotal):
+		writeError(w, http.StatusUnprocessableEntity, "discount_min_subtotal", "Order subtotal does not meet the discount minimum")
 	default:
 		writeError(w, http.StatusInternalServerError, "checkout_failed", "Unable to process checkout")
 	}
