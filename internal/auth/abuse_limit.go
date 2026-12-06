@@ -468,3 +468,20 @@ func (s *Service) clearAbuseFailures(scope, identifier string, preserveCase bool
 		slog.WarnContext(requestContext(r), "shared authentication abuse clear failed; retaining database state", "error", err)
 	}
 }
+
+// CheckPasswordVerificationLock reports whether password re-verification for
+// the given MFA action is currently locked, setting Retry-After when it is.
+func (s *Service) CheckPasswordVerificationLock(w http.ResponseWriter, r *http.Request, scope string, userID int) (bool, int64) {
+	return s.checkAbuseLock(w, scope, strconv.Itoa(userID), true, r)
+}
+
+// RecordPasswordVerificationFailure records a failed MFA password check.
+func (s *Service) RecordPasswordVerificationFailure(r *http.Request, scope string, userID int, generation int64) {
+	s.markAbuseFailure(scope, strconv.Itoa(userID), true, r, generation)
+}
+
+// ClearPasswordVerificationFailures clears MFA password failures after a
+// successful re-verification.
+func (s *Service) ClearPasswordVerificationFailures(r *http.Request, scope string, userID int) {
+	s.clearAbuseFailures(scope, strconv.Itoa(userID), true, r)
+}

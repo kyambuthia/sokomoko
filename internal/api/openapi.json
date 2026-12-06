@@ -4525,6 +4525,9 @@
           },
           {
             "$ref": "#/components/parameters/TeamQueryParam"
+          },
+          {
+            "$ref": "#/components/parameters/TeamStatusQueryParam"
           }
         ],
         "security": [
@@ -4537,7 +4540,69 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "page",
+                        "limit",
+                        "total"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "username",
+                              "email",
+                              "role",
+                              "active"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "active": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -6946,6 +7011,19 @@
         "required": false,
         "schema": {
           "type": "string"
+        }
+      },
+      "TeamStatusQueryParam": {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "description": "Filter by active or deactivated accounts.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "active",
+            "deactivated"
+          ]
         }
       },
       "CourierViewQueryParam": {

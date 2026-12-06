@@ -70,8 +70,10 @@ func (s *stubPartnerService) UpdateOrder(ctx context.Context, actor *partnersvc.
 
 type stubAdminService struct {
 	app.AdminService
-	updateOrderFn    func(context.Context, *adminsvc.Actor, adminsvc.UpdateOrderInput) error
-	deactivateUserFn func(context.Context, *adminsvc.Actor, string) error
+	updateOrderFn        func(context.Context, *adminsvc.Actor, adminsvc.UpdateOrderInput) error
+	deactivateUserFn     func(context.Context, *adminsvc.Actor, string) error
+	teamMembersFn        func(context.Context, string, int, int) ([]adminsvc.TeamMember, int, error)
+	deactivatedMembersFn func(context.Context) ([]adminsvc.TeamMember, error)
 }
 
 func (s *stubAdminService) UpdateOrder(ctx context.Context, actor *adminsvc.Actor, input adminsvc.UpdateOrderInput) error {
@@ -80,6 +82,14 @@ func (s *stubAdminService) UpdateOrder(ctx context.Context, actor *adminsvc.Acto
 
 func (s *stubAdminService) DeactivateUser(ctx context.Context, actor *adminsvc.Actor, userID string) error {
 	return s.deactivateUserFn(ctx, actor, userID)
+}
+
+func (s *stubAdminService) TeamMembers(ctx context.Context, query string, page, limit int) ([]adminsvc.TeamMember, int, error) {
+	return s.teamMembersFn(ctx, query, page, limit)
+}
+
+func (s *stubAdminService) DeactivatedMembers(ctx context.Context) ([]adminsvc.TeamMember, error) {
+	return s.deactivatedMembersFn(ctx)
 }
 
 func TestCartEndpoints(t *testing.T) {
@@ -242,4 +252,69 @@ func TestPartnerAndAdminEndpoints(t *testing.T) {
 			t.Fatalf("deactivate missing user status = %d; want 404", deactRec.Code)
 		}
 	})
+}
+
+func TestAdminTeamListStatusFilterAndActiveField(t *testing.T) {
+	activeMembers := []adminsvc.TeamMember{
+		{ID: 1, Username: "alice", Email: "alice@example.com", Role: domain.RoleAdmin},
+	}
+	deactivatedMembers := []adminsvc.TeamMember{
+		{ID: 2, Username: "Bob", Email: "bob@example.com", Role: domain.RoleStaff},
+		{ID: 3, Username: "carol", Email: "carol@example.com", Role: domain.RoleUser},
+	}
+	h := &Handler{app: app.New(app.Dependencies{
+		Admin: &stubAdminService{
+			teamMembersFn: func(context.Context, string, int, int) ([]adminsvc.TeamMember, int, error) {
+				return activeMembers, len(activeMembers), nil
+			},
+			deactivatedMembersFn: func(context.Context) ([]adminsvc.TeamMember, error) {
+				return deactivatedMembers, nil
+			},
+		},
+	})}
+	get := func(target string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, apiPrefix+"/admin/team"+target, nil)
+		req = req.WithContext(auth.WithUser(req.Context(), &auth.User{ID: 1, Role: domain.RoleAdmin}))
+		h.adminTeamList(rec, req)
+		return rec
+	}
+	type teamPage struct {
+		Items []teamMemberDTO `json:"items"`
+		Page  int             `json:"page"`
+		Limit int             `json:"limit"`
+		Total int             `json:"total"`
+	}
+
+	activeRec := get("")
+	if activeRec.Code != http.StatusOK {
+		t.Fatalf("active team status = %d, want 200; body=%s", activeRec.Code, activeRec.Body.String())
+	}
+	activePage := decodeEnvelope[teamPage](t, activeRec)
+	if len(activePage.Items) != 1 || !activePage.Items[0].Active || activePage.Total != 1 {
+		t.Fatalf("active team page = %+v, want one active member", activePage)
+	}
+
+	filteredRec := get("?status=deactivated&q=bob")
+	if filteredRec.Code != http.StatusOK {
+		t.Fatalf("deactivated team status = %d, want 200; body=%s", filteredRec.Code, filteredRec.Body.String())
+	}
+	filteredPage := decodeEnvelope[teamPage](t, filteredRec)
+	if len(filteredPage.Items) != 1 || filteredPage.Items[0].ID != 2 || filteredPage.Items[0].Active || filteredPage.Total != 1 {
+		t.Fatalf("deactivated team page = %+v, want only Bob marked inactive", filteredPage)
+	}
+
+	pagedRec := get("?status=deactivated&limit=1&page=2")
+	pagedPage := decodeEnvelope[teamPage](t, pagedRec)
+	if len(pagedPage.Items) != 1 || pagedPage.Items[0].ID != 3 || pagedPage.Total != 2 || pagedPage.Page != 2 || pagedPage.Limit != 1 {
+		t.Fatalf("deactivated team page 2 = %+v, want Carol with total 2", pagedPage)
+	}
+
+	invalidRec := get("?status=invalid")
+	if invalidRec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid status code = %d, want 400", invalidRec.Code)
+	}
+	if got := decodeErrEnvelope(t, invalidRec).Code; got != "invalid_status" {
+		t.Fatalf("invalid status error code = %q, want invalid_status", got)
+	}
 }

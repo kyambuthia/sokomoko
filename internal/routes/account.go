@@ -578,7 +578,13 @@ func AccountEmailConfirm(a *app.App) http.HandlerFunc {
 		var token string
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
-			token = strings.TrimSpace(r.URL.Query().Get("token"))
+			data.Token = strings.TrimSpace(r.URL.Query().Get("token"))
+			data.ShowForm = true
+			if data.Token == "" {
+				data.Error = "Enter the verification token from your email."
+			}
+			a.Render(w, a.Templates.EmailConfirm, data)
+			return
 		case http.MethodPost:
 			if err := r.ParseForm(); err != nil {
 				data.Error = "Invalid form submission."
@@ -717,6 +723,14 @@ func AccountMFAConfirm(a *app.App) http.HandlerFunc {
 	}
 }
 
+// passwordAbuseLimiter throttles repeated password re-verification attempts.
+// It is optional so existing auth stubs do not need to implement it.
+type passwordAbuseLimiter interface {
+	CheckPasswordVerificationLock(w http.ResponseWriter, r *http.Request, scope string, userID int) (bool, int64)
+	RecordPasswordVerificationFailure(r *http.Request, scope string, userID int, generation int64)
+	ClearPasswordVerificationFailures(r *http.Request, scope string, userID int)
+}
+
 // AccountMFADisable turns off TOTP and removes the user's recovery codes after
 // re-verifying the user's current password.
 func AccountMFADisable(a *app.App) http.HandlerFunc {
@@ -730,6 +744,22 @@ func AccountMFADisable(a *app.App) http.HandlerFunc {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
+		limiter, _ := a.Auth.(passwordAbuseLimiter)
+		generation := int64(-1)
+		if limiter != nil {
+			locked, gen := limiter.CheckPasswordVerificationLock(w, r, "mfa:password", userID)
+			generation = gen
+			if locked {
+				data, ok := loadAccountPageData(a, w, r)
+				if !ok {
+					return
+				}
+				data.Flash = Flash{Kind: "danger", Message: "Too many attempts. Please wait and try again."}
+				w.WriteHeader(http.StatusTooManyRequests)
+				a.Render(w, a.Templates.Account, data)
+				return
+			}
+		}
 		if err := r.ParseForm(); err != nil {
 			redirectWithFlash(w, r, "/account", "danger", "Invalid form submission.")
 			return
@@ -738,7 +768,13 @@ func AccountMFADisable(a *app.App) http.HandlerFunc {
 		err := a.Account.DisableTOTPWithPassword(r.Context(), userID, currentPassword)
 		switch {
 		case err == nil:
+			if limiter != nil {
+				limiter.ClearPasswordVerificationFailures(r, "mfa:password", userID)
+			}
 		case errors.Is(err, accountsvc.ErrInvalidPassword):
+			if limiter != nil {
+				limiter.RecordPasswordVerificationFailure(r, "mfa:password", userID, generation)
+			}
 			redirectWithFlash(w, r, "/account", "danger", "That current password is incorrect. Two-factor authentication was not disabled.")
 			return
 		case errors.Is(err, accountsvc.ErrUserNotFound):
@@ -766,6 +802,22 @@ func AccountMFARecoveryCodes(a *app.App) http.HandlerFunc {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
+		limiter, _ := a.Auth.(passwordAbuseLimiter)
+		generation := int64(-1)
+		if limiter != nil {
+			locked, gen := limiter.CheckPasswordVerificationLock(w, r, "mfa:password", userID)
+			generation = gen
+			if locked {
+				data, ok := loadAccountPageData(a, w, r)
+				if !ok {
+					return
+				}
+				data.Flash = Flash{Kind: "danger", Message: "Too many attempts. Please wait and try again."}
+				w.WriteHeader(http.StatusTooManyRequests)
+				a.Render(w, a.Templates.Account, data)
+				return
+			}
+		}
 		if err := r.ParseForm(); err != nil {
 			redirectWithFlash(w, r, "/account", "danger", "Invalid form submission.")
 			return
@@ -774,7 +826,13 @@ func AccountMFARecoveryCodes(a *app.App) http.HandlerFunc {
 		recoveryCodes, err := a.Account.RegenerateRecoveryCodes(r.Context(), userID, currentPassword)
 		switch {
 		case err == nil:
+			if limiter != nil {
+				limiter.ClearPasswordVerificationFailures(r, "mfa:password", userID)
+			}
 		case errors.Is(err, accountsvc.ErrInvalidPassword):
+			if limiter != nil {
+				limiter.RecordPasswordVerificationFailure(r, "mfa:password", userID, generation)
+			}
 			redirectWithFlash(w, r, "/account", "danger", "That current password is incorrect. Your recovery codes were not changed.")
 			return
 		case errors.Is(err, accountsvc.ErrTOTPNotEnabled):

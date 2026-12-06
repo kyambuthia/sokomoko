@@ -349,7 +349,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		"ServiceHasHoursQueryParam", "ServiceLatQueryParam", "ServiceLngQueryParam", "ServiceRadiusKMQueryParam",
 		"DateQueryParam", "VersionQueryParam", "CheckoutTokenQueryParam", "IdempotencyKeyHeader",
 		"MessageBeforeQueryParam", "MessageAfterQueryParam", "PartnerOrderStatusQueryParam",
-		"ServiceStateQueryParam", "TeamQueryParam", "CourierViewQueryParam", "ReportIDParam",
+		"ServiceStateQueryParam", "TeamQueryParam", "TeamStatusQueryParam", "CourierViewQueryParam", "ReportIDParam",
 	} {
 		if doc.Components.Parameters[key] == nil {
 			t.Fatalf("missing parameter %s", key)
@@ -373,6 +373,28 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		}
 		if profileUpdate["$ref"] == "#/components/schemas/ServiceListing" {
 			t.Fatal("PATCH /me must not return a ServiceListing")
+		}
+
+		team := openAPIDataSchema(t, openAPIOperation(t, doc, "/api/v1/admin/team", "get"), "200")
+		teamProps, ok := team["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("GET /admin/team data schema = %+v", team)
+		}
+		teamItems, ok := teamProps["items"].(map[string]any)
+		if !ok {
+			t.Fatalf("GET /admin/team data.items schema = %+v", teamProps["items"])
+		}
+		teamMemberSchema, ok := teamItems["items"].(map[string]any)
+		if !ok {
+			t.Fatalf("GET /admin/team item schema = %+v", teamItems["items"])
+		}
+		teamMemberProps, ok := teamMemberSchema["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("GET /admin/team item properties = %+v", teamMemberSchema["properties"])
+		}
+		active, ok := teamMemberProps["active"].(map[string]any)
+		if !ok || active["type"] != "boolean" {
+			t.Fatalf("GET /admin/team item active = %+v, want boolean", teamMemberProps["active"])
 		}
 
 		logout := openAPIDataSchema(t, openAPIOperation(t, doc, "/api/v1/auth/logout", "post"), "200")
@@ -500,6 +522,15 @@ func TestOpenAPIEndpoint(t *testing.T) {
 
 		params = openAPIParameters(t, doc, openAPIOperation(t, doc, "/api/v1/admin/team", "get"))
 		requireParameter(t, params, "q", "query", false)
+		requireParameter(t, params, "status", "query", false)
+		statusSchema, ok := params["status"]["schema"].(map[string]any)
+		if !ok {
+			t.Fatalf("team status schema = %T, want object", params["status"]["schema"])
+		}
+		statusEnum, ok := statusSchema["enum"].([]any)
+		if !ok || len(statusEnum) != 2 || statusEnum[0] != "active" || statusEnum[1] != "deactivated" {
+			t.Fatalf("team status enum = %+v, want [active deactivated]", statusSchema["enum"])
+		}
 
 		params = openAPIParameters(t, doc, openAPIOperation(t, doc, "/api/v1/courier/deliveries", "get"))
 		requireParameter(t, params, "view", "query", false)
