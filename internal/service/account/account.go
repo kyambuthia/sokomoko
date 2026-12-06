@@ -40,6 +40,8 @@ type Order struct {
 	DeliveryNotice        string
 	DeliveryAddress       string
 	Subtotal              money.Cents
+	DiscountCode          string
+	DiscountAmount        money.Cents
 	ShippingFee           money.Cents
 	TaxAmount             money.Cents
 	TotalAmount           money.Cents
@@ -371,6 +373,8 @@ func mapOrder(order db.Order) Order {
 		DeliveryNotice:        order.DeliveryNotice,
 		DeliveryAddress:       order.DeliveryAddress,
 		Subtotal:              order.Subtotal,
+		DiscountCode:          order.DiscountCode,
+		DiscountAmount:        order.DiscountAmount,
 		ShippingFee:           order.ShippingFee,
 		TaxAmount:             order.TaxAmount,
 		TotalAmount:           order.TotalAmount,
