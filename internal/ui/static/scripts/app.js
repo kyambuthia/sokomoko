@@ -92,6 +92,10 @@ document.addEventListener("submit", (event) => {
 document.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
+  if (target.closest("[data-print]")) {
+    window.print();
+    return;
+  }
   const opener = target.closest("[data-sheet-open]");
   if (opener) {
     const sheet = document.getElementById(opener.getAttribute("data-sheet-open"));

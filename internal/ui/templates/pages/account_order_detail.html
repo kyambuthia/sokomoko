@@ -1,0 +1,86 @@
+{{ define "title" }}Order #{{ .Order.ID }} · sokomoko{{ end }}
+{{ define "tabbar-area" }}{{ template "tabbar" dict "Tab" "account" "Page" . }}{{ end }}
+
+{{ define "main-area" }}
+<div class="stack">
+  <div class="page-head">
+    <div class="page-head__title">
+      <a class="small muted back no-print" href="/account">{{ icon "arrow-left" }}Account</a>
+      <h1>Order #{{ .Order.ID }}</h1>
+      <p class="page-head__sub">Placed <ui-relative-time datetime="{{ rfc3339 .Order.CreatedAt }}">{{ .Order.CreatedAt.Format "2 Jan 2006 15:04" }}</ui-relative-time></p>
+    </div>
+    <div class="row no-print">
+      <button type="button" class="btn btn-secondary btn-sm no-print" data-print>Print receipt</button>
+    </div>
+  </div>
+  {{ template "notice" dict "Kind" .Flash.Kind "Text" .Flash.Message }}
+
+  <div class="stack">
+    <div class="row">
+      <span class="badge badge-status {{ if eq .Order.Status "cancelled" }}badge-muted{{ else }}badge-solid{{ end }}">{{ .Order.Status }}</span>
+      <span class="badge"><span class="sr-only">Partner status: </span>partner · {{ statusLabel .Order.PartnerStatus }}</span>
+      <span class="badge"><span class="sr-only">Delivery status: </span>delivery · {{ statusLabel .Order.DeliveryStatus }}</span>
+      {{ if .Order.PaymentMethod }}<span class="badge"><span class="sr-only">Payment: </span>{{ paymentMethod .Order.PaymentMethod }} · {{ statusLabel .Order.PaymentStatus }}</span>{{ end }}
+    </div>
+
+    <ui-order-progress class="no-print" order-id="{{ .Order.ID }}" status="{{ .Order.Status }}" partner-status="{{ .Order.PartnerStatus }}" delivery-status="{{ .Order.DeliveryStatus }}">
+      <p class="small">{{ .Order.Status }} · {{ .Order.DeliveryStatus }}</p>
+    </ui-order-progress>
+
+    {{ if .Order.PaymentReviewRequired }}
+    <div class="row no-print">
+      <span class="badge badge-solid">payment under review</span>
+      <a class="btn btn-sm no-print" href="/payments/order/{{ .Order.ID }}">Check status</a>
+    </div>
+    {{ else if .Order.AwaitingPayment }}
+    <div class="row no-print">
+      <span class="badge badge-solid">awaiting payment</span>
+      <a class="btn btn-sm no-print" href="/payments/order/{{ .Order.ID }}">Pay now</a>
+    </div>
+    {{ end }}
+
+    <div class="split">
+      <section class="card stack-sm" aria-labelledby="order-items-title">
+        <h2 id="order-items-title">Items</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Product</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th></tr></thead>
+            <tbody>
+              {{ range .Order.Items }}
+              <tr><td>{{ .ProductName }}</td><td class="num">{{ .Quantity }}</td><td class="num">{{ money .UnitPrice }}</td><td class="num">{{ money .LineTotal }}</td></tr>
+              {{ end }}
+            </tbody>
+          </table>
+        </div>
+        <dl class="kv">
+          <div><dt>Subtotal</dt><dd>{{ money .Order.Subtotal }}</dd></div>
+          {{ if gt .Order.DiscountAmount 0 }}
+          <div><dt>Discount{{ if .Order.DiscountCode }} ({{ .Order.DiscountCode }}){{ end }}</dt><dd>-{{ money .Order.DiscountAmount }}</dd></div>
+          {{ end }}
+          <div><dt>Shipping</dt><dd>{{ if eq .Order.ShippingFee 0 }}Free{{ else }}{{ money .Order.ShippingFee }}{{ end }}</dd></div>
+          <div><dt>Tax</dt><dd>{{ money .Order.TaxAmount }}</dd></div>
+          <div class="total"><dt>Total</dt><dd>{{ money .Order.TotalAmount }}</dd></div>
+        </dl>
+      </section>
+
+      <aside class="card stack-sm" aria-labelledby="order-delivery-title">
+        <h2 id="order-delivery-title">Delivery</h2>
+        <p>{{ .Order.DeliveryAddress }}</p>
+        {{ if .Order.DeliveryNotice }}<p class="small muted"><span class="sr-only">Delivery notice: </span>{{ .Order.DeliveryNotice }}</p>{{ end }}
+      </aside>
+    </div>
+
+    <div class="row no-print">
+      <a class="btn btn-secondary btn-sm" href="/messages/new?order_id={{ .Order.ID }}">Message seller or courier</a>
+      {{ if .Order.Cancellable }}
+      <ui-confirm title="Cancel order #{{ .Order.ID }}?" message="The items go back on sale. This cannot be undone." confirm-label="Cancel order" cancel-label="Keep order">
+        <form method="POST" action="/account/orders/{{ .Order.ID }}/cancel" data-submit-once>
+          {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+          <button type="submit" class="btn btn-secondary btn-sm">{{ icon "x" }}Cancel order</button>
+        </form>
+      </ui-confirm>
+      {{ end }}
+    </div>
+  </div>
+</div>
+{{ end }}

@@ -42,6 +42,14 @@ type AccountPageData struct {
 	CSRFToken       string
 }
 
+type AccountOrderDetailPageData struct {
+	Viewer    Viewer
+	Title     string
+	Order     accountsvc.Order
+	CSRFToken string
+	Flash     Flash
+}
+
 type AccountAPITokenView struct {
 	ID          int64
 	Name        string
@@ -118,6 +126,39 @@ func Account(a *app.App) http.HandlerFunc {
 			return
 		}
 		a.Render(w, a.Templates.Account, data)
+	}
+}
+
+// AccountOrderDetail shows one of the customer's orders as a printable receipt.
+func AccountOrderDetail(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			methodNotAllowed(w, http.MethodGet, http.MethodHead)
+			return
+		}
+		orderID, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil || orderID <= 0 {
+			http.NotFound(w, r)
+			return
+		}
+		userID, _ := requestUserID(r)
+		order, err := a.Account.OrderForUser(r.Context(), userID, orderID)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "account order detail", "error", err)
+			serverError(w, r)
+			return
+		}
+		if order == nil {
+			http.NotFound(w, r)
+			return
+		}
+		a.Render(w, a.Templates.AccountOrderDetail, AccountOrderDetailPageData{
+			Viewer:    viewerFromRequest(r),
+			Title:     fmt.Sprintf("Order #%d", order.ID),
+			Order:     *order,
+			CSRFToken: a.Auth.CSRFToken(r),
+			Flash:     popFlash(w, r),
+		})
 	}
 }
 

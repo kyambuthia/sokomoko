@@ -66,6 +66,7 @@ func RegisterPublic(a *app.App, mux *http.ServeMux) {
 	mux.Handle("/account/orders", customer(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/account", http.StatusFound)
 	}))
+	mux.Handle("/account/orders/{id}", customer(AccountOrderDetail(a)))
 	mux.Handle("/account/profile", customer(demoReadOnly(a, "/account", AccountProfileUpdate(a))))
 	mux.Handle("/account/email/verify", customer(demoReadOnly(a, "/account", AccountEmailVerify(a))))
 	mux.Handle("/account/email/confirm", customer(demoReadOnly(a, "/account", AccountEmailConfirm(a))))

@@ -260,7 +260,7 @@
       {{ range .Orders }}
       <li class="card stack-sm" id="order-{{ .ID }}" data-order>
         <div class="row-between">
-          <span class="strong">#{{ .ID }}</span>
+          <a class="strong" href="/account/orders/{{ .ID }}">#{{ .ID }}</a>
           <span class="strong">{{ money .TotalAmount }}</span>
         </div>
         {{ if and .DiscountCode (gt .DiscountAmount 0) }}<p class="tiny muted">Promo {{ .DiscountCode }} (-{{ money .DiscountAmount }})</p>{{ end }}
@@ -294,7 +294,10 @@
           · {{ len .Items }} item{{ if ne (len .Items) 1 }}s{{ end }}
           · {{ .DeliveryAddress }}
         </p>
-        <div><a class="btn btn-secondary btn-sm" href="/messages/new?order_id={{ .ID }}">Message seller or courier</a></div>
+        <div class="row">
+          <a class="btn btn-secondary btn-sm" href="/messages/new?order_id={{ .ID }}">Message seller or courier</a>
+          <a class="btn btn-secondary btn-sm" href="/account/orders/{{ .ID }}">View receipt</a>
+        </div>
       </li>
       {{ end }}
     </ul>

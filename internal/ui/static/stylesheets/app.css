@@ -1956,3 +1956,102 @@ ui-osm-picker .osm-map { height: 280px; }
 }
 .osm-picker { width: min(32rem, calc(100vw - var(--s4))); }
 .chat-location { width: min(20rem, 100%); }
+
+/* Print ------------------------------------------------------------------
+   Receipts should read as plain paper: no navigation, toasts, dialogs, dark
+   theme, shadows, or clipped scroll areas. */
+
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --fg: #000000;
+    --fg-2: #333333;
+    --fg-3: #555555;
+    --fill: #ffffff;
+    --fill-2: #ffffff;
+    --line: #cccccc;
+    --line-strong: #999999;
+    --inverse-bg: #000000;
+    --inverse-fg: #ffffff;
+    --shadow: none;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  body {
+    min-height: auto;
+    padding: 0 !important;
+  }
+  .rail,
+  .tabbar,
+  .bar,
+  .topbar,
+  .demo-banner,
+  .toast-stack,
+  .toasts,
+  .skip,
+  .no-print,
+  ui-confirm {
+    display: none !important;
+  }
+  .has-tabbar,
+  .has-rail {
+    display: block;
+    padding: 0 !important;
+  }
+  .container,
+  .main {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .stack,
+  .stack-sm,
+  .stack-lg,
+  .split {
+    display: block;
+  }
+  .stack > * + *,
+  .stack-sm > * + *,
+  .stack-lg > * + *,
+  .split > * + * {
+    margin-top: 12pt;
+  }
+  .card {
+    border: 1px solid #cccccc !important;
+    border-radius: 0;
+    break-inside: avoid;
+  }
+  .table-wrap {
+    overflow: visible;
+    border-color: #cccccc;
+    border-radius: 0;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  .table { font-size: 10pt; }
+  .table th,
+  .table td {
+    padding: 4pt 6pt;
+    border-bottom: 1px solid #dddddd;
+  }
+  .table th {
+    background: #ffffff;
+    color: #000000;
+  }
+  .kv > div { padding-block: 2pt; }
+  .kv .total { border-top: 1px solid #999999; }
+  a { color: inherit; text-decoration: none; }
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+}

@@ -46,6 +46,7 @@ session, otherwise redirect to `/login?next=...`), or a list of roles.
 | `/cart/remove` | POST | signed in | `CartRemove` | |
 | `/checkout` | GET, POST | signed in | `Checkout` | See below |
 | `/account` | GET | signed in | `Account` | Recent appointment requests and order history; orders are newest first, 20 per page (`?page=`) |
+| `/account/orders/<id>` | GET, HEAD | signed in | `AccountOrderDetail` | One of the customer's own orders with items, totals, delivery details, and a printable receipt |
 | `/account/tokens` | POST | signed in | `AccountTokenCreate` | Self-serve creation of `smk_` API tokens (raw token shown once via short-lived `HttpOnly` cookie; disabled in demo mode) |
 | `/account/tokens/<id>/revoke` | POST | signed in | `AccountTokenRevoke` | Revokes an own API token (disabled in demo mode) |
 | `/account/service-bookings` | GET, HEAD | user | `AccountServiceBookings` | Complete appointment history, 20 per page (`?page=`) |

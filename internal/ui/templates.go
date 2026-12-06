@@ -18,6 +18,7 @@ type Templates struct {
 	Checkout             *template.Template
 	Payment              *template.Template
 	Account              *template.Template
+	AccountOrderDetail   *template.Template
 	AccountBookings      *template.Template
 	EmailConfirm         *template.Template
 	Messages             *template.Template
@@ -90,6 +91,7 @@ func ParseTemplatesWithDemo(demoMode bool) (*Templates, error) {
 		{&tmpls.Checkout, "templates/pages/checkout.html"},
 		{&tmpls.Payment, "templates/pages/payment.html"},
 		{&tmpls.Account, "templates/pages/account.html"},
+		{&tmpls.AccountOrderDetail, "templates/pages/account_order_detail.html"},
 		{&tmpls.AccountBookings, "templates/pages/account_service_bookings.html"},
 		{&tmpls.EmailConfirm, "templates/pages/email_confirm.html"},
 		{&tmpls.Messages, "templates/pages/messages.html"},
