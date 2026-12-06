@@ -17,6 +17,32 @@ type pendingAudit struct {
 	Details     string
 }
 
+// AuditEntry is the audit row attached to a context by WithAudit before the
+// next transaction writes it.
+type AuditEntry struct {
+	ActorUserID int
+	Action      string
+	TargetType  string
+	TargetID    int
+	Details     string
+}
+
+// AuditEntryFromContext returns the audit row WithAudit attached to ctx. It
+// lets callers inspect the row before the transaction that persists it.
+func AuditEntryFromContext(ctx context.Context) (AuditEntry, bool) {
+	entry, ok := ctx.Value(auditContextKey{}).(*pendingAudit)
+	if !ok || entry == nil {
+		return AuditEntry{}, false
+	}
+	return AuditEntry{
+		ActorUserID: entry.ActorUserID,
+		Action:      entry.Action,
+		TargetType:  entry.TargetType,
+		TargetID:    entry.TargetID,
+		Details:     entry.Details,
+	}, true
+}
+
 // WithAudit attaches an audit row to the next transaction started with this
 // context. The row commits with that transaction, and a failed insert rolls
 // the business change back.

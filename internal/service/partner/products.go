@@ -86,6 +86,7 @@ type ProductInput struct {
 	Price       string
 	Stock       string
 	CategoryID  string
+	PartnerID   string
 	ImageURL    string
 	Image       *ProductImageUpload
 	VideoURL    string
@@ -350,6 +351,9 @@ func (s *Service) ProductForEdit(ctx context.Context, actor *Actor, idRaw string
 	if product.CategoryID.Valid {
 		input.CategoryID = strconv.FormatInt(product.CategoryID.Int64, 10)
 	}
+	if product.PartnerID.Valid {
+		input.PartnerID = strconv.FormatInt(product.PartnerID.Int64, 10)
+	}
 	return product.ID, input, nil
 }
 
@@ -387,6 +391,21 @@ func (s *Service) UpdateProductForActor(ctx context.Context, actor *Actor, idRaw
 	if err != nil || stock < 0 || stock > maxProductStock {
 		return ErrInvalidProductStock
 	}
+	oldPartnerID := product.PartnerID
+	if actorIsPartner(actor) {
+		if raw := strings.TrimSpace(input.PartnerID); raw != "" {
+			partnerID, parseErr := strconv.Atoi(raw)
+			if parseErr != nil || partnerID <= 0 || !product.PartnerID.Valid || int64(partnerID) != product.PartnerID.Int64 {
+				return ErrForbiddenProductEdit
+			}
+		}
+	} else {
+		partnerID, err := s.resolvePartnerID(ctx, input.PartnerID)
+		if err != nil {
+			return err
+		}
+		product.PartnerID = partnerID
+	}
 	before := fmt.Sprintf("price=%s stock=%d", product.Price, product.StockQuantity)
 	product.Name, product.Description, product.Price, product.StockQuantity = name, description, price, stock
 	product.CategoryID = parseOptionalID(input.CategoryID)
@@ -416,6 +435,9 @@ func (s *Service) UpdateProductForActor(ctx context.Context, actor *Actor, idRaw
 	} else if input.RemoveVideo {
 		details += " video removed"
 	}
+	if !samePartnerID(oldPartnerID, product.PartnerID) {
+		details += fmt.Sprintf(" partner=%s -> %s", formatPartnerID(oldPartnerID), formatPartnerID(product.PartnerID))
+	}
 	ctx = db.WithAudit(ctx, actor.ID, "product.update", "product", product.ID, details)
 	if err := s.store.UpdateProductForActor(ctx, *product, actor.ID, actor.Role); err != nil {
 		if errors.Is(err, db.ErrProductNotFound) {
@@ -423,6 +445,9 @@ func (s *Service) UpdateProductForActor(ctx context.Context, actor *Actor, idRaw
 		}
 		if errors.Is(err, db.ErrProductCurrencyChanged) {
 			return ErrInvalidProductPrice
+		}
+		if errors.Is(err, db.ErrInvalidPartner) {
+			return ErrInvalidPartner
 		}
 		return fmt.Errorf("update product: %w", err)
 	}
@@ -556,4 +581,42 @@ func parseOptionalID(raw string) sql.NullInt64 {
 		return sql.NullInt64{}
 	}
 	return sql.NullInt64{Int64: int64(id), Valid: true}
+}
+
+// resolvePartnerID turns an admin-supplied partner id into a validated product
+// owner. An empty value clears the owner so the product is sold by the
+// marketplace itself.
+func (s *Service) resolvePartnerID(ctx context.Context, raw string) (sql.NullInt64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return sql.NullInt64{}, nil
+	}
+	id, err := strconv.Atoi(raw)
+	if err != nil || id <= 0 {
+		return sql.NullInt64{}, ErrInvalidPartner
+	}
+	partners, err := s.store.ListPartners(ctx)
+	if err != nil {
+		return sql.NullInt64{}, fmt.Errorf("list partners: %w", err)
+	}
+	for _, partner := range partners {
+		if partner.ID == id {
+			if partner.Status != "active" {
+				return sql.NullInt64{}, ErrInvalidPartner
+			}
+			return sql.NullInt64{Int64: int64(id), Valid: true}, nil
+		}
+	}
+	return sql.NullInt64{}, ErrInvalidPartner
+}
+
+func samePartnerID(a, b sql.NullInt64) bool {
+	return a.Valid == b.Valid && (!a.Valid || a.Int64 == b.Int64)
+}
+
+func formatPartnerID(id sql.NullInt64) string {
+	if !id.Valid {
+		return "marketplace"
+	}
+	return strconv.FormatInt(id.Int64, 10)
 }

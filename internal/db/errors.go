@@ -31,6 +31,7 @@ var (
 	ErrInvalidOrderState               = errors.New("invalid order state")
 	ErrInvalidPartnerTransition        = errors.New("invalid partner status transition")
 	ErrInvalidDeliveryTransition       = errors.New("invalid delivery status transition")
+	ErrInvalidPartner                  = errors.New("invalid or inactive partner")
 	ErrInvalidPartnerStatus            = errors.New("invalid partner status")
 	ErrInvalidDeliveryStatus           = errors.New("invalid delivery status")
 	ErrCourierUserNotFound             = errors.New("courier user not found")
@@ -131,6 +132,11 @@ func wrapDBError(err error) error {
 func wrapProductCreateError(err error) error {
 	if err == nil {
 		return nil
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == pgForeignKeyViolation &&
+		(pgErr.ColumnName == "partner_id" || pgErr.ConstraintName == "products_partner_id_fkey") {
+		return fmt.Errorf("%w: %w", ErrInvalidPartner, err)
 	}
 	if pgCode(err) == pgUniqueViolation && constraintName(err) == "products_slug_active_key" {
 		return fmt.Errorf("%w: %w", ErrProductSlugConflict, err)

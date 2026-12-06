@@ -267,19 +267,36 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 		}
 
 		updateQuery := `UPDATE products
-			SET name = $1, slug = $2, description = $3, price_cents = $4, category_id = $5
-			WHERE id = $6 AND deleted_at IS NULL`
+			SET name = $1, slug = $2, description = $3, price_cents = $4, category_id = $5`
 		updateArgs := []any{
 			strings.TrimSpace(product.Name),
 			strings.TrimSpace(product.Slug),
 			strings.TrimSpace(product.Description),
 			int64(product.Price),
 			product.CategoryID,
-			product.ID,
 		}
 		if isPartner {
-			updateQuery += ` AND partner_id = $7`
-			updateArgs = append(updateArgs, partnerID)
+			updateQuery += ` WHERE id = $6 AND deleted_at IS NULL AND partner_id = $7`
+			updateArgs = append(updateArgs, product.ID, partnerID)
+		} else {
+			if product.PartnerID.Valid {
+				var status string
+				err := tx.QueryRowContext(ctx,
+					"SELECT status FROM partners WHERE id = $1 FOR SHARE",
+					product.PartnerID.Int64,
+				).Scan(&status)
+				if errors.Is(err, sql.ErrNoRows) {
+					return ErrInvalidPartner
+				}
+				if err != nil {
+					return err
+				}
+				if status != "active" {
+					return ErrInvalidPartner
+				}
+			}
+			updateQuery += `, partner_id = $6 WHERE id = $7 AND deleted_at IS NULL`
+			updateArgs = append(updateArgs, product.PartnerID, product.ID)
 		}
 		result, err := tx.ExecContext(ctx, updateQuery, updateArgs...)
 		if err != nil {

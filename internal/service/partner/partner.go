@@ -18,6 +18,7 @@ var (
 	ErrInvalidContactEmail       = errors.New("invalid contact email")
 	ErrForbiddenOrderUpdate      = errors.New("forbidden order update")
 	ErrForbiddenSettingsUpdate   = errors.New("forbidden store settings update")
+	ErrForbiddenProductEdit      = errors.New("forbidden product edit")
 	ErrInvalidOrderID            = errors.New("invalid order id")
 	ErrOrderNotFound             = errors.New("order not found")
 	ErrInvalidOrderTransition    = errors.New("invalid order transition")
@@ -30,6 +31,7 @@ var (
 	ErrUnableToCreateProduct     = errors.New("unable to create product")
 	ErrUnableToCreateProductSlug = errors.New("unable to create product slug")
 	ErrProductNotFound           = errors.New("product not found")
+	ErrInvalidPartner            = db.ErrInvalidPartner
 )
 
 type Service struct {
