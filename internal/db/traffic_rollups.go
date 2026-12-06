@@ -138,7 +138,7 @@ func (s *Store) GetTrafficSummary(ctx context.Context, now time.Time) (TrafficSu
 		return TrafficSummary{}, err
 	}
 	err = s.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*)
+		`SELECT COUNT(DISTINCT t.id)
 		 FROM api_tokens t
 		 JOIN users u ON u.id = t.user_id
 		 LEFT JOIN partner_users pu ON pu.user_id = u.id

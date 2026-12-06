@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/kyambuthia/sokomoko/internal/money"
@@ -277,7 +278,7 @@ func TestSalesRevenueExcludesCancelledAndUnrefundedExceptions(t *testing.T) {
 	onlineOrder := func(status string, amount money.Cents) (int, int, int) {
 		orderID := insertTestOrder(t, s, userID, status, "new", "queued", amount)
 		paymentID := insertTestPayment(t, s, orderID, userID, "mpesa", "mpesa", PaymentStatusCaptured, amount)
-		attemptID := insertTestAttempt(t, s, paymentID, "completed", "revenue-reference")
+		attemptID := insertTestAttempt(t, s, paymentID, "completed", fmt.Sprintf("revenue-reference-%d", orderID))
 		return orderID, paymentID, attemptID
 	}
 

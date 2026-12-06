@@ -454,18 +454,20 @@ func (s *Store) updateOrderFulfillment(ctx context.Context, actorID int, actorRo
 				return ErrOrderNotFound
 			}
 		}
-		if !isAllowedPartnerTransition(current.PartnerStatus, partnerStatus) {
+		retriedCompletedDispatch := current.PartnerStatus == "completed" && partnerStatus == "dispatched"
+		if !isAllowedPartnerTransition(current.PartnerStatus, partnerStatus) && !retriedCompletedDispatch {
 			return ErrInvalidPartnerTransition
 		}
 		// Partners control preparation, while courier accounts control the
 		// delivery handoff. Once dispatched, a partner cannot complete or alter
 		// delivery state. Dispatching advances the order to shipped atomically.
-		if current.PartnerStatus == "dispatched" {
+		if current.PartnerStatus == "dispatched" || retriedCompletedDispatch {
 			if partnerStatus != "dispatched" {
 				return ErrInvalidPartnerTransition
 			}
 			// A retried dispatch must not reopen a courier-completed order.
 			nextStatus = current.Status
+			partnerStatus = current.PartnerStatus
 			deliveryStatus = current.DeliveryStatus
 		} else if partnerStatus == "dispatched" {
 			deliveryStatus = "shipped"

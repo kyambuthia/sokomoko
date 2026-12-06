@@ -154,6 +154,10 @@ func TestTrafficSummaryExcludesInactiveUsersAndPartners(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePartner suspended: %v", err)
 	}
+	ok, err := s.SetPartnerStatus(ctx, int(suspendedPartnerID), "suspended")
+	if err != nil || !ok {
+		t.Fatalf("SetPartnerStatus suspended: ok=%v err=%v", ok, err)
+	}
 	suspendedPartnerUser := mustCreatePartnerMember(t, s, int(suspendedPartnerID))
 	if _, err := s.CreateAPIToken(ctx, suspendedPartnerUser, "partner", "smk_cnt4", "smk_count_partner_suspended", "agent", sql.NullTime{}); err != nil {
 		t.Fatalf("CreateAPIToken suspended partner: %v", err)
