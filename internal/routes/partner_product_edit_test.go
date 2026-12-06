@@ -146,6 +146,35 @@ func TestPartnerProductEditAdminRendersPartnerSelectWithCurrentPartner(t *testin
 	}
 }
 
+func TestPartnerProductEditAdminKeepsSuspendedCurrentPartnerSelected(t *testing.T) {
+	partner := &partnerProductEditTestStub{
+		options: partnerProductEditTestOptions(),
+		current: partnersvc.ProductInput{
+			Name: "Desk lamp", Price: "10.00", Stock: "2", PartnerID: "9", PartnerName: "Nine",
+		},
+	}
+	req := partnerProductEditTestRequest(http.MethodGet, domain.RoleAdmin, nil)
+	rec := httptest.NewRecorder()
+
+	PartnerProductEdit(partnerProductEditTestApp(t, partner)).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<option value="9" selected>Nine (suspended)</option>`,
+		`<option value="7">Seven</option>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("edit page missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Count(body, `value="9"`) != 1 {
+		t.Fatalf("suspended partner rendered more than once:\n%s", body)
+	}
+}
+
 func TestPartnerProductEditAdminReassignsProduct(t *testing.T) {
 	partner := &partnerProductEditTestStub{
 		options: partnerProductEditTestOptions(),

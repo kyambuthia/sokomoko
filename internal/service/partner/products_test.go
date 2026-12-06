@@ -19,6 +19,7 @@ type productEditStoreFake struct {
 	listPartnersErr error
 	updateErr       error
 	updateCalls     []db.Product
+	createCalls     []db.Product
 	lastCtx         context.Context
 }
 
@@ -36,6 +37,19 @@ func (s *productEditStoreFake) PartnerIDForUser(_ context.Context, userID int) (
 
 func (s *productEditStoreFake) ListPartners(context.Context) ([]db.Partner, error) {
 	return s.partners, s.listPartnersErr
+}
+
+func (s *productEditStoreFake) GetStoreSettings(context.Context) (*db.StoreSettings, error) {
+	return &db.StoreSettings{StoreName: "Test Store", StoreSlug: "test-store"}, nil
+}
+
+func (s *productEditStoreFake) GetCommerceSettings(context.Context) (db.CommerceSettings, error) {
+	return db.CommerceSettings{Currency: "USD"}, nil
+}
+
+func (s *productEditStoreFake) CreateProductForActor(_ context.Context, product db.Product, _ int, _ string) (int64, error) {
+	s.createCalls = append(s.createCalls, product)
+	return 99, nil
 }
 
 func (s *productEditStoreFake) UpdateProductForActor(ctx context.Context, product db.Product, _ int, _ string) error {
@@ -269,5 +283,104 @@ func TestUpdateProductForActor_MapsDatabaseInvalidPartner(t *testing.T) {
 	err := svc.UpdateProductForActor(t.Context(), &Actor{ID: 11, Role: domain.RoleAdmin}, "42", productEditInput("8"))
 	if !errors.Is(err, ErrInvalidPartner) {
 		t.Fatalf("err = %v, want ErrInvalidPartner", err)
+	}
+}
+
+func TestCreateProductForActor_AdminValidatesPartner(t *testing.T) {
+	input := CreateProductInput{Name: "New product", Price: "10.00", Stock: "1"}
+
+	for _, tc := range []struct {
+		name      string
+		partnerID string
+		wantID    int64
+		wantErr   error
+	}{
+		{name: "active partner", partnerID: "8", wantID: 8},
+		{name: "marketplace", partnerID: "", wantID: 0},
+		{name: "suspended partner", partnerID: "9", wantErr: ErrInvalidPartner},
+		{name: "missing partner", partnerID: "99", wantErr: ErrInvalidPartner},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := productEditFake(0)
+			svc := newWithStore(fake)
+			input.PartnerID = tc.partnerID
+
+			err := svc.CreateProductForActor(t.Context(), &Actor{ID: 11, Role: domain.RoleAdmin}, input)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tc.wantErr)
+				}
+				if len(fake.createCalls) != 0 {
+					t.Fatalf("invalid partner reached store: %+v", fake.createCalls)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("create: %v", err)
+			}
+			if len(fake.createCalls) != 1 {
+				t.Fatalf("create calls = %d, want 1", len(fake.createCalls))
+			}
+			got := fake.createCalls[0].PartnerID
+			if tc.wantID == 0 {
+				if got.Valid {
+					t.Fatalf("partner = %+v, want marketplace", got)
+				}
+			} else if !got.Valid || got.Int64 != tc.wantID {
+				t.Fatalf("partner = %+v, want %d", got, tc.wantID)
+			}
+		})
+	}
+}
+
+func TestUpdateProductForActor_KeepsCurrentSuspendedPartner(t *testing.T) {
+	fake := productEditFake(9)
+	svc := newWithStore(fake)
+	actor := &Actor{ID: 11, Role: domain.RoleAdmin}
+
+	if err := svc.UpdateProductForActor(t.Context(), actor, "42", productEditInput("9")); err != nil {
+		t.Fatalf("keep suspended partner: %v", err)
+	}
+	updated := lastProductUpdate(t, fake)
+	if !updated.PartnerID.Valid || updated.PartnerID.Int64 != 9 {
+		t.Fatalf("partner = %+v, want preserved 9", updated.PartnerID)
+	}
+	if audit := productAuditEntry(t, fake.lastCtx); strings.Contains(audit.Details, "partner=") {
+		t.Fatalf("unchanged suspended partner recorded a partner change: %q", audit.Details)
+	}
+
+	input := productEditInput("8")
+	if err := svc.UpdateProductForActor(t.Context(), actor, "42", input); err != nil {
+		t.Fatalf("reassign to active partner: %v", err)
+	}
+	if len(fake.updateCalls) != 2 {
+		t.Fatalf("store update calls = %d, want 2", len(fake.updateCalls))
+	}
+	updated = fake.updateCalls[1]
+	if !updated.PartnerID.Valid || updated.PartnerID.Int64 != 8 {
+		t.Fatalf("partner = %+v, want active 8", updated.PartnerID)
+	}
+
+	fake = productEditFake(9)
+	svc = newWithStore(fake)
+	if err := svc.UpdateProductForActor(t.Context(), actor, "42", productEditInput("")); err != nil {
+		t.Fatalf("move suspended product to marketplace: %v", err)
+	}
+	updated = lastProductUpdate(t, fake)
+	if updated.PartnerID.Valid {
+		t.Fatalf("partner = %+v, want marketplace", updated.PartnerID)
+	}
+}
+
+func TestProductForEdit_IncludesPartnerName(t *testing.T) {
+	fake := productEditFake(9)
+	svc := newWithStore(fake)
+
+	_, input, err := svc.ProductForEdit(t.Context(), &Actor{ID: 11, Role: domain.RoleStaff}, "42")
+	if err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if input.PartnerID != "9" || input.PartnerName != "Partner" {
+		t.Fatalf("partner input = %q/%q, want 9/Partner", input.PartnerID, input.PartnerName)
 	}
 }

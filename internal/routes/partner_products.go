@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
@@ -39,6 +40,7 @@ type PartnerProductNewData struct {
 	CSRFToken      string
 	EditID         int // set when the form edits an existing product
 	GalleryImages  []db.ProductImage
+	GalleryCount   int  // total images including the primary image
 	CanRemoveImage bool // current primary image is a stored upload
 	RemoveImage    bool // redisplay the explicit remove checkbox after a rejected save
 	CanRemoveVideo bool // current product video is stored
@@ -206,7 +208,14 @@ func PartnerProductEdit(a *app.App) http.HandlerFunc {
 		data.EditID = id
 		data.Partners = view.Partners
 		data.StoreName = view.Settings.StoreName
+		data.GalleryCount = len(gallery)
 		data.GalleryImages = gallery
+		if len(data.GalleryImages) > 0 && data.GalleryImages[0].DisplayOrder == 0 {
+			data.GalleryImages = data.GalleryImages[1:]
+		}
+		if data.Role != "partner" {
+			data.Partners = partnersWithCurrentSuspended(data.Partners, current)
+		}
 		imageURL := ui.ProductImageURL(current.ImageURL, current.Name, current.Name, "")
 		data.CanRemoveImage = strings.HasPrefix(current.ImageURL, "/media/product-images/")
 		data.CanRemoveVideo = current.VideoURL != ""
@@ -328,4 +337,27 @@ func partnerProductValidationMessage(err error) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// partnersWithCurrentSuspended keeps a suspended current owner selectable so
+// saving unrelated edits does not silently move the product to Marketplace.
+func partnersWithCurrentSuspended(partners []partnersvc.PartnerOption, current partnersvc.ProductInput) []partnersvc.PartnerOption {
+	raw := strings.TrimSpace(current.PartnerID)
+	if raw == "" || strings.TrimSpace(current.PartnerName) == "" {
+		return partners
+	}
+	id, err := strconv.Atoi(raw)
+	if err != nil || id <= 0 {
+		return partners
+	}
+	for _, partner := range partners {
+		if partner.ID == id {
+			return partners
+		}
+	}
+	return append(partners, partnersvc.PartnerOption{
+		ID:     id,
+		Name:   strings.TrimSpace(current.PartnerName),
+		Status: "suspended",
+	})
 }

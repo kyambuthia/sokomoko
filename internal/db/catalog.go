@@ -225,10 +225,11 @@ func (s *Store) getProduct(ctx context.Context, predicate string, arg any) (*Pro
 // UpdateProduct updates catalog fields and sets the available quantity in the
 // default warehouse to product.StockQuantity, keeping reserved and allocated
 // stock untouched. Image rows change only when product.Images carries new
-// upload bytes, or when RemoveUploadedImages is set. New bytes replace prior
-// blob-backed images. RemoveUploadedImages deletes blob-backed images and
-// leaves URL-only images in place. Either image change commits with the rest
-// of the update.
+// upload bytes, or when RemoveUploadedImages is set. New bytes replace only a
+// blob-backed primary image at position 0 and become the new primary; gallery
+// images, including URL-only bundled images, stay in order behind it.
+// RemoveUploadedImages removes only that primary upload and compacts the rest.
+// Either image change commits with the rest of the update.
 func (s *Store) UpdateProduct(ctx context.Context, product Product) error {
 	return s.updateProduct(ctx, product, 0, "")
 }
@@ -251,7 +252,9 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 		return err
 	}
 
-	return s.withTx(ctx, func(tx *sql.Tx) error {
+	var blobKeys []string
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		blobKeys = nil
 		partnerID, isPartner := 0, false
 		if actorID > 0 {
 			var err error
@@ -281,6 +284,17 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 			updateQuery += ` WHERE id = $6 AND deleted_at IS NULL AND partner_id = $7`
 			updateArgs = append(updateArgs, product.ID, partnerID)
 		} else {
+			var currentPartnerID sql.NullInt64
+			err := tx.QueryRowContext(ctx,
+				"SELECT partner_id FROM products WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+				product.ID,
+			).Scan(&currentPartnerID)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrProductNotFound
+			}
+			if err != nil {
+				return err
+			}
 			if product.PartnerID.Valid {
 				var status string
 				err := tx.QueryRowContext(ctx,
@@ -293,7 +307,8 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 				if err != nil {
 					return err
 				}
-				if status != "active" {
+				unchanged := currentPartnerID.Valid && currentPartnerID.Int64 == product.PartnerID.Int64
+				if status != "active" && !unchanged {
 					return ErrInvalidPartner
 				}
 			}
@@ -313,7 +328,12 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 		}
 
 		if hasUploadedProductImage(product.Images) {
-			if err := s.deleteUploadedProductImagesTx(ctx, tx, product.ID); err != nil {
+			keys, err := s.deletePrimaryUploadedProductImageTx(ctx, tx, product.ID)
+			if err != nil {
+				return err
+			}
+			blobKeys = append(blobKeys, keys...)
+			if err := compactProductImagePositionsTx(ctx, tx, product.ID); err != nil {
 				return err
 			}
 			newImageCount := 0
@@ -322,22 +342,31 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 					newImageCount++
 				}
 			}
-			if _, err := tx.ExecContext(ctx,
-				"UPDATE product_images SET position = position + $1 WHERE product_id = $2",
-				newImageCount, product.ID,
-			); err != nil {
-				return err
-			}
-			for i, image := range product.Images {
-				if len(image.Data) == 0 {
-					continue
-				}
-				if err := s.insertProductImageTx(ctx, tx, int64(product.ID), image, i); err != nil {
+			if newImageCount > 0 {
+				if _, err := tx.ExecContext(ctx,
+					"UPDATE product_images SET position = position + $1 WHERE product_id = $2",
+					newImageCount, product.ID,
+				); err != nil {
 					return err
 				}
 			}
+			position := 0
+			for _, image := range product.Images {
+				if len(image.Data) == 0 {
+					continue
+				}
+				if err := s.insertProductImageTx(ctx, tx, int64(product.ID), image, position); err != nil {
+					return err
+				}
+				position++
+			}
 		} else if product.RemoveUploadedImages {
-			if err := s.deleteUploadedProductImagesTx(ctx, tx, product.ID); err != nil {
+			keys, err := s.deletePrimaryUploadedProductImageTx(ctx, tx, product.ID)
+			if err != nil {
+				return err
+			}
+			blobKeys = append(blobKeys, keys...)
+			if err := compactProductImagePositionsTx(ctx, tx, product.ID); err != nil {
 				return err
 			}
 		}
@@ -347,9 +376,11 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 				return err
 			}
 		} else if product.RemoveUploadedVideo {
-			if err := s.deleteProductVideoTx(ctx, tx, product.ID); err != nil {
+			keys, err := s.deleteProductVideoTx(ctx, tx, product.ID)
+			if err != nil {
 				return err
 			}
+			blobKeys = append(blobKeys, keys...)
 		}
 
 		warehouseID, err := defaultWarehouseID(ctx, tx)
@@ -375,6 +406,11 @@ func (s *Store) updateProduct(ctx context.Context, product Product, actorID int,
 		}
 		return recordStockMovement(ctx, tx, product.ID, warehouseID, stockMovementAdjustment, delta, "product update")
 	})
+	if err != nil {
+		return err
+	}
+	s.deleteProductMediaBlobs(ctx, blobKeys)
+	return nil
 }
 
 // DeleteProduct soft-deletes a product for trusted internal callers.
@@ -395,7 +431,9 @@ func (s *Store) deleteProduct(ctx context.Context, id, actorID int, actorRole st
 	ctx, cancel := s.queryContext(ctx)
 	defer cancel()
 
-	return s.withTx(ctx, func(tx *sql.Tx) error {
+	var blobKeys []string
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		blobKeys = nil
 		partnerID, isPartner := 0, false
 		if actorID > 0 {
 			var err error
@@ -460,14 +498,26 @@ func (s *Store) deleteProduct(ctx context.Context, id, actorID int, actorRole st
 				return err
 			}
 		}
-		if err := s.deleteUploadedProductImagesTx(ctx, tx, id); err != nil {
+		imageKeys, err := s.deleteUploadedProductImagesTx(ctx, tx, id)
+		if err != nil {
 			return err
 		}
+		blobKeys = append(blobKeys, imageKeys...)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM product_images WHERE product_id = $1`, id); err != nil {
 			return err
 		}
-		return s.deleteProductVideoTx(ctx, tx, id)
+		videoKeys, err := s.deleteProductVideoTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		blobKeys = append(blobKeys, videoKeys...)
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.deleteProductMediaBlobs(ctx, blobKeys)
+	return nil
 }
 
 // Product sort orders accepted by ProductFilter.Sort.

@@ -46,7 +46,7 @@
         <label class="label" for="partner_id">Partner</label>
         <select class="select" id="partner_id" name="partner_id">
           <option value="">Marketplace</option>
-          {{ range .Partners }}<option value="{{ .ID }}"{{ if eq (printf "%d" .ID) $.Form.PartnerID }} selected{{ end }}>{{ .Name }}</option>{{ end }}
+          {{ range .Partners }}<option value="{{ .ID }}"{{ if eq (printf "%d" .ID) $.Form.PartnerID }} selected{{ end }}>{{ .Name }}{{ if and .Status (ne .Status "active") }} (suspended){{ end }}</option>{{ end }}
         </select>
       </div>
       {{ end }}
@@ -135,7 +135,7 @@
     {{ else }}
     <p class="small muted">No gallery images yet.</p>
     {{ end }}
-    {{ if lt (len .GalleryImages) 6 }}
+    {{ if lt .GalleryCount 6 }}
     <form action="/products/{{ .EditID }}/images" method="POST" enctype="multipart/form-data" class="form" data-submit-once>
       <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
       <div class="field">

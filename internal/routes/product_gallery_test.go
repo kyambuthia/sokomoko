@@ -233,7 +233,7 @@ func TestPartnerProductImageReorder(t *testing.T) {
 		form      url.Values
 		wantOrder []int
 	}{
-		{name: "move up", form: url.Values{"image_id": {"22"}, "direction": {"up"}}, wantOrder: []int{22, 11, 33}},
+		{name: "move up", form: url.Values{"image_id": {"33"}, "direction": {"up"}}, wantOrder: []int{11, 33, 22}},
 		{name: "move down", form: url.Values{"image_id": {"22"}, "direction": {"down"}}, wantOrder: []int{11, 33, 22}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -276,41 +276,89 @@ func TestPartnerProductImageReorder(t *testing.T) {
 		})
 	}
 
-	t.Run("explicit order", func(t *testing.T) {
-		var gotOrder []int
-		partner := &productGalleryPartnerStub{
-			listFn: func(context.Context, *partnersvc.Actor, int) ([]db.ProductImage, error) {
-				t.Fatal("explicit order should not reload the gallery")
-				return nil, nil
-			},
-			reorderFn: func(_ context.Context, _ *partnersvc.Actor, _ int, ids []int) error {
-				gotOrder = append([]int(nil), ids...)
-				return nil
-			},
-		}
-		form := url.Values{"order": {"33, 11,22"}}
-		req := productGalleryTestUser(httptest.NewRequest(http.MethodPost, "/products/42/images/reorder", strings.NewReader(form.Encode())), domain.RolePartner)
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.SetPathValue("id", "42")
-		rec := httptest.NewRecorder()
-		PartnerProductImageReorder(&app.App{Partner: partner}).ServeHTTP(rec, req)
-
-		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/products/42/edit" {
-			t.Fatalf("redirect = %d %q; want 302 /products/42/edit", rec.Code, rec.Header().Get("Location"))
-		}
-		want := []int{33, 11, 22}
-		if len(gotOrder) != len(want) {
-			t.Fatalf("reorder = %v; want %v", gotOrder, want)
-		}
-		for i := range want {
-			if gotOrder[i] != want[i] {
-				t.Fatalf("reorder = %v; want %v", gotOrder, want)
+	for _, tc := range []struct {
+		name       string
+		form       url.Values
+		wantOrder  []int
+		wantFlash  string
+		wantReject bool
+	}{
+		{
+			name:      "explicit full order keeps primary first",
+			form:      url.Values{"order": {"11, 33,22"}},
+			wantOrder: []int{11, 33, 22},
+		},
+		{
+			name:      "explicit gallery order anchors primary",
+			form:      url.Values{"order": {"33, 22"}},
+			wantOrder: []int{11, 33, 22},
+		},
+		{
+			name:       "explicit order cannot move primary later",
+			form:       url.Values{"order": {"33, 11, 22"}},
+			wantReject: true,
+			wantFlash:  productPrimaryImageAnchoredMessage,
+		},
+		{
+			name:       "move up cannot displace primary",
+			form:       url.Values{"image_id": {"22"}, "direction": {"up"}},
+			wantReject: true,
+			wantFlash:  productPrimaryImageAnchoredMessage,
+		},
+		{
+			name:       "move down cannot displace primary",
+			form:       url.Values{"image_id": {"11"}, "direction": {"down"}},
+			wantReject: true,
+			wantFlash:  productPrimaryImageAnchoredMessage,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotOrder []int
+			partner := &productGalleryPartnerStub{
+				listFn: func(context.Context, *partnersvc.Actor, int) ([]db.ProductImage, error) {
+					return images, nil
+				},
+				reorderFn: func(_ context.Context, _ *partnersvc.Actor, _ int, ids []int) error {
+					gotOrder = append([]int(nil), ids...)
+					return nil
+				},
 			}
-		}
-		if partner.listCalls != 0 {
-			t.Fatalf("ListProductImages calls = %d; want 0", partner.listCalls)
-		}
-	})
+			req := productGalleryTestUser(httptest.NewRequest(http.MethodPost, "/products/42/images/reorder", strings.NewReader(tc.form.Encode())), domain.RolePartner)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.SetPathValue("id", "42")
+			rec := httptest.NewRecorder()
+			PartnerProductImageReorder(&app.App{Partner: partner}).ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/products/42/edit" {
+				t.Fatalf("redirect = %d %q; want 302 /products/42/edit", rec.Code, rec.Header().Get("Location"))
+			}
+			flash := decodeFlash(t, rec)
+			if tc.wantReject {
+				if flash.Kind != "danger" || !strings.Contains(flash.Message, tc.wantFlash) {
+					t.Fatalf("flash = %+v; want danger %q", flash, tc.wantFlash)
+				}
+				if partner.reorderCalls != 0 {
+					t.Fatalf("reorder calls = %d; want 0", partner.reorderCalls)
+				}
+				return
+			}
+			if flash.Kind != "success" || !strings.Contains(flash.Message, "order updated") {
+				t.Fatalf("flash = %+v; want success order updated", flash)
+			}
+			if len(gotOrder) != len(tc.wantOrder) {
+				t.Fatalf("reorder = %v; want %v", gotOrder, tc.wantOrder)
+			}
+			for i := range tc.wantOrder {
+				if gotOrder[i] != tc.wantOrder[i] {
+					t.Fatalf("reorder = %v; want %v", gotOrder, tc.wantOrder)
+				}
+			}
+			if partner.listCalls != 1 {
+				t.Fatalf("ListProductImages calls = %d; want 1", partner.listCalls)
+			}
+		})
+	}
+
 }
 
 func TestPartnerProductImageDelete(t *testing.T) {
@@ -400,11 +448,10 @@ func TestPartnerProductEditRendersGalleryControls(t *testing.T) {
 	for _, want := range []string{
 		"Product image gallery",
 		`src="/media/product-images/11"`,
-		`alt="Front view"`,
 		`src="/media/product-images/22"`,
 		`alt="Side view"`,
 		`action="/products/42/images/reorder"`,
-		`action="/products/42/images/11/delete"`,
+		`action="/products/42/images/22/delete"`,
 		`action="/products/42/images"`,
 		`enctype="multipart/form-data"`,
 		`for="gallery-image"`,
@@ -418,6 +465,9 @@ func TestPartnerProductEditRendersGalleryControls(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("partner product edit missing %q:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, `action="/products/42/images/11/delete"`) {
+		t.Fatalf("primary image is still in the sortable gallery list:\n%s", body)
 	}
 }
 

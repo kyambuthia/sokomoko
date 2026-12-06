@@ -182,3 +182,64 @@ func TestCreateProduct_MissingPartnerIsInvalidPartner(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidPartner", err)
 	}
 }
+
+func TestUpdateProduct_KeepsCurrentSuspendedPartner(t *testing.T) {
+	s := newTestStore(t)
+	suspendedID, _ := mustCreatePartnerNamed(t, s, "suspended")
+	activeID, _ := mustCreatePartnerNamed(t, s, "active")
+	admin := mustCreateUser(t, s, RoleAdmin)
+	staff := mustCreateUser(t, s, RoleStaff)
+	productID := mustCreatePartnerProduct(t, s, suspendedID)
+
+	for _, actor := range []struct {
+		id   int
+		role string
+	}{
+		{admin, RoleAdmin},
+		{staff, RoleStaff},
+	} {
+		product, _ := s.GetProductByID(t.Context(), productID)
+		product.Name = "Edited while suspended " + actor.role
+		product.Price = 1500
+		if err := s.UpdateProductForActor(t.Context(), *product, actor.id, actor.role); err != nil {
+			t.Fatalf("%s update suspended product: %v", actor.role, err)
+		}
+		updated, _ := s.GetProductByID(t.Context(), productID)
+		if updated.Name != product.Name || updated.Price != 1500 ||
+			!updated.PartnerID.Valid || int(updated.PartnerID.Int64) != suspendedID {
+			t.Fatalf("%s updated product = %+v partner=%+v", actor.role, updated, updated.PartnerID)
+		}
+	}
+
+	product, _ := s.GetProductByID(t.Context(), productID)
+	product.PartnerID = sql.NullInt64{Int64: int64(activeID), Valid: true}
+	if err := s.UpdateProductForActor(t.Context(), *product, admin, RoleAdmin); err != nil {
+		t.Fatalf("move suspended product to active partner: %v", err)
+	}
+	product, _ = s.GetProductByID(t.Context(), productID)
+	if !product.PartnerID.Valid || int(product.PartnerID.Int64) != activeID {
+		t.Fatalf("partner after active reassignment = %+v, want %d", product.PartnerID, activeID)
+	}
+	product.PartnerID = sql.NullInt64{}
+	if err := s.UpdateProductForActor(t.Context(), *product, admin, RoleAdmin); err != nil {
+		t.Fatalf("clear partner to marketplace: %v", err)
+	}
+}
+
+func TestUpdateProduct_RejectsSwitchToDifferentSuspendedPartner(t *testing.T) {
+	s := newTestStore(t)
+	activeID, _ := mustCreatePartnerNamed(t, s, "active")
+	suspendedID, _ := mustCreatePartnerNamed(t, s, "suspended")
+	admin := mustCreateUser(t, s, RoleAdmin)
+	productID := mustCreatePartnerProduct(t, s, activeID)
+
+	product, _ := s.GetProductByID(t.Context(), productID)
+	product.PartnerID = sql.NullInt64{Int64: int64(suspendedID), Valid: true}
+	if err := s.UpdateProductForActor(t.Context(), *product, admin, RoleAdmin); !errors.Is(err, ErrInvalidPartner) {
+		t.Fatalf("err = %v, want ErrInvalidPartner", err)
+	}
+	unchanged, _ := s.GetProductByID(t.Context(), productID)
+	if !unchanged.PartnerID.Valid || int(unchanged.PartnerID.Int64) != activeID {
+		t.Fatalf("partner changed on rejected update = %+v, want %d", unchanged.PartnerID, activeID)
+	}
+}
