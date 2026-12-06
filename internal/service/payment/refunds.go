@@ -89,8 +89,8 @@ func (s *Service) RequestRefund(ctx context.Context, actor *Actor, id int, manua
 
 // requestMpesaReversal claims the exception before calling Daraja so
 // concurrent admins cannot send duplicate reversals. A missing or different
-// amount, or any provider error, moves the row to review for manual
-// reconciliation.
+// amount returns the row to the manual queue; other provider errors move it to
+// review for manual reconciliation.
 func (s *Service) requestMpesaReversal(ctx context.Context, actor *Actor, e *db.PaymentException, manualReference string) (*db.PaymentException, error) {
 	manualReference = strings.TrimSpace(manualReference)
 	if manualReference == "" {
@@ -120,8 +120,12 @@ func (s *Service) requestMpesaReversal(ctx context.Context, actor *Actor, e *db.
 	ctx = context.WithoutCancel(ctx)
 	result, err := refunder.CreateRefund(ctx, config, manualReference, e.Amount, e.Currency)
 	if err != nil {
-		if markErr := s.store.SetPaymentExceptionStatus(ctx, e.ID, "review", "", "M-Pesa reversal outcome unknown; reconcile in Daraja before retrying."); markErr != nil {
-			slog.Error("mark M-Pesa reversal for review", "exception_id", e.ID, "error", markErr)
+		nextStatus, detail := "review", "M-Pesa reversal outcome unknown; reconcile in Daraja before retrying."
+		if errors.Is(err, payments.ErrReversalAmountMismatch) {
+			nextStatus, detail = "open", err.Error()
+		}
+		if markErr := s.store.SetPaymentExceptionStatus(ctx, e.ID, nextStatus, "", detail); markErr != nil {
+			slog.Error("update M-Pesa reversal exception", "exception_id", e.ID, "status", nextStatus, "error", markErr)
 		}
 		slog.Error("M-Pesa reversal requires reconciliation", "exception_id", e.ID, "error", err)
 		return nil, err
