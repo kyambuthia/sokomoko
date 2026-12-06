@@ -52,6 +52,13 @@ session, otherwise redirect to `/login?next=...`), or a list of roles.
 | `/account/service-bookings` | GET, HEAD | user | `AccountServiceBookings` | Complete appointment history, 20 per page (`?page=`) |
 | `/account/orders/<id>/cancel` | POST | signed in | `AccountOrderCancel` | Own order, while `pending`, partner status `new`, and unpaid |
 | `/account/bookings/<id>/cancel` | POST | user | `AccountBookingCancel` | Cancels the user's own future requested or confirmed service appointment |
+| `/account/email/verify` | POST | signed in | `AccountEmailVerify` | Creates a 24-hour verification token for the current or requested address; the raw token is emailed or shown only in development |
+| `/account/email/confirm` | GET, HEAD | signed in | `AccountEmailConfirm` | Renders a prefilled token form without consuming the token |
+| `/account/email/confirm` | POST | signed in | `AccountEmailConfirm` | CSRF protected; consumes `token` for the signed-in account and verifies the address |
+| `/account/mfa/setup` | POST | signed in | `AccountMFASetup` | Starts TOTP enrolment and shows the pending secret and provisioning URI |
+| `/account/mfa/confirm` | POST | signed in | `AccountMFAConfirm` | Confirms `code`, enables TOTP, and shows recovery codes once |
+| `/account/mfa/disable` | POST | signed in | `AccountMFADisable` | Requires `current_password`; auth-abuse throttled and returns `429` after repeated failures |
+| `/account/mfa/recovery-codes` | POST | signed in | `AccountMFARecoveryCodes` | Requires `current_password`; auth-abuse throttled and returns `429` after repeated failures |
 | `/account/password` | GET, POST | signed in | `auth.PasswordChange` | Needs the current password; revokes every session and issues a new one |
 | `/account/saved/<id>` | POST | signed in | `AccountSavedProduct` | Save a public product to the customer's wishlist (CSRF protected; disabled in demo mode) |
 | `/account/saved/<id>/remove` | POST | signed in | `AccountSavedProductRemove` | Remove a product from the customer's wishlist (CSRF protected; disabled in demo mode) |
@@ -261,8 +268,8 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `POST /me/email/confirm` | signed in | Consume `{token}` only when it belongs to the signed-in account, apply the verified address, and return `{verified_email}`; unknown, expired, already-consumed, or another account's tokens return `400 invalid_token` |
 | `POST /me/mfa/totp/setup` | signed in | Create a pending TOTP secret and return `{secret, otpauth_uri}` |
 | `POST /me/mfa/totp/confirm` | signed in | Confirm `{code}`, enable TOTP, and return `{totp_enabled: true, recovery_codes}` once |
-| `POST /me/mfa/totp/disable` | signed in | Require `{current_password}`, remove the TOTP secret and recovery codes, and return `{totp_enabled: false}`; a wrong password returns `401 invalid_password` |
-| `POST /me/mfa/totp/recovery-codes` | signed in | Require `{current_password}` and replace the recovery codes, returning `{recovery_codes}` once; a wrong password returns `401 invalid_password` and disabled TOTP returns `409 totp_not_enabled` |
+| `POST /me/mfa/totp/disable` | signed in | Require `{current_password}`, remove the TOTP secret and recovery codes, and return `{totp_enabled: false}`; a wrong password returns `401 invalid_password`, and repeated password failures are auth-abuse throttled with `429 rate_limited` |
+| `POST /me/mfa/totp/recovery-codes` | signed in | Require `{current_password}` and replace the recovery codes, returning `{recovery_codes}` once; a wrong password returns `401 invalid_password`, disabled TOTP returns `409 totp_not_enabled`, and repeated password failures are auth-abuse throttled with `429 rate_limited` |
 | `GET /cart` | signed in | Cart lines and subtotal |
 | `POST /cart/items` | signed in | Add `{product_id, quantity}` |
 | `PATCH /cart/items/<product_id>` | signed in | Set `{quantity}` |
@@ -283,7 +290,7 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /admin/orders/export.csv` | admin, staff | Download orders as `text/csv` using the same `q`, `status`, `payment`, and `delivery` filters; formula-safe cells; up to 5,000 orders |
 | `PATCH /admin/orders/<id>` | admin | Set `{status, partner_status, delivery_status, delivery_notice}` |
 | `GET /admin/reports` | admin, staff | Sales report and `traffic` summary (`active_api_tokens`, `last_24h`, `last_7d` by `client_kind` and `surface`) |
-| `GET /admin/team` | admin | Team members: `{items, page, limit, total}`; `q` searches username or email |
+| `GET /admin/team` | admin | Team members: `{items, page, limit, total}`, with an `active` boolean on each item; `q` searches username or email and optional `status=active\|deactivated` filters by account state |
 | `DELETE /admin/team/<id>` | admin | Deactivate a user |
 | `GET /admin/audit` | admin | Audit log |
 | `GET /admin/categories` | admin, staff | Categories with product counts |

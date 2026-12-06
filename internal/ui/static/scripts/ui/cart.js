@@ -38,8 +38,9 @@ export class UICartBadge extends HTMLElement {
 }
 
 // <ui-add-to-cart><form action="/cart/add">…</form></ui-add-to-cart>
-// Adds without leaving the page. Falls back to the normal form post when the
-// visitor is signed out or the API fails unexpectedly.
+// Adds without leaving the page. Redirects a signed-out visitor to sign in,
+// reports expected validation errors, and falls back to the normal form post
+// when the API fails unexpectedly.
 export class UIAddToCart extends HTMLElement {
   connectedCallback() {
     this.form = this.querySelector("form");
@@ -58,11 +59,15 @@ export class UIAddToCart extends HTMLElement {
       });
       toast("Added to cart", "success");
     } catch (error) {
-      if (error.status === 401) {
+      if (error?.status === 401) {
         loginRedirect();
         return;
       }
-      toast(error.message, "error");
+      if (error?.status >= 400 && error.status < 500) {
+        toast(error.message, "error");
+        return;
+      }
+      this.form?.submit?.();
     } finally {
       busy(button, false);
     }
