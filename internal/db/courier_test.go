@@ -137,7 +137,10 @@ func TestCourierWorkloadExcludesTerminalJobsAndInactiveAccounts(t *testing.T) {
 	s := newTestStore(t)
 	buyer, admin, rider := mustCreateUser(t, s, RoleUser), mustCreateUser(t, s, RoleAdmin), mustCreateUser(t, s, RoleCourier)
 	product := mustCreateProduct(t, s, 100, 5)
-	for _, terminal := range []struct{ order, partner string }{{"cancelled", "cancelled"}, {"delivered", "completed"}} {
+	for _, terminal := range []struct{ order, partner, delivery string }{
+		{"cancelled", "cancelled", "queued"},
+		{"delivered", "completed", "delivered"},
+	} {
 		chatMust(t, s.AddToCart(t.Context(), buyer, product, 1))
 		id, err := s.PlaceOrderFromCart(t.Context(), buyer, "fixture destination")
 		chatMust(t, err)
@@ -146,7 +149,7 @@ func TestCourierWorkloadExcludesTerminalJobsAndInactiveAccounts(t *testing.T) {
 		}
 		chatMust(t, s.AssignCourierToOrder(t.Context(), int(id), rider, admin))
 		assertCourierWorkload(t, s, rider, 1, 0)
-		chatMust(t, s.UpdateOrderByAdmin(t.Context(), int(id), terminal.order, terminal.partner, "queued", ""))
+		chatMust(t, s.UpdateOrderByAdmin(t.Context(), int(id), terminal.order, terminal.partner, terminal.delivery, ""))
 		assertCourierWorkload(t, s, rider, 0, 0)
 	}
 	_, err := s.DB.Exec(`UPDATE users SET deleted_at=now() WHERE id=$1`, rider)

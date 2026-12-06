@@ -507,6 +507,9 @@ func (s *Store) updateOrderByAdmin(ctx context.Context, actorID, orderID int, st
 				return err
 			}
 		}
+		if !validAdminOrderState(current, status, partnerStatus, deliveryStatus) {
+			return ErrInvalidOrderState
+		}
 		nextInventory := inventoryStateFor(status, partnerStatus)
 		if current.InventoryState == "released" && nextInventory != "released" {
 			return ErrInvalidOrderState
@@ -527,6 +530,37 @@ func (s *Store) updateOrderByAdmin(ctx context.Context, actorID, orderID int, st
 	})
 }
 
+// validAdminOrderState rejects status combinations that cannot describe the
+// same order. Administrative completion may advance delivery without changing
+// an already-shipped order status, and cancelling a shipped order may retain
+// its delivery history. Those are the only cross-axis exceptions.
+func validAdminOrderState(current *lockedOrder, status, partnerStatus, deliveryStatus string) bool {
+	if status == OrderStatusCancelled {
+		if partnerStatus == "completed" || deliveryStatus == "delivered" {
+			return false
+		}
+	}
+	if partnerStatus == "cancelled" && status != OrderStatusCancelled {
+		return false
+	}
+	if deliveryStatus == "delivered" && status != OrderStatusDelivered {
+		if status != OrderStatusShipped || current.Status != OrderStatusShipped {
+			return false
+		}
+	}
+	if status == OrderStatusDelivered && (partnerStatus == "cancelled" || deliveryStatus == "queued") {
+		return false
+	}
+	if (deliveryStatus == "shipped" || deliveryStatus == "delivered") &&
+		(status == OrderStatusPending || status == OrderStatusCancelled) {
+		if status != OrderStatusCancelled || current.Status != OrderStatusShipped ||
+			deliveryStatus != current.DeliveryStatus {
+			return false
+		}
+	}
+	return true
+}
+
 func writeOrderStateTx(ctx context.Context, tx *sql.Tx, orderID int, current *lockedOrder, status, partnerStatus, deliveryStatus, notice string) error {
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE orders
@@ -536,7 +570,41 @@ func writeOrderStateTx(ctx context.Context, tx *sql.Tx, orderID int, current *lo
 	); err != nil {
 		return err
 	}
+	if status == OrderStatusCancelled && current.Status != OrderStatusCancelled {
+		if err := openCancelledOrderExceptionTx(ctx, tx, orderID); err != nil {
+			return err
+		}
+	}
 	return applyOrderInventoryTransition(ctx, tx, orderID, current.InventoryState, inventoryStateFor(status, partnerStatus))
+}
+
+// openCancelledOrderExceptionTx queues one captured online charge for refund
+// when its order is cancelled. The completed attempt is preferred so a retry
+// that failed after the successful charge cannot hide the original reference.
+func openCancelledOrderExceptionTx(ctx context.Context, tx *sql.Tx, orderID int) error {
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO payment_exceptions
+		    (payment_id, attempt_id, reason, affects_payment, provider, currency, amount_cents, request_reference)
+		 SELECT p.id, a.id, 'cancelled_order', TRUE, p.provider, p.currency, p.amount_cents, a.request_reference
+		 FROM payments p
+		 JOIN LATERAL (
+		     SELECT a.id, a.request_reference
+		     FROM payment_attempts a
+		     WHERE a.payment_id = p.id
+		     ORDER BY (a.status = 'completed') DESC, a.id DESC
+		     LIMIT 1
+		 ) a ON TRUE
+		 WHERE p.order_id = $1
+		   AND p.method <> 'cash_on_delivery'
+		   AND p.status = 'captured'
+		   AND NOT EXISTS (
+		       SELECT 1 FROM payment_exceptions e
+		       WHERE e.attempt_id = a.id AND e.status <> 'refunded'
+		   )
+		 ORDER BY p.id DESC
+		 LIMIT 1
+		 ON CONFLICT (attempt_id) DO NOTHING`, orderID)
+	return err
 }
 
 func (s *Store) GetPartnerOrderSummary(ctx context.Context) (PartnerOrderSummary, error) {
@@ -559,10 +627,18 @@ func (s *Store) GetPartnerOrderSummary(ctx context.Context) (PartnerOrderSummary
 
 // salesRevenueSQL is captured online payments plus non-cancelled
 // cash-on-delivery order totals. Pending or failed online charges are not
-// revenue. A cancelled cash-on-delivery order is not revenue.
+// revenue, nor are charges on cancelled orders or charges queued for refund.
 const salesRevenueSQL = `SELECT COALESCE((
-    SELECT SUM(amount_cents) FROM payments
-    WHERE method <> 'cash_on_delivery' AND status = 'captured'
+    SELECT SUM(p.amount_cents) FROM payments p
+    JOIN orders o ON o.id = p.order_id
+    WHERE p.method <> 'cash_on_delivery' AND p.status = 'captured'
+      AND o.status <> 'cancelled'
+      AND NOT EXISTS (
+          SELECT 1 FROM payment_exceptions e
+          WHERE e.payment_id = p.id
+            AND e.status <> 'refunded'
+            AND (e.affects_payment OR e.reason IN ('late_capture', 'cancelled_order'))
+      )
 ), 0) + COALESCE((
     SELECT SUM(o.total_cents) FROM orders o
     WHERE o.status <> 'cancelled'

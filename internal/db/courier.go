@@ -402,8 +402,13 @@ func (s *Store) UpdateCourierDelivery(ctx context.Context, deliveryID, courierUs
 
 		switch nextStatus {
 		case CourierDeliveryDelivered:
+			partnerStatus := currentOrder.PartnerStatus
+			switch partnerStatus {
+			case "new", "accepted", "packing", "dispatched":
+				partnerStatus = "completed"
+			}
 			return writeOrderStateTx(ctx, tx, orderID, currentOrder, OrderStatusDelivered,
-				currentOrder.PartnerStatus, "delivered", "Order delivered.")
+				partnerStatus, "delivered", "Order delivered.")
 		case CourierDeliveryFailed:
 			_, err := tx.ExecContext(ctx,
 				`UPDATE orders SET delivery_notice = 'Delivery attempt unsuccessful. The team will follow up.' WHERE id = $1`, orderID,
