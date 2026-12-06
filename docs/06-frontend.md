@@ -102,6 +102,14 @@ The base layout loads `theme.js` (blocking, tiny) and `app.js` as a module.
 because the CSP forbids inline scripts. The components are listed in
 [design.md](design.md#web-components).
 
+`<ui-add-to-cart>` posts JSON while signed in. A `401` redirects to sign-in and
+expected `4xx` validation errors show a toast. Network failures, `5xx`
+responses, and other unexpected failures fall back to the form's normal POST so
+the cart remains usable without JavaScript. `<ui-theme-toggle>` remembers an
+explicit choice and keeps `meta[name="theme-color"]` in sync. Until an explicit
+choice is made, it follows `prefers-color-scheme` changes and updates the icon,
+label, and theme colour; disconnecting removes that media-query listener.
+
 `make lint` and CI run `node --check` on `scripts/*.js` and `scripts/ui/*.js`.
 
 ## Adding a page

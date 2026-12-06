@@ -32,8 +32,11 @@ Most of this lives in `internal/auth`. HTTP hardening is in
 - Changing the address through `PATCH /api/v1/me` clears `email_verified_at`
   and any pending verification state, so a verified account does not stay
   verified after moving to a new address (`db.Store.UpdateUser`).
-- `POST /api/v1/me/email/confirm` takes `{token}` and consumes it only when it
-  belongs to the signed-in account. Consuming an unexpired token atomically
+- The emailed confirmation link opens `GET /account/email/confirm?token=...`,
+  which renders a prefilled form without consuming the token. Submitting that
+  CSRF-protected form with `POST /account/email/confirm` consumes it only for
+  the signed-in account. JSON clients can consume `{token}` directly with
+  `POST /api/v1/me/email/confirm`. Consuming an unexpired token atomically
   applies its address, clears `pending_email`, and sets `email_verified_at`.
   Unknown, expired, already-consumed, or other users' tokens return
   `400 invalid_token`.
@@ -49,11 +52,16 @@ Most of this lives in `internal/auth`. HTTP hardening is in
 - `POST /api/v1/me/mfa/totp/disable` requires the current password and then
   removes the TOTP secret, replay state, and outstanding recovery codes. A
   missing password returns `400 invalid_password` and a wrong password returns
-  `401 invalid_password`.
+  `401 invalid_password`. Repeated password failures are auth-abuse throttled
+  and return `429 rate_limited`.
 - `POST /api/v1/me/mfa/totp/recovery-codes` requires the current password and
   replaces the recovery codes with a fresh set, returning the plain codes once.
   It returns `401 invalid_password` for a wrong password and
-  `409 totp_not_enabled` when TOTP is not enabled.
+  `409 totp_not_enabled` when TOTP is not enabled. Repeated password failures
+  are auth-abuse throttled and return `429 rate_limited`.
+- The HTML forms `POST /account/mfa/disable` and
+  `POST /account/mfa/recovery-codes` verify the current password and share the
+  same auth-abuse throttling, returning `429` with `Retry-After` when locked.
 - TOTP is challenged during HTML sign-in and JSON API sign-in
   (`POST /api/v1/auth/login`); a one-time recovery code can replace the TOTP
   code at either challenge. Email verification is advisory: verified state is
@@ -200,7 +208,7 @@ Authentication lockouts, POST limits, and password-reset cooldowns use PostgreSQ
 
 | Mechanism | Scope | Config | Behaviour |
 | --- | --- | --- | --- |
-| Auth abuse limiter | Login (per area), reset request, reset confirm | `AUTH_ABUSE_MAX_FAILURES`, `..._BACKOFF_BASE_SECONDS`, `..._BACKOFF_MAX_SECONDS` | PostgreSQL-shared exponential backoff keyed by an HMAC of scope, client IP (exact IPv4 or IPv6 /64), and identifier. `RATE_LIMIT_HMAC_KEY` supplies shared key material; when unset, `DATABASE_URL` remains the compatibility fallback. Failed login/reset-confirm attempts count; reset requests count every non-empty identifier equally. Successful login/confirmation clears the key. DB errors fall back to the bounded process-local limiter. Locked requests get `429` with `Retry-After`. Off when max failures is 0. |
+| Auth abuse limiter | Login (per area), MFA disable/recovery-code password checks, reset request, reset confirm | `AUTH_ABUSE_MAX_FAILURES`, `..._BACKOFF_BASE_SECONDS`, `..._BACKOFF_MAX_SECONDS` | PostgreSQL-shared exponential backoff keyed by an HMAC of scope, client IP (exact IPv4 or IPv6 /64), and identifier. `RATE_LIMIT_HMAC_KEY` supplies shared key material; when unset, `DATABASE_URL` remains the compatibility fallback. Failed login, MFA password, and reset-confirm attempts count; reset requests count every non-empty identifier equally. Successful login/confirmation clears the key. DB errors fall back to the bounded process-local limiter. Locked requests get `429` with `Retry-After`. Off when max failures is 0. |
 | POST rate limit | Every POST | `POST_RATE_LIMIT_MAX`, `POST_RATE_LIMIT_WINDOW_SECONDS` | PostgreSQL-shared fixed window per IPv4 address or IPv6 /64 using an HMAC digest keyed by `RATE_LIMIT_HMAC_KEY`, with `DATABASE_URL` as the compatibility fallback. `429` with `Retry-After`; process-local fallback during database errors. Off when max is 0. |
 | Reset email cooldown | Per user across instances | None | PostgreSQL allows one reset email every five minutes. Requests during the cooldown preserve the current link and send no additional email. |
 

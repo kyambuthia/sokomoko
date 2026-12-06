@@ -123,11 +123,11 @@ class FakeRoot {
   }
 }
 
-function pickerSetup({ hidden = true, clearButtons = [] } = {}) {
+function pickerSetup({ hidden = true, clearButtons = [], status = null } = {}) {
   const map = new FakeMap();
   const latInput = new FakeInput(hidden ? "hidden" : "text");
   const lngInput = new FakeInput(hidden ? "hidden" : "text");
-  const root = new FakeRoot({ map, latInput, lngInput, clearButtons });
+  const root = new FakeRoot({ map, latInput, lngInput, clearButtons, status });
   const picker = bindOsmPicker(root);
   return { map, latInput, lngInput, root, picker };
 }
@@ -149,7 +149,8 @@ test("parseLocationPin ignores regular chat text and out-of-range coordinates", 
 });
 
 test("map changes write six-decimal coordinates and name hidden search inputs", () => {
-  const { map, latInput, lngInput, picker } = pickerSetup();
+  const status = new FakeInput("span");
+  const { map, latInput, lngInput, picker } = pickerSetup({ status });
   assert.ok(picker);
 
   map.emitChange({ lat: -1.23456789, lng: 36.9 });
@@ -160,6 +161,7 @@ test("map changes write six-decimal coordinates and name hidden search inputs", 
   assert.equal(lngInput.name, "lng");
   assert.equal(latInput.attributes.get("name"), "lat");
   assert.equal(lngInput.attributes.get("name"), "lng");
+  assert.equal(status.textContent, "Map pin set.");
 });
 
 test("coordinates typed into ordinary inputs recenter and pin the map", () => {
@@ -210,8 +212,7 @@ test("the clear button empties coordinates and removes hidden search names when 
 test("the clear button also clears the map pin and updates the status text", () => {
   const clear = new FakeButton({ "data-osm-clear": "" });
   const status = new FakeInput("span");
-  const { map, latInput, lngInput, root } = pickerSetup({ clearButtons: [clear] });
-  root.status = status;
+  const { map, latInput, lngInput } = pickerSetup({ clearButtons: [clear], status });
   latInput.value = "-1.286389";
   lngInput.value = "36.817223";
 

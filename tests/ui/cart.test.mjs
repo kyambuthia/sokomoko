@@ -3,13 +3,39 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 globalThis.HTMLElement = class {};
-const { requestCart, UICartBadge, UICartLine } = await import("../../internal/ui/static/scripts/ui/cart.js");
+const { requestCart, UIAddToCart, UICartBadge, UICartLine } = await import("../../internal/ui/static/scripts/ui/cart.js");
+
+class FakeElement {
+  constructor(tag = "div") {
+    this.tagName = tag;
+    this.className = "";
+    this.attributes = new Map();
+    this.children = [];
+    this.textContent = "";
+  }
+  setAttribute(key, value) {
+    this.attributes.set(key, String(value));
+  }
+  getAttribute(key) {
+    return this.attributes.get(key) ?? null;
+  }
+  append(...nodes) {
+    this.children.push(...nodes);
+  }
+  remove() {
+    this.removed = true;
+  }
+}
 
 function setup(t) {
   const requests = [];
   const events = [];
   const document = new EventTarget();
   document.querySelector = () => null;
+  document.querySelectorAll = () => [];
+  document.createElement = (tag) => new FakeElement(tag);
+  document.createElementNS = (_namespace, tag) => new FakeElement(tag);
+  document.body = new FakeElement("body");
   document.addEventListener("sokomoko:cart", (event) => events.push(event.detail));
   const previousDocument = globalThis.document;
   globalThis.document = document;
@@ -22,6 +48,32 @@ function setup(t) {
     });
   }));
   return { requests, events };
+}
+
+function addToCartSetup(t) {
+  const { requests, events } = setup(t);
+  const button = new FakeElement("button");
+  const form = {
+    action: "https://demo.invalid/cart/add",
+    quantity: "1",
+    submitCalls: 0,
+    querySelector(selector) {
+      return selector === '[type="submit"]' ? button : null;
+    },
+    submit() {
+      this.submitCalls++;
+    },
+  };
+  t.mock.method(globalThis, "FormData", function () {
+    return {
+      get(name) {
+        return name === "product_id" ? "7" : form.quantity;
+      },
+    };
+  });
+  const element = new UIAddToCart();
+  element.form = form;
+  return { element, form, button, requests, events };
 }
 
 const cart = (quantity) => ({ items: [{ product_id: 7, quantity }], subtotal: quantity * 10 });
@@ -146,4 +198,55 @@ test("finishing an older update does not unlock a queued removal", async (t) => 
   await setImmediate();
   assert.equal(requests.length, 2);
   assert.equal(line.removing, false);
+});
+
+for (const failure of ["network", "500"]) {
+  test(`add to cart falls back to the form on ${failure} failures`, async (t) => {
+    const { element, form, requests } = addToCartSetup(t);
+    const submitted = element.submit({ preventDefault() {} });
+    await setImmediate();
+    assert.equal(requests.length, 1);
+    if (failure === "network") requests[0].reject(new Error("Connection failed"));
+    else requests[0].fail(500);
+    await submitted;
+    assert.equal(form.submitCalls, 1);
+  });
+}
+
+test("add to cart shows a toast for expected 4xx validation errors", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { element, form, requests } = addToCartSetup(t);
+  const submitted = element.submit({ preventDefault() {} });
+  await setImmediate();
+  requests[0].fail(400);
+  await submitted;
+
+  assert.equal(form.submitCalls, 0);
+  const region = globalThis.document.body.children[0];
+  assert.equal(region.getAttribute("role"), "alert");
+  const alert = region.children.at(-1);
+  assert.equal(alert.children.at(-1).textContent, "Cart unavailable");
+});
+
+test("add to cart redirects to login when the session expires", async (t) => {
+  const previousLocation = globalThis.location;
+  const assignments = [];
+  globalThis.location = {
+    pathname: "/products/desk-lamp",
+    search: "?ref=home",
+    assign(url) { assignments.push(url); },
+  };
+  t.after(() => {
+    if (previousLocation === undefined) delete globalThis.location;
+    else globalThis.location = previousLocation;
+  });
+
+  const { element, form, requests } = addToCartSetup(t);
+  const submitted = element.submit({ preventDefault() {} });
+  await setImmediate();
+  requests[0].fail(401);
+  await submitted;
+
+  assert.equal(form.submitCalls, 0);
+  assert.deepEqual(assignments, ["/login?next=%2Fproducts%2Fdesk-lamp%3Fref%3Dhome"]);
 });

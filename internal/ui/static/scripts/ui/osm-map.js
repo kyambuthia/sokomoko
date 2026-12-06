@@ -173,6 +173,7 @@ export class UIOsmPicker {
     }
     setInputName(this.latInput, this.latName);
     setInputName(this.lngInput, this.lngName);
+    this._setStatus("Map pin set.");
     return true;
   }
 
@@ -188,6 +189,7 @@ export class UIOsmPicker {
     } finally {
       this._suppressInputEcho = false;
     }
+    this._setStatus("Map pin set.");
     return true;
   }
 
@@ -199,8 +201,7 @@ export class UIOsmPicker {
       removeInputName(this.lngInput);
     }
     this.map?.clearPin?.();
-    const status = query(this.root, "[data-map-status]");
-    if (status) status.textContent = "Map pin cleared.";
+    this._setStatus("Map pin cleared.");
     return this;
   }
 
@@ -221,6 +222,11 @@ export class UIOsmPicker {
     if (typeof target?.addEventListener !== "function") return;
     target.addEventListener(type, handler);
     this._listeners.push({ target, type, handler });
+  }
+
+  _setStatus(message) {
+    const status = query(this.root, "[data-map-status]");
+    if (status) status.textContent = message;
   }
 }
 
