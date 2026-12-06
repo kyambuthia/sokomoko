@@ -280,17 +280,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-radius: var(--pill);
 }
 
-.bar__search { flex: 1; min-width: 0; display: none; }
 .bar__actions { margin-left: auto; display: flex; align-items: center; gap: var(--s1); }
-.bar__links { display: none; }
-
-.bar__search-row { padding-bottom: var(--s3); }
-
-@media (min-width: 48rem) {
-  .bar__search { display: block; max-width: 32rem; margin-inline: var(--s4); }
-  .bar__search-row { display: none; }
-  .bar__links { display: flex; }
-}
 
 /* Chips (category nav, filters) ---------------------------------------- */
 
@@ -592,9 +582,6 @@ body:has(dialog.ws-sheet[open]) { overflow: hidden; }
 .btn-icon:hover { opacity: 1; background: var(--fill); }
 .btn-icon.btn-sm { width: 32px; }
 
-.btn-danger { background: transparent; color: var(--fg); border-color: var(--fg); }
-.btn-danger:hover { opacity: 1; background: var(--fg); color: var(--bg); }
-
 .link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* Badge for counts on icon buttons */
@@ -647,8 +634,6 @@ body:has(dialog.ws-sheet[open]) { overflow: hidden; }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
 .input::placeholder, .textarea::placeholder { color: var(--fg-2); opacity: 1; }
 .input[aria-invalid="true"] { border-color: var(--fg); border-width: 2px; }
-
-.input-pill { border-radius: var(--pill); padding-inline: var(--s4); }
 
 .form { display: grid; gap: var(--s4); }
 .form-row { display: grid; gap: var(--s3); }
@@ -790,7 +775,6 @@ a.list-item:hover { background: var(--fill); }
 /* Dashboard shortcuts: a small grid of cards, not a second navigation list. */
 .ws-quick { display: grid; grid-template-columns: 1fr; gap: var(--s3); }
 @media (min-width: 40rem) { .ws-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 64rem) { .ws-quick--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ws-quick__item {
   display: flex;
   align-items: flex-start;
@@ -1110,8 +1094,6 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
 .product__price { font-weight: 700; }
 .product__add { position: relative; z-index: 1; }
 .product__add .btn { border-color: var(--line-strong); }
-.product__sub { font-size: var(--t-xs); color: var(--fg-2); }
-
 .detail { display: grid; gap: var(--s5); }
 .detail__media-wrap { display: grid; gap: var(--s3); min-width: 0; }
 .detail__media-wrap > * { min-width: 0; }
@@ -1222,8 +1204,6 @@ dialog .row-between { margin-top: var(--s5); justify-content: flex-end; }
   user-select: none;
   border: 1px solid var(--line);
 }
-.avatar-sm { width: 32px; height: 32px; font-size: var(--t-xs); }
-
 /* Services --------------------------------------------------------------- */
 
 .services-page { max-width: var(--max); margin-inline: auto; }
@@ -1864,7 +1844,7 @@ ui-messages [hidden] { display: none !important; }
 @media (max-width: 47.99rem) { .desktop-only { display: none !important; } }
 @media (min-width: 48rem) { .mobile-only { display: none !important; } }
 
-.sr-only, .visually-hidden {
+.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1992,9 +1972,7 @@ ui-osm-picker .osm-map { height: 280px; }
   .rail,
   .tabbar,
   .bar,
-  .topbar,
   .demo-banner,
-  .toast-stack,
   .toasts,
   .skip,
   .no-print,

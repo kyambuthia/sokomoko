@@ -78,9 +78,8 @@ type AdminPageData struct {
 	Currencies        []money.Currency
 	SecretsConfigured bool
 	PublicBase        string
-	FormProvider      string // provider whose form produced FormError
-	OnlinePayments    bool   // an online payment method is enabled
-	PaymentAttention  int    // payment exceptions waiting on an admin
+	OnlinePayments    bool // an online payment method is enabled
+	PaymentAttention  int  // payment exceptions waiting on an admin
 }
 
 type AdminOrderDetailPageData struct {

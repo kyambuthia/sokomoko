@@ -99,13 +99,14 @@ Every request passes through this chain, outermost first
 | Order | Middleware | Effect |
 | --- | --- | --- |
 | 1 | `RequestID` | Accepts a short alphanumeric `X-Request-Id` or generates one; echoes it in the response. |
-| 2 | `RequestLogger` | One structured `slog` line per request: method, path, host, status, duration, request ID. No query strings or bodies. |
-| 3 | `Recoverer` | Turns panics into a 500 error page that shows the request ID. |
-| 4 | `SecurityHeadersWithProxy` | CSP, `X-Frame-Options: DENY`, `nosniff`, referrer policy, `Cache-Control: no-store`, HSTS when the request is HTTPS. |
-| 5 | `BodyLimit(1 MiB)` | Caps request bodies for POST, PUT, PATCH, DELETE. |
-| 6 | `CSRFMiddleware` | Validates the session's CSRF token on unsafe methods (see [Security](04-security.md#csrf)). |
-| 7 | `SharedRateLimitByKey` | Only when `POST_RATE_LIMIT_MAX > 0`: PostgreSQL-shared fixed-window POST limit per IPv4 address or IPv6 /64; stores an HMAC digest keyed by `RATE_LIMIT_HMAC_KEY` (or the compatibility `DATABASE_URL` fallback) and falls back to process-local limiting during database errors. |
-| 8 | Host router | Dispatches to a mux as above. |
+| 2 | `HTTPMetrics.Middleware` | Only when a metrics bearer token is configured: records bounded HTTP request counts and latency, excluding `/metrics` itself. |
+| 3 | `RequestLogger` | One structured `slog` line per request: method, path, host, status, duration, request ID. No query strings or bodies. |
+| 4 | `Recoverer` | Turns panics into a 500 error page that shows the request ID. |
+| 5 | `SecurityHeadersWithProxy` | CSP, `X-Frame-Options: DENY`, `nosniff`, referrer policy, `Cache-Control: no-store`, HSTS when the request is HTTPS. |
+| 6 | `BodyLimit(1 MiB)` | Caps request bodies for POST, PUT, PATCH, DELETE. |
+| 7 | `SharedRateLimitByKey` | Only when `POST_RATE_LIMIT_MAX > 0`: PostgreSQL-shared fixed-window POST limit per IPv4 address or IPv6 /64; stores an HMAC digest keyed by `RATE_LIMIT_HMAC_KEY` (or the compatibility `DATABASE_URL` fallback) and falls back to process-local limiting during database errors. It runs before CSRF so rejected POST attempts still count. |
+| 8 | `CSRFMiddleware` | Validates the session's CSRF token on unsafe methods (see [Security](04-security.md#csrf)). |
+| 9 | Host router | Dispatches to a mux as above. |
 
 Per-route wrappers then add authentication: `OptionalUser` (attach the user if
 signed in), `AuthMiddleware` (require a session), `RequireRole` /

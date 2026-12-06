@@ -32,19 +32,23 @@ audit entry and the successful change commit together. Only published entries
 from active shops are public. Draft and archived entries remain available to
 their owning shop. Migration `0042_service_listing_images.sql` adds one optional
 normalized JPEG or PNG image (up to 256 KiB) per listing. It is served publicly
-only while the listing is published and its shop is active. Precise location
-and clinical data are not stored. See
+only while the listing is published and its shop is active. Migration
+`0036_service_discovery_coordinates.sql` adds optional public latitude and
+longitude for at-premises listings only; mobile and remote listings cannot
+store coordinates. Clinical data is not stored. See
 [services](services-and-local-discovery.md).
 
 ## Tables
 
 | Area | Table | Purpose |
 | --- | --- | --- |
-| Identity | `users` | Accounts. `role` is `user`, `staff`, `admin`, `partner` or `courier`. Case-insensitive unique usernames are the public handles. |
+| Identity | `users` | Accounts. `role` is `user`, `staff`, `admin`, `partner` or `courier`. Case-insensitive unique usernames are the public handles. Email verification and TOTP state use `email_verified_at`, `pending_email`, `totp_secret`, `totp_enabled_at`, and `totp_last_step` (migration 40). |
 | | `sessions` | SHA-256 of the session token, user, CSRF token, expiry |
 | | `api_tokens` | SHA-256 of `smk_` bearer token, user, name, prefix, `client_type`, expiry, `revoked_at`, `last_used_at` (migration 38) |
 | | `password_reset_tokens` | SHA-256 of the token, expiry, `used_at` |
 | | `password_reset_email_outbox` | AES-GCM sealed recipient and reset URL, expiry, retry schedule and lease |
+| | `email_verification_tokens` | SHA-256 of the verification token, target email, expiry, `consumed_at` (migration 40) |
+| | `user_recovery_codes` | Hashed single-use TOTP recovery codes with `used_at` (migration 40) |
 | | `partner_users` | Links a `partner` user to one partner (migration 2) |
 | Marketplace | `store_settings` | Single row (`id = 1`): store name, slug, description, contact email |
 | | `partners` | Vendors: name, slug, contact email, `active` or `suspended` |
@@ -77,8 +81,10 @@ and clinical data are not stored. See
 | Payments | `payments`, `payment_attempts` | Payment record per order; one attempt per provider request, kept after retries (migrations 3 and 4) |
 | | `commerce_settings` | Single row: store currency, flat shipping, free-shipping threshold, tax rate (migration 3) |
 | | `payment_providers` | Enabled flag, mode, and encrypted credentials per provider (migration 3) |
-| | `payment_exceptions` | Confirmed charges that need a refund: late captures and duplicate charges, with refund status (migration 6) |
+| | `payment_exceptions` | Confirmed charges that need a refund: late captures, duplicate charges, M-Pesa amount mismatches or unverified amounts, and captured online charges on cancelled orders (`cancelled_order`), with refund status (migrations 6, 33 and 45) |
 | | `idempotency_keys` | Unique `(user_id, operation, key)` that makes order placement idempotent |
+| Throttling | `http_post_rate_limits` | Unlogged PostgreSQL-shared fixed-window POST counters keyed by an HMAC digest (migration 23) |
+| | `auth_abuse_limits` | Logged PostgreSQL-shared authentication failure counts and lockout expiry keyed by an HMAC digest (migration 24) |
 | Audit | `audit_logs` | Actor, action, target, details |
 | Telemetry | `traffic_rollups` | Hourly request, 4xx, 5xx, and rate-limit counts keyed by `(bucket_hour, client_kind, surface)` (migration 39) |
 | Migrations | `schema_migrations` | Applied versions (created by the migration runner) |
@@ -220,6 +226,12 @@ An order has three status fields and one inventory state:
 Delivery status may only move forward (`queued` -> `processing` -> `shipped`
 -> `delivered`, skipping allowed). Staying in the same state is always allowed.
 
+The courier workflow owns post-dispatch delivery transitions. A courier
+`delivered` update sets the order `status` to `delivered`, stores
+`delivery_status=delivered`, and promotes `partner_status` from `new`,
+`accepted`, `packing`, or `dispatched` to `completed`. An admin completion may
+also set `partner_status=completed`.
+
 **Admin updates** (`UpdateOrderByAdmin`) may set any valid combination, with two
 guards: an order whose stock was released (cancelled) cannot be reopened, and
 an unpaid online order that is not cash on delivery cannot move into a state
@@ -232,6 +244,13 @@ payment is captured or refunded. It locks the payments before the order (the
 same order `CapturePayment` uses), releases stock, and fails open payment
 attempts. A charge confirmed afterwards becomes a late capture in
 `payment_exceptions` ([Payments](payments.md)).
+
+Cancelling an order that already has a captured non-cash payment (for example,
+an admin cancelling a paid order) inserts one open `cancelled_order` row in
+`payment_exceptions`, unless that attempt already has an unresolved exception.
+The captured charge is excluded from sales revenue while that exception is
+unresolved; refunding it also marks the payment `refunded`. The operator refund
+queue handles it like a late capture.
 
 Every partner and admin update writes an `audit_logs` row.
 

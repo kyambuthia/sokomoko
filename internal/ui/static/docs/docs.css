@@ -46,11 +46,6 @@
 .docs-payment p { color: var(--fg-2); }
 .docs-payment strong { color: var(--fg); }
 
-.docs-credentials { display: grid; gap: var(--s2); margin-top: var(--s2); }
-.docs-credentials > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s2); }
-.docs-credentials dt { color: var(--fg-2); }
-.docs-credentials dd { margin: 0; overflow-wrap: anywhere; }
-
 .docs-demo { padding-bottom: var(--s5); }
 .docs-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-block: var(--s5); border-top: 1px solid var(--line); }
 .docs-footer .brand { font-size: var(--t-md); }

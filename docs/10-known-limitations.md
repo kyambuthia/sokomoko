@@ -46,8 +46,10 @@ where to look. Planned work is tracked in [Roadmap](roadmap.md).
   confirmed or in-progress appointments are blocked for each capacity-one
   resource. Customers can select an active resource when loading availability
   or requesting an appointment; omitting `resource_id` uses the listing's first
-  active resource. Partners can list, create, rename and deactivate resources
-  through the JSON API, but must keep at least one active resource per listing.
+  active resource. When more than one resource is active, the booking form
+  shows the resource picker. Partners can list, create, rename and deactivate
+  resources from the listing edit page and the JSON API, but must keep at least
+  one active resource per listing.
   Customers can cancel future requests or confirmed appointments; partners can
   respond and record start, completion or no-show. Service deposits or payments
   are not collected.

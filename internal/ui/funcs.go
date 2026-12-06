@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/kyambuthia/sokomoko/internal/money"
@@ -33,7 +32,6 @@ func templateFuncs(demoMode bool) template.FuncMap {
 		"hasPrefix":           strings.HasPrefix,
 		"signedIn":            signedIn,
 		"dict":                dict,
-		"json":                toJSON,
 		"rfc3339":             rfc3339,
 		"formatCoord":         formatCoord,
 		"formatDistance":      formatDistance,
@@ -56,13 +54,6 @@ func dict(pairs ...any) (map[string]any, error) {
 		out[key] = pairs[i+1]
 	}
 	return out, nil
-}
-
-// toJSON encodes v for use inside an HTML attribute; html/template escapes the
-// result for the attribute context.
-func toJSON(v any) (string, error) {
-	b, err := json.Marshal(v)
-	return string(b), err
 }
 
 // Icon renders a decorative icon from the sprite. Names are the template

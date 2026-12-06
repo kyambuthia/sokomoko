@@ -22,7 +22,6 @@ type PartnerOrdersPageData struct {
 	Error           string
 	Filter          string
 	NewCount        int
-	InProgressCount int
 	DispatchedCount int
 	CompletedCount  int
 	OverdueCount    int

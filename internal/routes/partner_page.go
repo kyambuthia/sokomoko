@@ -68,7 +68,6 @@ func partnerOrdersPage(view partnersvc.OrdersData) PartnerOrdersPageData {
 		Orders:          view.Orders,
 		Filter:          view.Filter,
 		NewCount:        view.Summary.NewCount,
-		InProgressCount: view.Summary.InProgressCount,
 		DispatchedCount: view.Summary.DispatchedCount,
 		CompletedCount:  view.Summary.CompletedCount,
 		OverdueCount:    view.Summary.OverdueCount,

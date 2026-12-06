@@ -39,7 +39,9 @@ Most of this lives in `internal/auth`. HTTP hardening is in
   `400 invalid_token`.
 - `POST /api/v1/me/mfa/totp/setup` generates a random 20-byte base32 TOTP
   secret, stores it in a pending state, and returns `{secret, otpauth_uri}`.
-  The provisioning URI uses the `Sokomoko` issuer.
+  The provisioning URI uses the `Sokomoko` issuer. `BeginTOTPSetup` refuses to
+  start a second setup while TOTP is already enabled, returning
+  `409 totp_already_enabled`; disable TOTP before reconfiguring it.
 - `POST /api/v1/me/mfa/totp/confirm` verifies a six-digit TOTP code (accepting
   one 30-second step of clock skew), enables TOTP, and generates eight
   single-use recovery codes. Only the recovery-code hashes are stored, and the
@@ -84,6 +86,8 @@ password-reset email. See [Known limitations](10-known-limitations.md#identity).
   hosts outside `ALLOWED_HOSTS`. Use it only when all such subdomains are
   controlled by the same security boundary.
 - Logout is `POST` only. It deletes the session row and clears the cookie.
+  `POST /api/v1/auth/logout` also revokes the Bearer token used for that
+  request.
 
 ## API tokens
 
@@ -96,6 +100,9 @@ password-reset email. See [Known limitations](10-known-limitations.md#identity).
 - `/api/v1` routes accept `Authorization: Bearer smk_...` in
   `APIAuthMiddleware`, rejecting invalid, expired, or revoked tokens with
   `401 invalid_token`. HTML routes continue to require a session cookie.
+- A password change or password reset revokes every outstanding API token and
+  session for the account. Admin deactivation does the same. Revoked tokens
+  are rejected immediately, even if their printed expiry is later.
 
 ## Roles and authorization
 
@@ -233,6 +240,11 @@ verification, recovery limitations and recipient-disclosed reports.
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, `Cache-Control: no-store`.
   HSTS (one year, subdomains) is added for HTTPS requests.
+- **Splat viewer CSP.** `/static/splat-viewer.html` replaces the global policy
+  with `splatViewerCSP` from `internal/routes/static.go`. It allows inline
+  styles and scripts plus `wasm-unsafe-eval`, blob image and worker sources
+  needed by the WebGL viewer, and `frame-ancestors 'self'` so the product page
+  can frame it. Every other response keeps `frame-ancestors 'none'`.
 - **Body limit and Content-Type enforcement.** Unsafe methods have a 1 MiB body
   limit. Unsafe `/api/v1` requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying a
   body or `Content-Type` header must send `application/json` (optional

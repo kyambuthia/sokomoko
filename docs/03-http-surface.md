@@ -31,12 +31,12 @@ session, otherwise redirect to `/login?next=...`), or a list of roles.
 | `/media/product-images/<id>` | GET, HEAD | public | `ProductImage` | Uploaded image bytes; 404 if the product or partner is inactive |
 | `/media/product-videos/<id>` | GET, HEAD | public | `ProductVideo` | Uploaded MP4/WebM video with byte-range support; 404 if the product or partner is inactive |
 | `/search` | GET | public | `Search` | `q`, `category`, `min_price`/`max_price` (decimal prices), `in_stock` (`1`, `true`, `0`, `false`), `sort` (`relevance`, `price_asc`, `price_desc`, `newest`, `name`), `page`; 24 products per page |
-| `/services` | GET, HEAD | public | `Services` | Literal `q`, `category`, `area`, `delivery_mode`, `partner_id`, `has_hours`, `page`; 24 per page |
+| `/services` | GET, HEAD | public | `Services` | Literal `q`, `category`, `area`, `delivery_mode`, `partner_id`, `has_hours`, `lat`, `lng`, `radius_km`, `page`; 24 per page |
 | `/services/<slug>` | GET, HEAD | public | `ServiceDetail` | Published listings of active shops; customer accounts see a request form when weekly hours are published |
 | `/services/<slug>/bookings` | POST | user | `ServiceBookingRequest` | CSRF protected; sends `starts_at_local`, `listing_version`, and an idempotency key; creates a pending request, not a payment |
 | `/api/categories` | GET | public | `CategoriesAPI` | JSON `{categories}` for the header category nav |
 | `/login` | GET, POST | public | `auth.Login` | `user` role only; honours a safe `next` |
-| `/signup` | GET, POST | public | `auth.SignUp` | Creates a `user` and signs in |
+| `/signup` | GET, POST | public | `auth.SignUp` | Creates a `user`, then redirects to `/login?registered=1`; the login page shows a confirmation banner. It does not start a session |
 | `/logout` | POST | public | `auth.Logout` | Revokes the session |
 | `/password-reset/request` | GET, POST | public | `auth.PasswordResetRequest` | `user` accounts only |
 | `/password-reset/confirm` | GET, POST | public | `auth.PasswordResetConfirm` | `token` query or form field |
@@ -121,6 +121,7 @@ address as a draft and re-renders the form with `422`.
 | `/orders` | GET, POST | admin, staff (POST needs admin) | `AdminOrders` (50 per page, `?page=`; updates keep the current page) |
 | `/orders/export.csv` | GET, HEAD | admin, staff | `AdminOrdersExport` (download the current `q`, `status`, `payment`, and `delivery` filter as a formula-safe CSV, up to 5,000 orders) |
 | `/reports` | GET | admin, staff | `AdminReports` (sales summary plus Traffic & Agents 24 h / 7 d rollups and active API token count) |
+| `/message-reports` | GET, HEAD, POST | admin | `messageReports` (review reported message threads; POST marks one reviewed) |
 | `/deliveries` | GET, POST | admin, staff | `AdminDeliveries` (50 pending orders per page; counts include non-cancelled orders; POST assigns couriers) |
 | `/discounts` | GET, POST | admin | `Discounts` (list, create, and enable or disable percent and fixed discount codes) |
 | `/couriers/new` | GET, POST | admin | `auth.CourierSignUp` (create a courier account with username and initial password; no email) |
@@ -179,7 +180,7 @@ finish setup on the admin host.
 | `/password` | GET, POST | courier | `auth.PasswordChange` | Requires the current password |
 | `/` | GET, HEAD | public | Redirect to `/deliveries` | |
 | `/deliveries` | GET | courier | `CourierDeliveries` | Own assignments and delivered history; optional `view=all|active|completed`; includes recipient handle and item quantities; address is hidden after completion |
-| `/deliveries/<id>` | POST | courier | `CourierDeliveryUpdate` | CSRF protected; accepts `status` and a fixed `note` reason for failed attempts |
+| `/deliveries/<id>` | POST | courier | `CourierDeliveryUpdate` | CSRF protected; accepts `status` and a fixed `note` reason for failed attempts. Marking it delivered sets the order to `delivered` and `partner_status=completed` |
 
 Couriers cannot request password-reset email. An admin provisions their
 username and initial password, which should be shared out of band. A courier
@@ -225,7 +226,7 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /openapi.json` | public | OpenAPI 3.1 index of these paths and methods |
 | `GET /catalog/products` | public | Paginated product list: `{items, page, limit, total, has_more}`; items include `store_name` and `store_slug` when attached to a partner store |
 | `GET /catalog/products/<slug>` | public | One product (includes `store_name` and `store_slug` when attached to a partner store) |
-| `GET /catalog/services?q=&category=&area=&delivery_mode=&partner_id=&has_hours=` (alias `GET /services?...`) | public | Published services; optional `has_hours=true` filter; `{items, page, limit, total}`; items include `has_image` and `image_url` when an image is stored; limit 1–50, page 1–1000 |
+| `GET /catalog/services?q=&category=&area=&delivery_mode=&partner_id=&has_hours=&lat=&lng=&radius_km=` (alias `GET /services?...`) | public | Published services; optional `has_hours=true` filter; optional `lat`, `lng`, and `radius_km` (greater than 0 and at most 100 km) limit results to at-business listings within that distance and sort them nearest first; `{items, page, limit, total}`; items include `has_image` and `image_url` when an image is stored and `distance_km` when a radius was used; limit 1–50, page 1–1000 |
 | `GET /catalog/services/<slug>` (alias `GET /services/<slug>`) | public | Published service details, including active bookable `resources` as `{id, name}` and `has_image`/`image_url` when an image is stored; 404 for private, archived or suspended-shop listings |
 | `GET /services/<slug>/image` | public | Published listing image bytes as `image/jpeg` or `image/png`; 404 for private, archived, suspended-shop, missing, or image-less listings |
 | `GET /catalog/services/<slug>/availability?date=YYYY-MM-DD&resource_id=` | public | Advisory 15-minute local start suggestions for an optional resource; includes listing version and timezone; booking requests recheck availability |
@@ -287,7 +288,7 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /admin/audit` | admin | Audit log |
 | `GET /admin/categories` | admin, staff | Categories with product counts |
 | `POST /admin/categories` | admin, staff | Create from `{name, slug, description}` |
-| `PATCH /admin/categories/<id>` | admin, staff | Update `{name, slug, description}`; duplicates return `409 duplicate_category` |
+| `PATCH /admin/categories/<id>` | admin, staff | Update `{name, description}`; the existing `slug` is preserved so category links keep working. Duplicate names return `409 duplicate_category` |
 | `DELETE /admin/categories/<id>` | admin, staff | Delete a category |
 | `GET /admin/partners` | admin | Partners and their accounts |
 | `POST /admin/partners` | admin | Create from `{name, slug, contact_email}` |
@@ -312,20 +313,26 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /admin/deliveries` | admin, staff | Shipped orders awaiting delivery and active courier accounts with `active_deliveries` and `failed_deliveries` counts; excludes prices and payment data |
 | `POST /admin/deliveries/assign` | admin, staff | Assign `{order_id, courier_id}`; only shipped orders can be assigned, and picked-up deliveries cannot be reassigned |
 | `GET /courier/deliveries` | courier | Own delivery assignments and delivered history; optional `view=all\|active\|completed`; completed `delivery_address` is empty |
-| `PATCH /courier/deliveries/<id>` | courier | Update `{status, note}` through `picked_up`, `out_for_delivery`, `delivered`, or `delivery_failed` |
+| `PATCH /courier/deliveries/<id>` | courier | Update `{status, note}` through `picked_up`, `out_for_delivery`, `delivered`, or `delivery_failed`. On `delivered`, the order becomes `delivered` and `partner_status` becomes `completed` when it was `new`, `accepted`, `packing`, or `dispatched` |
 | `GET /partner/settings` | admin, staff, partner | Store settings (`404 store_not_configured` if unset) |
 | `PATCH /partner/settings` | admin, staff | Save store settings |
 
 On the demo instance, admin, staff and partner writes above return
 `403 demo_mode`, as do checkout, service booking requests and cancellations,
-order cancellation, and password changes. Reads, cart changes, and `PATCH /me`
-stay available.
+order cancellation, and password changes. Reads and cart changes stay
+available; `PATCH /me` is also blocked by `demoWriteDisabled`.
 
 When `status` is `delivery_failed`, `note` must be one of `Recipient
 unavailable`, `Address issue`, `Item damaged`, `Recipient declined`, or
 `Other`. Free-form failure notes are not retained. Partner update requests keep
 the legacy `delivery_status` field for compatibility, but the service ignores
 it; only the courier workflow advances post-dispatch delivery states.
+
+When an order with a captured non-cash payment is cancelled, the store also
+opens a `cancelled_order` payment exception so an operator can refund the
+charge. The charge is excluded from revenue while the exception is unresolved,
+and refunding it marks the payment refunded. Cancelling a cash-on-delivery
+order does not create one.
 
 Partner-role callers are scoped exactly as in the partner HTML workspace.
 Money responses retain the existing decimal JSON numbers for v1 clients and

@@ -26,7 +26,6 @@ type CartPageData struct {
 	ItemCount int
 	Flash     Flash
 	CSRFToken string
-	MaxQty    int
 	Viewer    Viewer
 }
 
@@ -112,7 +111,6 @@ func CartPage(a *app.App) http.HandlerFunc {
 			ItemCount: cart.ItemCount,
 			Flash:     popFlash(w, r),
 			CSRFToken: a.Auth.CSRFToken(r),
-			MaxQty:    commerceSvc.MaxLineQuantity,
 			Viewer:    viewerFromRequest(r),
 		})
 	}

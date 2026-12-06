@@ -260,7 +260,6 @@ func AdminPayments(a *app.App) http.HandlerFunc {
 				}
 				err = a.Payment.SaveProvider(r.Context(), actor, id, input)
 				message = "Payment method saved"
-				page.FormProvider = id
 			}
 			switch {
 			case err == nil:

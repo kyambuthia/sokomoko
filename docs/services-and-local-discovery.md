@@ -3,8 +3,9 @@
 Status: service listings, public discovery, weekly hours and the initial
 request-to-book lifecycle are implemented with migrations 10, 26 and 27.
 Customers can request and cancel appointments; partners can respond, start,
-complete and record no-shows. Maps remain future work. Demo mode disables
-appointment requests and payments.
+complete and record no-shows. OpenStreetMap maps, locality geocoding, and
+radius/distance discovery are implemented. Demo mode disables appointment
+requests and payments.
 
 ## Product model
 
@@ -52,42 +53,39 @@ Service completion should not reuse parcel/courier delivery statuses.
 
 ## Discovery and maps
 
-Give users an accessible list and an optional map, sharing category, area,
-price and availability filters. Search by a typed neighbourhood first; offer
-"Use my location" as an explicit action. Avoid continuous location tracking.
-The list must remain useful without geolocation, JavaScript maps or WebGL.
+The storefront directory is a server-rendered list with an optional
+`<ui-osm-map>` component. The list remains usable without JavaScript, map tiles
+or WebGL; the map is progressive enhancement. It uses OpenStreetMap raster
+tiles from `tile.openstreetmap.org` and shows OpenStreetMap attribution. The
+global CSP allows those image tiles, and the map component does not need a
+third-party SDK.
 
-MapLibre GL JS is a candidate renderer; it is not a tile service, geocoder or
-routing provider. Pin and review its version when implementation starts, use
-its documented CSP-compatible bundle, and self-host application assets. Reuse
-the site's typography, colours, cards and focus styles rather than an unrelated
-map UI. Preserve visible map/data attribution.
+A typed neighbourhood or town is resolved by a small built-in locality
+geocoder, not an external Nominatim request. Partners may enter optional public
+latitude/longitude for an at-premises listing by typing coordinates or picking a
+point on the map. The database rejects coordinates for mobile and remote
+listings. Buyers can explicitly use browser geolocation or click the directory
+map to choose a search centre; the resulting centre and radius are submitted as
+query parameters.
 
-For geographic search, evaluate PostGIS on the existing PostgreSQL deployment:
-store public business points as `geography(Point,4326)`, add a GiST index, and
-use bounded `ST_DWithin` radius queries with stable pagination. Its geography
-distance argument is metres and the predicate can use an index. This is a
-schema/platform change: confirm the deployed database image and backup/restore
-support before migrating. Do not scan every listing in the browser. Distances
-are straight-line estimates unless a routing service computes travel distance.
+Discovery accepts `lat`, `lng` and `radius_km`. The radius must be greater than
+zero and at most 100 km. The HTML form offers 5, 10 and 25 km choices and
+defaults to 10 km when a map-picked centre has no explicit radius. Filtering is
+limited to published at-premises listings from active shops: PostgreSQL applies
+a bounding box and a Haversine distance predicate, results are ordered nearest
+first, and cards show the straight-line distance in kilometres. Mobile and
+remote listings cannot match a coordinate radius; the HTML page drops the
+radius with an explanatory notice instead of returning an empty list. There is
+no PostGIS dependency, routing, travel-time estimate or background location
+tracking.
 
-Keep tile/geocoding/routing providers behind configuration and narrow adapters.
-Choose hosted service or self-hosted infrastructure after assessing expected
-traffic, Nairobi/local address coverage, cost, privacy and data licensing. The
-public OSM tile servers have usage restrictions and no SLA; they are not a
-free production capacity plan. Public Nominatim has an application-wide maximum
-of one request/second and prohibits client autocomplete. Do not wire keystroke
-search directly to it. Geocode seller addresses on explicit submission, cache
-per provider terms, validate bounds, and let the seller correct a pin.
-
-Third-party maps can observe IP addresses and viewed areas. Keep precise buyer
-coordinates, private delivery addresses, access tokens and appointment notes
-out of public URLs, analytics, logs and third-party geocoding queries. Publish
-an exact pin only for a business that chooses public premises. Mobile/home-based
-providers should expose an approximate service area, with private visit details
-shared only with the booked parties under an explicit policy. A rounded home
-coordinate can still identify someone; prefer a named neighbourhood or a broad
-predefined area. Don't return the hidden exact location in public API payloads.
+The public OSM tile servers have usage restrictions and no SLA; they are not a
+free production capacity plan. The tile URL is currently built into
+`osm-map.js`, so a production deployment that expects substantial map traffic
+should add a configurable, self-hosted or commercially supported tile source.
+Third-party maps can observe IP addresses and viewed areas. Publish an exact
+pin only for a business that chooses public premises; mobile/home-based
+providers should expose a named neighbourhood or broad area instead.
 
 ## Messaging, privacy and trust
 
@@ -122,8 +120,9 @@ abuse without exposing their home address.
 
 1. Publish moderated service listings and public/approximate locations; add list
    discovery and contextual encrypted enquiries. All demo data stays labelled.
-2. Add the optional map with a selected provider, attribution, privacy controls
-   and bounded geographic search. Verify on keyboard, mobile and slow networks.
+2. The optional OSM map, explicit geolocation, map-picked search centre,
+   attribution and bounded radius search are implemented; continue verifying
+   keyboard, mobile and slow-network behaviour.
 3. Request-to-book, seller responses, customer cancellation, provider lifecycle
    actions and resource conflict prevention are implemented. Add stronger
    automated coverage before expanding capacity.
@@ -133,14 +132,14 @@ abuse without exposing their home address.
 
 ## Primary documentation consulted
 
-- [PostGIS ST_DWithin](https://postgis.net/docs/ST_DWithin.html)
-- [MapLibre GL JS and CSP guidance](https://maplibre.org/maplibre-gl-js/docs/)
 - [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
-- [Public Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
+- [OpenStreetMap copyright and attribution](https://www.openstreetmap.org/copyright)
+- [MDN Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API)
 - [PostgreSQL 17 range constraints](https://www.postgresql.org/docs/17/rangetypes.html#RANGETYPES-CONSTRAINT)
 
-These sources support the geographic/platform constraints; the proposed product
-model and rollout are architectural recommendations for this repository.
+These sources support the implemented map, geolocation and scheduling
+constraints; the remaining product-model items are architectural
+recommendations for this repository.
 
 ## Implemented foundation
 
@@ -155,8 +154,9 @@ another local start manually. Public and partner service lists show the count of
 days with published hours and the listing timezone; detail pages show local
 intervals. Every request rechecks the selected time against the current schedule
 and resource capacity.
-Listings do not reserve stock, store precise coordinates or claim practitioner
-verification.
+Listings do not reserve stock. At-premises listings may store optional public
+coordinates; mobile and remote listings cannot. Listings do not claim
+practitioner verification.
 Public queries include only published listings of active shops. Seller writes
 lock current membership and role, use optimistic versions to reject stale edits,
 and record an audit event in the same transaction. Search treats user text
@@ -256,8 +256,9 @@ and time snapshot.
 A request starts in `requested`. The provider response deadline is the earlier
 of 24 hours after the request and the requested appointment start. A replay with
 the same idempotency key and payload returns the original request. Reusing the
-key with a different payload is rejected. The database blocks overlapping requested, confirmed and in-progress intervals
-for the default capacity-one resource.
+key with a different payload is rejected. The database blocks overlapping
+requested, confirmed and in-progress intervals for the selected capacity-one
+resource.
 
 Customers see their 10 most recent requests on `/account` and can browse the
 complete history at `/account/service-bookings` (20 per page). They can cancel
@@ -274,8 +275,9 @@ collected for a service request.
 The JSON API suggests open start times at 15-minute intervals for a
 selected local date. Suggestions exclude live reservations and current-time
 conflicts, but remain advisory; a booking request rechecks capacity and opening
-hours in its transaction. There is not yet a customer-selected resource or a
-full availability calendar.
+hours in its transaction. Customers can select an active resource when a
+listing has more than one; omitting `resource_id` uses the first active
+resource. There is not yet a full availability calendar.
 
 ### Demo content
 

@@ -33,19 +33,13 @@ type IndexPageData struct {
 }
 
 type ProductPageData struct {
-	Title       string
-	Product     *catalogsvc.Product
-	SplatURL    string
-	Breadcrumbs []Breadcrumb
-	Saved       bool
-	Flash       Flash
-	Viewer      Viewer
-	CSRFToken   string
-}
-
-type Breadcrumb struct {
-	Label string `json:"label"`
-	Href  string `json:"href,omitempty"`
+	Title     string
+	Product   *catalogsvc.Product
+	SplatURL  string
+	Saved     bool
+	Flash     Flash
+	Viewer    Viewer
+	CSRFToken string
 }
 
 type SearchPageData struct {
@@ -193,21 +187,14 @@ func ProductDetail(a *app.App) http.HandlerFunc {
 				saved = savedStatus
 			}
 		}
-		crumbs := []Breadcrumb{{Label: "Home", Href: "/"}}
-		if product.Category != "" {
-			crumbs = append(crumbs, Breadcrumb{Label: product.Category, Href: "/search?category=" + urlQueryEscape(product.Category)})
-		}
-		crumbs = append(crumbs, Breadcrumb{Label: product.Name})
-
 		a.Render(w, a.Templates.Product, ProductPageData{
-			Title:       product.Name,
-			Product:     product,
-			SplatURL:    ui.ProductSplatURL(product.Slug),
-			Breadcrumbs: crumbs,
-			Saved:       saved,
-			Flash:       flash,
-			Viewer:      viewerFromRequest(r),
-			CSRFToken:   a.Auth.CSRFToken(r),
+			Title:     product.Name,
+			Product:   product,
+			SplatURL:  ui.ProductSplatURL(product.Slug),
+			Saved:     saved,
+			Flash:     flash,
+			Viewer:    viewerFromRequest(r),
+			CSRFToken: a.Auth.CSRFToken(r),
 		})
 	}
 }

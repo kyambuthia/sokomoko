@@ -9,7 +9,7 @@ component catalogue are in [design.md](design.md).
 internal/ui/
   ui.go                 go:embed for templates/ and static/
   templates.go          ParseTemplates: one *template.Template per page
-  funcs.go              template functions: asset, icon, dict, list, field, signedIn, json, rfc3339
+  funcs.go              template functions: asset, icon, dict, list, field, signedIn, rfc3339
   assets.go             AssetURL cache-busting
   product_images.go     ProductImageURL and bundled image fallback
   templates/
@@ -50,11 +50,12 @@ The default is `storefront-layout`. Other pages select theirs with one line:
 | `layout` | Optional: choose a non-storefront layout |
 | `main-area` | Page content |
 | `tabbar-area` | Storefront: `{{ template "tabbar" dict "Tab" "cart" "Page" . }}` marks the current tab |
-| `header-chips` | Storefront: `{{ template "category-chips" . }}` on browse pages |
 | `body-class` | Storefront: extra body classes (for example `has-buybar`) |
 
 **Shared templates.** `product-card`, `product-grid`, `notice`, and `empty`
-(in `partials.tmpl.html`) take arguments through `dict`.
+(in `partials.tmpl.html`) take arguments through `dict`. `category-chips`
+(in `header.tmpl.html`) renders the category navigation and is included by
+`index.html` and `search.html`.
 
 **Page data.** Every page struct has `CSRFToken`, written to
 `<meta name="csrf-token">` and to a hidden `csrf_token` field in each form.
@@ -70,7 +71,7 @@ fields.
 | `icon "name"` | Inline SVG that references the sprite symbol. |
 | `dict k v ...`, `list a b ...` | Build arguments for partials; build string lists for selects. |
 | `field . "Name"`, `signedIn .` | Read optional page data from shared templates. |
-| `json v`, `rfc3339 t` | JSON for attributes; UTC timestamps for components. |
+| `rfc3339 t` | UTC timestamps for components. |
 
 **Product images.** `ui.ProductImageURL` keeps local paths and `data:` images,
 uses `/media/product-images/<id>` for uploaded JPEG/PNG bytes stored in
@@ -88,7 +89,10 @@ range support only for active products from active partners.
 `/static/` is served by `routes.Static`. When the server runs from the
 repository root, files on disk under `internal/ui/static/` take precedence, so
 CSS and JS edits show on reload. Template changes need a restart. The
-production image serves only the embedded copy.
+production image serves only the embedded copy. `splat-viewer.html` is served
+with its own `splatViewerCSP` rather than the page CSP, because the bundled
+viewer needs inline scripts and same-origin framing; see
+[Security](04-security.md#http-hardening).
 
 ## JavaScript
 
