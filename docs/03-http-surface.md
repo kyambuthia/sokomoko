@@ -30,7 +30,7 @@ session, otherwise redirect to `/login?next=...`), or a list of roles.
 | `/llms.txt` | GET, HEAD | public | `LLMsTxt` | Concise machine-readable guide for AI agents and API clients; cached 5 min |
 | `/media/product-images/<id>` | GET, HEAD | public | `ProductImage` | Uploaded image bytes; 404 if the product or partner is inactive |
 | `/media/product-videos/<id>` | GET, HEAD | public | `ProductVideo` | Uploaded MP4/WebM video with byte-range support; 404 if the product or partner is inactive |
-| `/search` | GET | public | `Search` | `q`, `category`, `page`; 24 products per page |
+| `/search` | GET | public | `Search` | `q`, `category`, `min_price`/`max_price` (decimal prices), `in_stock` (`1`, `true`, `0`, `false`), `sort` (`relevance`, `price_asc`, `price_desc`, `newest`, `name`), `page`; 24 products per page |
 | `/services` | GET, HEAD | public | `Services` | Literal `q`, `category`, `area`, `delivery_mode`, `partner_id`, `has_hours`, `page`; 24 per page |
 | `/services/<slug>` | GET, HEAD | public | `ServiceDetail` | Published listings of active shops; customer accounts see a request form when weekly hours are published |
 | `/services/<slug>/bookings` | POST | user | `ServiceBookingRequest` | CSRF protected; sends `starts_at_local`, `listing_version`, and an idempotency key; creates a pending request, not a payment |
@@ -238,7 +238,7 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `PATCH /partner/services/<id>/resources/<resourceID>` | partner | Rename or activate/deactivate a resource with `{name?, active?}`; deactivating the last active resource returns `409 last_active_resource` |
 | `GET /partner/service-bookings?page=&limit=` | partner | Own shop appointment queue, paginated |
 | `POST /partner/service-bookings/<id>/status` | partner | Update with {action, version}; supports confirm, reject, cancel, start, complete and no_show; returns 204 |
-| `GET /catalog/search?q=&category=` | public | Paginated product search; category may be used without `q`; `{items, page, limit, total, has_more}` |
+| `GET /catalog/search?q=&category=&min_price=&max_price=&in_stock=&sort=` | public | Paginated product search; category and filters may be used without `q`; prices are decimal strings, `in_stock` accepts `1`, `true`, `0`, `false`, and `sort` is one of `relevance`, `price_asc`, `price_desc`, `newest`, `name`; `{items, page, limit, total, has_more}` |
 | `GET /catalog/categories` | public | Active categories as `{name, slug}`; cached 60 s |
 | `GET /catalog/stores/<slug>` | public | Active store profile with up to 48 products and 24 services, plus `product_total` and `service_total`; `404 store_not_found` for unknown or inactive stores |
 | `POST /auth/login` | public | `{username, password}`; the host picks the role set (`admin.` admin and staff, `partner.` workspace roles, `courier.` courier, storefront customer) and returns the user with a `csrf_token`. For TOTP-enabled accounts it returns a short-lived `mfa_token` challenge; complete it with `{mfa_token, totp_code}` or `{mfa_token, recovery_code}` |

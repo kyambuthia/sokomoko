@@ -18,9 +18,10 @@ import (
 )
 
 type mockCatalogService struct {
-	pageFn          func(ctx context.Context, page, limit int) ([]catalogsvc.Product, int, error)
-	searchPageFn    func(ctx context.Context, query, category string, page, limit int) ([]catalogsvc.Product, int, error)
-	productBySlugFn func(ctx context.Context, slug string) (*catalogsvc.Product, error)
+	pageFn               func(ctx context.Context, page, limit int) ([]catalogsvc.Product, int, error)
+	searchPageFn         func(ctx context.Context, query, category string, page, limit int) ([]catalogsvc.Product, int, error)
+	searchFilteredPageFn func(ctx context.Context, filter catalogsvc.Filter, page, limit int) ([]catalogsvc.Product, int, error)
+	productBySlugFn      func(ctx context.Context, slug string) (*catalogsvc.Product, error)
 }
 
 func (m *mockCatalogService) AllProducts(context.Context) ([]catalogsvc.Product, error) {
@@ -63,6 +64,9 @@ func (m *mockCatalogService) SearchPage(ctx context.Context, query, category str
 	return nil, 0, nil
 }
 func (m *mockCatalogService) SearchFilteredPage(ctx context.Context, filter catalogsvc.Filter, page, limit int) ([]catalogsvc.Product, int, error) {
+	if m.searchFilteredPageFn != nil {
+		return m.searchFilteredPageFn(ctx, filter, page, limit)
+	}
 	return m.SearchPage(ctx, filter.Query, filter.Category, page, limit)
 }
 func (m *mockCatalogService) ProductCount(context.Context, catalogsvc.Filter) (int, error) {

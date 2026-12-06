@@ -845,6 +845,65 @@
           },
           {
             "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Search text. May be omitted when filtering by category, price, stock, or sort.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "description": "Category name or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Result order. Defaults to relevance when omitted.",
+            "schema": {
+              "type": "string",
+              "enum": ["relevance", "price_asc", "price_desc", "newest", "name"],
+              "default": "relevance"
+            }
+          },
+          {
+            "name": "min_price",
+            "in": "query",
+            "required": false,
+            "description": "Minimum price as a non-negative decimal amount, for example 10.50.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\$?[0-9]+(\\.[0-9]{1,2})?$"
+            }
+          },
+          {
+            "name": "max_price",
+            "in": "query",
+            "required": false,
+            "description": "Maximum price as a non-negative decimal amount, for example 99.00.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\$?[0-9]+(\\.[0-9]{1,2})?$"
+            }
+          },
+          {
+            "name": "in_stock",
+            "in": "query",
+            "required": false,
+            "description": "Return only products with stock when set to 1 or true.",
+            "schema": {
+              "type": "string",
+              "enum": ["1", "true", "0", "false"]
+            }
           }
         ],
         "responses": {
