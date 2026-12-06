@@ -28,6 +28,10 @@ type mockAccountStore struct {
 	getUserTOTPFn                          func(ctx context.Context, userID int) (string, bool, int64, error)
 	disableUserTOTPFn                      func(ctx context.Context, userID int) error
 	replaceRecoveryCodesFn                 func(ctx context.Context, userID int, codeHashes []string) error
+	saveProductFn                          func(ctx context.Context, userID, productID int) error
+	unsaveProductFn                        func(ctx context.Context, userID, productID int) error
+	isProductSavedFn                       func(ctx context.Context, userID, productID int) (bool, error)
+	listSavedProductsFn                    func(ctx context.Context, userID int) ([]db.Product, error)
 }
 
 func (m *mockAccountStore) GetOrderForUser(ctx context.Context, userID, orderID int) (*db.Order, error) {
@@ -112,6 +116,34 @@ func (m *mockAccountStore) ReplaceRecoveryCodes(ctx context.Context, userID int,
 		return m.replaceRecoveryCodesFn(ctx, userID, codeHashes)
 	}
 	return nil
+}
+
+func (m *mockAccountStore) SaveProduct(ctx context.Context, userID, productID int) error {
+	if m.saveProductFn != nil {
+		return m.saveProductFn(ctx, userID, productID)
+	}
+	return nil
+}
+
+func (m *mockAccountStore) UnsaveProduct(ctx context.Context, userID, productID int) error {
+	if m.unsaveProductFn != nil {
+		return m.unsaveProductFn(ctx, userID, productID)
+	}
+	return nil
+}
+
+func (m *mockAccountStore) IsProductSaved(ctx context.Context, userID, productID int) (bool, error) {
+	if m.isProductSavedFn != nil {
+		return m.isProductSavedFn(ctx, userID, productID)
+	}
+	return false, nil
+}
+
+func (m *mockAccountStore) ListSavedProducts(ctx context.Context, userID int) ([]db.Product, error) {
+	if m.listSavedProductsFn != nil {
+		return m.listSavedProductsFn(ctx, userID)
+	}
+	return nil, nil
 }
 
 func TestUpdateProfile(t *testing.T) {

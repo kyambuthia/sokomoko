@@ -85,6 +85,22 @@ func (s *stubAccountService) OrderForUser(ctx context.Context, userID, orderID i
 	return s.orderForUserFn(ctx, userID, orderID)
 }
 
+func (s *stubAccountService) SavedProducts(context.Context, int) ([]accountsvc.SavedProduct, error) {
+	return nil, nil
+}
+
+func (s *stubAccountService) SaveProduct(context.Context, int, int) error {
+	return nil
+}
+
+func (s *stubAccountService) UnsaveProduct(context.Context, int, int) error {
+	return nil
+}
+
+func (s *stubAccountService) IsProductSaved(context.Context, int, int) (bool, error) {
+	return false, nil
+}
+
 type stubPaymentService struct {
 	app.PaymentService
 	statusFn func(context.Context, int, int) (paymentsvc.StatusView, error)
