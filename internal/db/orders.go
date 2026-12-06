@@ -99,11 +99,12 @@ func createOrderTx(ctx context.Context, tx *sql.Tx, userID int, address, notice 
 
 	var orderID int64
 	if err := tx.QueryRowContext(ctx,
-		`INSERT INTO orders (user_id, subtotal_cents, shipping_cents, tax_cents, total_cents, delivery_address, delivery_notice, currency)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), (SELECT currency FROM commerce_settings WHERE id = 1)))
+		`INSERT INTO orders (user_id, subtotal_cents, shipping_cents, tax_cents, total_cents, delivery_address, delivery_notice, currency, discount_code, discount_cents)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), (SELECT currency FROM commerce_settings WHERE id = 1)), $9, $10)
 		 RETURNING id`,
 		userID, int64(totals.Subtotal), int64(totals.ShippingFee), int64(totals.TaxAmount), int64(totals.Total),
 		strings.TrimSpace(address), strings.TrimSpace(notice), totals.Currency,
+		totals.DiscountCode, int64(totals.DiscountAmount),
 	).Scan(&orderID); err != nil {
 		return 0, wrapDBError(err)
 	}
@@ -223,6 +224,7 @@ func (s *Store) PlaceOrderFromCart(ctx context.Context, userID int, deliveryAddr
 const orderSelect = `
 SELECT o.id, o.user_id, u.username, o.status, o.partner_status, o.delivery_status, o.inventory_state,
        o.delivery_address, o.delivery_notice, o.currency,
+       o.discount_code, o.discount_cents,
        o.subtotal_cents, o.shipping_cents, o.tax_cents, o.total_cents, o.created_at, o.updated_at,
        COALESCE(pay.method, ''), COALESCE(pay.status, ''), COALESCE(pay.review_required, FALSE)
 FROM orders o
@@ -262,7 +264,8 @@ func scanOrder(row interface{ Scan(...any) error }) (*Order, error) {
 	err := row.Scan(
 		&order.ID, &order.UserID, &order.CustomerName, &order.Status, &order.PartnerStatus,
 		&order.DeliveryStatus, &order.InventoryState, &order.DeliveryAddress, &order.DeliveryNotice,
-		&order.Currency, &order.Subtotal, &order.ShippingFee, &order.TaxAmount, &order.TotalAmount,
+		&order.Currency, &order.DiscountCode, &order.DiscountAmount,
+		&order.Subtotal, &order.ShippingFee, &order.TaxAmount, &order.TotalAmount,
 		&order.CreatedAt, &order.UpdatedAt, &order.PaymentMethod, &order.PaymentStatus, &order.PaymentReviewRequired,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
