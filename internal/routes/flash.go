@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 const flashCookieName = "flash"
@@ -17,7 +18,16 @@ type Flash struct {
 	Message string `json:"m"`
 }
 
-func setFlash(w http.ResponseWriter, kind, message string) {
+// requestIsHTTPS reports whether the request reached the application over a
+// TLS connection or a trusted proxy marked it as HTTPS.
+func requestIsHTTPS(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func setFlash(w http.ResponseWriter, kind, message string, secure bool) {
 	payload, err := json.Marshal(Flash{Kind: kind, Message: message})
 	if err != nil {
 		return
@@ -28,6 +38,7 @@ func setFlash(w http.ResponseWriter, kind, message string) {
 		Path:     "/",
 		MaxAge:   60,
 		HttpOnly: true,
+		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -38,7 +49,15 @@ func popFlash(w http.ResponseWriter, r *http.Request) Flash {
 	if err != nil || cookie.Value == "" {
 		return Flash{}
 	}
-	http.SetCookie(w, &http.Cookie{Name: flashCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{
+		Name:     flashCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+	})
 
 	raw, err := base64.RawURLEncoding.DecodeString(cookie.Value)
 	if err != nil {
@@ -55,7 +74,7 @@ func popFlash(w http.ResponseWriter, r *http.Request) Flash {
 }
 
 func redirectWithFlash(w http.ResponseWriter, r *http.Request, target, kind, message string) {
-	setFlash(w, kind, message)
+	setFlash(w, kind, message, requestIsHTTPS(r))
 	http.Redirect(w, r, target, http.StatusFound)
 }
 

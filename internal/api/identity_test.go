@@ -124,6 +124,12 @@ func withPublicBaseURL(baseURL string) identityMuxOption {
 	}
 }
 
+func withProduction() identityMuxOption {
+	return func(deps *app.Dependencies) {
+		deps.Production = true
+	}
+}
+
 func identityMux(user *auth.User, account app.AccountService, demo bool, opts ...identityMuxOption) *http.ServeMux {
 	deps := app.Dependencies{
 		Auth:     &identityAuthService{stubAuthService: stubAuthService{user: user}},
@@ -317,6 +323,25 @@ func TestEmailVerificationEndpoints(t *testing.T) {
 			t.Fatalf("status=%d allow=%q, want 405 POST", rec.Code, rec.Header().Get("Allow"))
 		}
 	})
+
+	t.Run("production without a sender returns service unavailable", func(t *testing.T) {
+		account := &identityAccountService{
+			requestEmailVerificationFn: func(context.Context, int, string) (string, time.Time, error) {
+				t.Fatal("RequestEmailVerification should not be called without delivery configured")
+				return "", time.Time{}, nil
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, apiPrefix+"/me/email/verify", strings.NewReader(`{"email":"alice@example.com"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		identityMux(user, account, false, withProduction()).ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want 503; body=%s", rec.Code, rec.Body.String())
+		}
+		if got := decodeErrEnvelope(t, rec).Code; got != "email_delivery_unavailable" {
+			t.Fatalf("error code = %q, want email_delivery_unavailable", got)
+		}
+	})
 }
 
 func TestEmailVerificationDelivery(t *testing.T) {
@@ -502,6 +527,22 @@ func TestTOTPEndpoints(t *testing.T) {
 		}](t, rec)
 		if data.Secret != "SECRET" || !strings.Contains(data.OTPAuthURI, "otpauth://totp/") {
 			t.Fatalf("unexpected setup response: %+v", data)
+		}
+	})
+
+	t.Run("rejects setup for an already enabled account", func(t *testing.T) {
+		account := &identityAccountService{
+			beginTOTPSetupFn: func(context.Context, int, string) (string, string, error) {
+				return "", "", accountsvc.ErrTOTPAlreadyEnabled
+			},
+		}
+		rec := httptest.NewRecorder()
+		identityMux(user, account, false).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, apiPrefix+"/me/mfa/totp/setup", nil))
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want 409; body=%s", rec.Code, rec.Body.String())
+		}
+		if got := decodeErrEnvelope(t, rec).Code; got != "totp_already_enabled" {
+			t.Fatalf("error code = %q, want totp_already_enabled", got)
 		}
 	})
 

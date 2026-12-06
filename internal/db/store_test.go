@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -124,6 +125,10 @@ func TestPasswordReset_SingleUseAndRevokesSessions(t *testing.T) {
 	s := newTestStore(t)
 	userID := mustCreateUser(t, s, RoleUser)
 	_ = s.CreateSession(t.Context(), Session{ID: "sess", UserID: userID, CSRFToken: "c", ExpiresAt: time.Now().Add(time.Hour)})
+	apiToken, err := s.CreateAPIToken(t.Context(), userID, "reset", "smk_rset", "smk_reset_secret", "agent", sql.NullTime{})
+	if err != nil {
+		t.Fatalf("CreateAPIToken: %v", err)
+	}
 
 	if err := s.CreatePasswordResetToken(t.Context(), userID, "first", time.Now().Add(time.Hour)); err != nil {
 		t.Fatalf("create token: %v", err)
@@ -145,6 +150,10 @@ func TestPasswordReset_SingleUseAndRevokesSessions(t *testing.T) {
 	if sess, _ := s.GetSession(t.Context(), "sess"); sess != nil {
 		t.Fatalf("sessions should be revoked after reset")
 	}
+	var revokedAt sql.NullTime
+	if err := s.DB.QueryRow("SELECT revoked_at FROM api_tokens WHERE id = $1", apiToken.ID).Scan(&revokedAt); err != nil || !revokedAt.Valid {
+		t.Fatalf("API token should be revoked after reset: revoked=%v err=%v", revokedAt, err)
+	}
 	if used, _ := s.UsePasswordResetToken(t.Context(), "second", "again"); used {
 		t.Fatalf("token reused")
 	}
@@ -159,6 +168,10 @@ func TestChangeUserPassword_ReplacesCredentials(t *testing.T) {
 	s := newTestStore(t)
 	userID := mustCreateUser(t, s, RoleUser)
 	_ = s.CreateSession(t.Context(), Session{ID: "sess", UserID: userID, CSRFToken: "c", ExpiresAt: time.Now().Add(time.Hour)})
+	apiToken, err := s.CreateAPIToken(t.Context(), userID, "change", "smk_chng", "smk_change_secret", "agent", sql.NullTime{})
+	if err != nil {
+		t.Fatalf("CreateAPIToken: %v", err)
+	}
 
 	newSession := Session{ID: "new-sess", UserID: userID, CSRFToken: "new-csrf", ExpiresAt: time.Now().Add(time.Hour)}
 	if err := s.ChangeUserPassword(t.Context(), userID, "hash", "rotated", newSession); err != nil {
@@ -169,6 +182,10 @@ func TestChangeUserPassword_ReplacesCredentials(t *testing.T) {
 	}
 	if sess, _ := s.GetSession(t.Context(), "new-sess"); sess == nil {
 		t.Fatalf("replacement session missing after password change")
+	}
+	var revokedAt sql.NullTime
+	if err := s.DB.QueryRow("SELECT revoked_at FROM api_tokens WHERE id = $1", apiToken.ID).Scan(&revokedAt); err != nil || !revokedAt.Valid {
+		t.Fatalf("API token should be revoked after password change: revoked=%v err=%v", revokedAt, err)
 	}
 }
 

@@ -182,6 +182,27 @@ func (s *Store) UpdateUser(ctx context.Context, user User) error {
 	return wrapDBError(err)
 }
 
+// UpdateUserProfile updates only the profile fields owned by the account
+// settings form. It never touches password_hash or role, so a concurrent
+// password change or privilege update cannot be overwritten by a profile edit.
+func (s *Store) UpdateUserProfile(ctx context.Context, userID int, username, email string, clearEmailVerification bool) error {
+	ctx, cancel := s.queryContext(ctx)
+	defer cancel()
+	_, err := s.DB.ExecContext(ctx,
+		`UPDATE users
+		 SET username = $1,
+		     email = $2,
+		     email_verified_at = CASE WHEN $3 THEN NULL ELSE email_verified_at END,
+		     pending_email = CASE WHEN $3 THEN NULL ELSE pending_email END
+		 WHERE id = $4 AND deleted_at IS NULL`,
+		strings.TrimSpace(username),
+		strings.ToLower(strings.TrimSpace(email)),
+		clearEmailVerification,
+		userID,
+	)
+	return wrapDBError(err)
+}
+
 // DeleteUser soft-deletes a user and revokes their sessions.
 func (s *Store) DeleteUser(ctx context.Context, id int) error {
 	return s.deleteUser(ctx, 0, id, false)

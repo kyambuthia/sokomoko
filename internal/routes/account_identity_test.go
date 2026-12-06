@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net/http"
@@ -37,6 +38,8 @@ type stubIdentityAccountService struct {
 	regeneratePassword string
 	regenerateCodes    []string
 	regenerateErr      error
+
+	beginTOTPErr error
 
 	totpEnabled bool
 }
@@ -89,6 +92,14 @@ func (s *stubIdentityAccountService) DisableTOTPWithPassword(_ context.Context, 
 func (s *stubIdentityAccountService) RegenerateRecoveryCodes(_ context.Context, _ int, currentPassword string) ([]string, error) {
 	s.regeneratePassword = currentPassword
 	return s.regenerateCodes, s.regenerateErr
+}
+
+func (s *stubIdentityAccountService) BeginTOTPSetup(context.Context, int, string) (string, string, error) {
+	return "", "", s.beginTOTPErr
+}
+
+func (s *stubIdentityAccountService) ConfirmTOTPSetup(context.Context, int, string) ([]string, error) {
+	return nil, nil
 }
 
 func identityTestApp(t *testing.T, svc *stubIdentityAccountService) *app.App {
@@ -299,6 +310,57 @@ func TestAccountMFADisableRequiresCurrentPassword(t *testing.T) {
 		flash := identityFlashFromResponse(rec)
 		if flash.Kind != "success" || !strings.Contains(flash.Message, "disabled") {
 			t.Fatalf("flash=%+v, want success message about disabled TOTP", flash)
+		}
+	})
+}
+
+func TestAccountMFASetupAlreadyEnabled(t *testing.T) {
+	svc := &stubIdentityAccountService{beginTOTPErr: accountsvc.ErrTOTPAlreadyEnabled}
+	a := identityTestApp(t, svc)
+
+	rec := httptest.NewRecorder()
+	AccountMFASetup(a)(rec, identityRequest(http.MethodPost, "/account/mfa/setup", nil, 7))
+
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/account" {
+		t.Fatalf("POST /account/mfa/setup code=%d location=%q, want 302 /account", rec.Code, rec.Header().Get("Location"))
+	}
+	flash := identityFlashFromResponse(rec)
+	if flash.Kind != "danger" || !strings.Contains(strings.ToLower(flash.Message), "already enabled") {
+		t.Fatalf("flash=%+v, want danger message about TOTP already enabled", flash)
+	}
+}
+
+func TestSecurityCookieFlagsFollowHTTPS(t *testing.T) {
+	t.Run("flash cookie is secure over HTTPS", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/account", nil)
+		req.TLS = &tls.ConnectionState{}
+		redirectWithFlash(rec, req, "/account", "success", "done")
+
+		cookies := rec.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Name != flashCookieName || !cookies[0].Secure {
+			t.Fatalf("flash cookies = %+v, want one secure flash cookie", cookies)
+		}
+	})
+
+	t.Run("API token flash cookie is secure in production", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		setNewAPITokenFlash(rec, httptest.NewRequest(http.MethodGet, "/account", nil), "smk_token", true)
+
+		cookies := rec.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Name != newAPITokenCookieName || !cookies[0].Secure {
+			t.Fatalf("token flash cookies = %+v, want one secure cookie", cookies)
+		}
+	})
+
+	t.Run("development flash cookie is not secure", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/account", nil)
+		redirectWithFlash(rec, req, "/account", "success", "done")
+
+		cookies := rec.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Secure {
+			t.Fatalf("flash cookies = %+v, want plain development cookie", cookies)
 		}
 	})
 }

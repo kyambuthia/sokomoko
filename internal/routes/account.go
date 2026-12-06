@@ -528,7 +528,7 @@ func AccountEmailVerify(a *app.App) http.HandlerFunc {
 		}
 
 		link := emailVerificationLink(a, r, token)
-		slog.InfoContext(r.Context(), "email verification requested", "email", targetEmail, "expires_at", expiresAt)
+		slog.InfoContext(r.Context(), "email verification requested", "user_id", userID, "expires_at", expiresAt)
 		if a.EmailVerificationSender != nil {
 			if err := a.EmailVerificationSender.SendEmailVerification(r.Context(), targetEmail, link); err != nil {
 				slog.ErrorContext(r.Context(), "send email verification", "error", err)
@@ -542,7 +542,7 @@ func AccountEmailVerify(a *app.App) http.HandlerFunc {
 			redirectWithFlash(w, r, "/account", "danger", "Email verification delivery is not configured. Contact support.")
 			return
 		}
-		slog.InfoContext(r.Context(), "email verification link", "email", targetEmail, "link", link)
+		slog.InfoContext(r.Context(), "email verification link issued", "user_id", userID)
 		redirectWithFlash(w, r, "/account", "success", "Verification link (development): "+link)
 	}
 }
@@ -613,7 +613,7 @@ func AccountEmailConfirm(a *app.App) http.HandlerFunc {
 			return
 		}
 
-		slog.InfoContext(r.Context(), "email verified", "user_id", userID, "email", verifiedEmail)
+		slog.InfoContext(r.Context(), "email verified", "user_id", userID)
 		data.Message = "Your email address " + verifiedEmail + " is verified."
 		a.Render(w, a.Templates.EmailConfirm, data)
 	}
@@ -635,6 +635,9 @@ func AccountMFASetup(a *app.App) http.HandlerFunc {
 		secret, uri, err := a.Account.BeginTOTPSetup(r.Context(), userID, "Sokomoko")
 		switch {
 		case err == nil:
+		case errors.Is(err, accountsvc.ErrTOTPAlreadyEnabled):
+			redirectWithFlash(w, r, "/account", "danger", "Two-factor authentication is already enabled. Disable it first to reconfigure.")
+			return
 		case errors.Is(err, accountsvc.ErrUserNotFound):
 			http.NotFound(w, r)
 			return
@@ -811,13 +814,14 @@ func accountAPITokenView(tok db.APIToken, now time.Time) AccountAPITokenView {
 	return view
 }
 
-func setNewAPITokenFlash(w http.ResponseWriter, rawToken string) {
+func setNewAPITokenFlash(w http.ResponseWriter, r *http.Request, rawToken string, production bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     newAPITokenCookieName,
 		Value:    base64.RawURLEncoding.EncodeToString([]byte(rawToken)),
 		Path:     "/account",
 		MaxAge:   60,
 		HttpOnly: true,
+		Secure:   requestIsHTTPS(r) || production,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -833,6 +837,7 @@ func popNewAPITokenFlash(w http.ResponseWriter, r *http.Request) string {
 		Path:     "/account",
 		MaxAge:   -1,
 		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 	raw, err := base64.RawURLEncoding.DecodeString(cookie.Value)
@@ -893,7 +898,7 @@ func AccountTokenCreate(a *app.App) http.HandlerFunc {
 			serverError(w, r)
 			return
 		}
-		setNewAPITokenFlash(w, rawToken)
+		setNewAPITokenFlash(w, r, rawToken, a.Production)
 		redirectWithFlash(w, r, "/account", "success", "API token created. Copy it now; it will not be shown again.")
 	}
 }

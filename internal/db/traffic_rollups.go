@@ -138,7 +138,15 @@ func (s *Store) GetTrafficSummary(ctx context.Context, now time.Time) (TrafficSu
 		return TrafficSummary{}, err
 	}
 	err = s.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > $1)`,
+		`SELECT COUNT(*)
+		 FROM api_tokens t
+		 JOIN users u ON u.id = t.user_id
+		 LEFT JOIN partner_users pu ON pu.user_id = u.id
+		 LEFT JOIN partners p ON p.id = pu.partner_id
+		 WHERE t.revoked_at IS NULL
+		   AND (t.expires_at IS NULL OR t.expires_at > $1)
+		   AND u.deleted_at IS NULL
+		   AND (u.role <> 'partner' OR p.status = 'active')`,
 		now,
 	).Scan(&summary.ActiveAPITokens)
 	if err != nil {

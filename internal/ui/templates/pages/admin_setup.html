@@ -9,6 +9,12 @@
   {{ if .ShowForm }}
   <form action="/setup" method="POST" class="form" data-submit-once>
     {{ if .CSRFToken }}<input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">{{ end }}
+    {{ if .RequiresSetupToken }}
+    <div class="field">
+      <label class="label" for="setup_token">Setup token</label>
+      <ui-password><input class="input" type="password" id="setup_token" name="setup_token" required autocomplete="off"></ui-password>
+    </div>
+    {{ end }}
     <div class="field">
       <label class="label" for="admin_username">Admin username</label>
       <input class="input" type="text" id="admin_username" name="admin_username" required autofocus autocomplete="username" autocapitalize="none" minlength="3" maxlength="32">

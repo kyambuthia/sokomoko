@@ -114,3 +114,56 @@ func TestUpsertAndGetTrafficSummary(t *testing.T) {
 		t.Fatalf("Last7d len = %d, want 2 (%+v)", len(summary.Last7d), summary.Last7d)
 	}
 }
+
+func TestTrafficSummaryExcludesInactiveUsersAndPartners(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 11, 22, 14, 30, 0, 0, time.UTC)
+
+	activeUserID := mustCreateUser(t, s, RoleUser)
+	if _, err := s.CreateAPIToken(ctx, activeUserID, "active", "smk_cnt1", "smk_count_active", "agent", sql.NullTime{}); err != nil {
+		t.Fatalf("CreateAPIToken active user: %v", err)
+	}
+
+	deletedUserID := mustCreateUser(t, s, RoleUser)
+	if _, err := s.CreateAPIToken(ctx, deletedUserID, "deleted", "smk_cnt2", "smk_count_deleted", "agent", sql.NullTime{}); err != nil {
+		t.Fatalf("CreateAPIToken deleted user: %v", err)
+	}
+	if err := s.DeleteUser(ctx, deletedUserID); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+
+	activePartnerID, err := s.CreatePartner(ctx, Partner{
+		Name:   "Active Partner",
+		Slug:   "active-partner-" + nextSuffix(),
+		Status: "active",
+	})
+	if err != nil {
+		t.Fatalf("CreatePartner active: %v", err)
+	}
+	activePartnerUser := mustCreatePartnerMember(t, s, int(activePartnerID))
+	if _, err := s.CreateAPIToken(ctx, activePartnerUser, "partner", "smk_cnt3", "smk_count_partner_active", "agent", sql.NullTime{}); err != nil {
+		t.Fatalf("CreateAPIToken active partner: %v", err)
+	}
+
+	suspendedPartnerID, err := s.CreatePartner(ctx, Partner{
+		Name:   "Suspended Partner",
+		Slug:   "suspended-partner-" + nextSuffix(),
+		Status: "suspended",
+	})
+	if err != nil {
+		t.Fatalf("CreatePartner suspended: %v", err)
+	}
+	suspendedPartnerUser := mustCreatePartnerMember(t, s, int(suspendedPartnerID))
+	if _, err := s.CreateAPIToken(ctx, suspendedPartnerUser, "partner", "smk_cnt4", "smk_count_partner_suspended", "agent", sql.NullTime{}); err != nil {
+		t.Fatalf("CreateAPIToken suspended partner: %v", err)
+	}
+
+	summary, err := s.GetTrafficSummary(ctx, now)
+	if err != nil {
+		t.Fatalf("GetTrafficSummary: %v", err)
+	}
+	if summary.ActiveAPITokens != 2 {
+		t.Fatalf("ActiveAPITokens = %d, want 2 (active user and active partner only)", summary.ActiveAPITokens)
+	}
+}

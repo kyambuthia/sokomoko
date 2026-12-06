@@ -247,6 +247,21 @@ func TestAdminSetup_RejectsSetupTokenInQueryString(t *testing.T) {
 	}
 }
 
+func TestAdminSetup_RequiresTokenOnForm(t *testing.T) {
+	clearAuthTables()
+	tmpl := template.Must(template.New("x").Parse(`{{define "root_template"}}{{if .RequiresSetupToken}}token-required{{end}}{{end}}`))
+	svc := newTestService(Config{AdminSetupToken: "setup-secret"})
+
+	req := httptest.NewRequest(http.MethodGet, "/setup", nil)
+	req.Header.Set("X-Admin-Setup-Token", "setup-secret")
+	rr := httptest.NewRecorder()
+	svc.AdminSetup(tmpl).ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "token-required") {
+		t.Fatalf("setup form status=%d body=%q, want setup token field flag", rr.Code, rr.Body.String())
+	}
+}
+
 func TestDispatchPasswordResetEmail_RetriesTransientFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

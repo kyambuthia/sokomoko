@@ -12,13 +12,14 @@ import (
 )
 
 type AdminSetupPageData struct {
-	Title     string
-	Tag       string
-	Role      string
-	Message   string
-	Error     string
-	ShowForm  bool
-	CSRFToken string
+	Title              string
+	Tag                string
+	Role               string
+	Message            string
+	Error              string
+	ShowForm           bool
+	RequiresSetupToken bool
+	CSRFToken          string
 }
 
 // isLoopbackRequest reports whether the request came straight from this
@@ -77,11 +78,12 @@ func (s *Service) AdminSetup(tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		data := AdminSetupPageData{
-			Title:     "Initial Admin Setup",
-			Tag:       "admin",
-			Role:      "admin",
-			ShowForm:  true,
-			CSRFToken: s.CSRFTokenForSession(r),
+			Title:              "Initial Admin Setup",
+			Tag:                "admin",
+			Role:               "admin",
+			ShowForm:           true,
+			RequiresSetupToken: s.adminSetupToken != "",
+			CSRFToken:          s.CSRFTokenForSession(r),
 		}
 
 		if r.Method == http.MethodGet {
