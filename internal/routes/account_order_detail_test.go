@@ -25,6 +25,22 @@ func (s *stubOrderDetailAccountService) OrderForUser(ctx context.Context, userID
 	return s.orderFn(ctx, userID, orderID)
 }
 
+func (s *stubOrderDetailAccountService) SavedProducts(context.Context, int) ([]accountsvc.SavedProduct, error) {
+	return nil, nil
+}
+
+func (s *stubOrderDetailAccountService) SaveProduct(context.Context, int, int) error {
+	return nil
+}
+
+func (s *stubOrderDetailAccountService) UnsaveProduct(context.Context, int, int) error {
+	return nil
+}
+
+func (s *stubOrderDetailAccountService) IsProductSaved(context.Context, int, int) (bool, error) {
+	return false, nil
+}
+
 type stubOrderDetailAuth struct {
 	app.AuthService
 }

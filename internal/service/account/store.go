@@ -20,6 +20,10 @@ type store interface {
 	GetUserTOTP(ctx context.Context, userID int) (secret string, enabled bool, lastStep int64, err error)
 	DisableUserTOTP(ctx context.Context, userID int) error
 	ReplaceRecoveryCodes(ctx context.Context, userID int, codeHashes []string) error
+	SaveProduct(ctx context.Context, userID, productID int) error
+	UnsaveProduct(ctx context.Context, userID, productID int) error
+	IsProductSaved(ctx context.Context, userID, productID int) (bool, error)
+	ListSavedProducts(ctx context.Context, userID int) ([]db.Product, error)
 }
 
 var _ store = (*db.Store)(nil)

@@ -95,6 +95,10 @@ type AccountService interface {
 	DisableTOTP(ctx context.Context, userID int) error
 	DisableTOTPWithPassword(ctx context.Context, userID int, currentPassword string) error
 	RegenerateRecoveryCodes(ctx context.Context, userID int, currentPassword string) ([]string, error)
+	SavedProducts(ctx context.Context, userID int) ([]accountsvc.SavedProduct, error)
+	SaveProduct(ctx context.Context, userID, productID int) error
+	UnsaveProduct(ctx context.Context, userID, productID int) error
+	IsProductSaved(ctx context.Context, userID, productID int) (bool, error)
 }
 
 type CommerceService interface {
