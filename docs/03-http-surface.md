@@ -53,6 +53,8 @@ session, otherwise redirect to `/login?next=...`), or a list of roles.
 | `/account/orders/<id>/cancel` | POST | signed in | `AccountOrderCancel` | Own order, while `pending`, partner status `new`, and unpaid |
 | `/account/bookings/<id>/cancel` | POST | user | `AccountBookingCancel` | Cancels the user's own future requested or confirmed service appointment |
 | `/account/password` | GET, POST | signed in | `auth.PasswordChange` | Needs the current password; revokes every session and issues a new one |
+| `/account/saved/<id>` | POST | signed in | `AccountSavedProduct` | Save a public product to the customer's wishlist (CSRF protected; disabled in demo mode) |
+| `/account/saved/<id>/remove` | POST | signed in | `AccountSavedProductRemove` | Remove a product from the customer's wishlist (CSRF protected; disabled in demo mode) |
 | `/payments/order/<id>` | GET, POST | signed in | `PaymentPage` | Pay or retry an online payment for an own order |
 | `/payments/return` | GET | signed in | `PaymentReturn` | Where Paystack sends the customer back |
 | `/payments/webhooks/<provider>` | POST | provider (signed) | `PaymentWebhook` | Paystack events, HMAC-SHA512 |
@@ -251,6 +253,9 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /me/tokens` | signed in | List own API tokens (`id, name, token_prefix, client_type, last_used_at, expires_at, revoked_at, created_at`) |
 | `POST /me/tokens` | signed in | Create an API token from `{name, client_type?, expires_in_days?}`; returns `201` with the one-time `smk_...` `token` |
 | `DELETE /me/tokens/<id>` | signed in | Revoke an own API token; returns `{id, revoked: true}` |
+| `GET /me/saved-products` | signed in | List the customer's saved products, newest first, as `{items}` of `SavedProduct` entries |
+| `POST /me/saved-products` | signed in | Save a product from `{product_id}`; returns `201` with `{product_id, saved: true}`. Missing or unavailable products return `404 product_not_found`; invalid ids return `400 invalid_product` |
+| `DELETE /me/saved-products/<id>` | signed in | Remove a product from the wishlist; returns `{product_id, saved: false}` |
 | `POST /me/email/verify` | signed in | Optional `{email}` (defaults to the current address). Creates a 24-hour verification token and returns `{pending_email, expires_at}`; the raw token is not returned |
 | `POST /me/email/confirm` | signed in | Consume `{token}` only when it belongs to the signed-in account, apply the verified address, and return `{verified_email}`; unknown, expired, already-consumed, or another account's tokens return `400 invalid_token` |
 | `POST /me/mfa/totp/setup` | signed in | Create a pending TOTP secret and return `{secret, otpauth_uri}` |

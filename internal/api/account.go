@@ -11,6 +11,36 @@ import (
 	paymentsvc "github.com/kyambuthia/sokomoko/internal/service/payment"
 )
 
+type savedProductDTO struct {
+	ID            int     `json:"id"`
+	Name          string  `json:"name"`
+	Slug          string  `json:"slug"`
+	Price         float64 `json:"price"`
+	PriceMinor    int64   `json:"price_minor"`
+	Currency      string  `json:"currency"`
+	StockQuantity int     `json:"stock_quantity"`
+	InStock       bool    `json:"in_stock"`
+	Category      string  `json:"category,omitempty"`
+	PartnerName   string  `json:"partner_name,omitempty"`
+	ImageURL      string  `json:"image_url,omitempty"`
+}
+
+func mapSavedProduct(product accountsvc.SavedProduct) savedProductDTO {
+	return savedProductDTO{
+		ID:            product.ID,
+		Name:          product.Name,
+		Slug:          product.Slug,
+		Price:         product.Price.Float64(),
+		PriceMinor:    int64(product.Price),
+		Currency:      product.Currency,
+		StockQuantity: product.StockQuantity,
+		InStock:       product.InStock,
+		Category:      product.Category,
+		PartnerName:   product.PartnerName,
+		ImageURL:      product.ImageURL,
+	}
+}
+
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	user := auth.GetUserFromContext(r.Context())
 	if user == nil {
@@ -80,6 +110,85 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusInternalServerError, "profile_update_failed", "Unable to update profile")
 	}
+}
+
+func (h *Handler) meSavedProducts(w http.ResponseWriter, r *http.Request) {
+	uid, ok := userID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		rw, ok := requireGetOrHead(w, r)
+		if !ok {
+			return
+		}
+		saved, err := h.app.Account.SavedProducts(r.Context(), uid)
+		if err != nil {
+			writeError(rw, http.StatusInternalServerError, "saved_products_unavailable", "Unable to load saved products")
+			return
+		}
+		items := make([]savedProductDTO, 0, len(saved))
+		for _, product := range saved {
+			items = append(items, mapSavedProduct(product))
+		}
+		writeData(rw, http.StatusOK, struct {
+			Items []savedProductDTO `json:"items"`
+		}{Items: items})
+	case http.MethodPost:
+		var input struct {
+			ProductID int `json:"product_id"`
+		}
+		if err := decodeJSON(r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+			return
+		}
+		if input.ProductID <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid_product", "Product id must be a positive integer")
+			return
+		}
+		switch err := h.app.Account.SaveProduct(r.Context(), uid, input.ProductID); {
+		case errors.Is(err, accountsvc.ErrProductNotFound):
+			writeError(w, http.StatusNotFound, "product_not_found", "Product not found")
+			return
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, "save_failed", "Unable to save product")
+			return
+		}
+		writeData(w, http.StatusCreated, struct {
+			ProductID int  `json:"product_id"`
+			Saved     bool `json:"saved"`
+		}{ProductID: input.ProductID, Saved: true})
+	default:
+		methodNotAllowed(w, http.MethodGet, http.MethodHead, http.MethodPost)
+	}
+}
+
+func (h *Handler) meSavedProduct(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w, http.MethodDelete)
+		return
+	}
+	uid, ok := userID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required", "Authentication is required")
+		return
+	}
+	id, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_product", "Product id must be a positive integer")
+		return
+	}
+	if err := h.app.Account.UnsaveProduct(r.Context(), uid, id); err != nil {
+		writeError(w, http.StatusInternalServerError, "unsave_failed", "Unable to remove saved product")
+		return
+	}
+	writeData(w, http.StatusOK, struct {
+		ProductID int  `json:"product_id"`
+		Saved     bool `json:"saved"`
+	}{ProductID: id, Saved: false})
 }
 
 func (h *Handler) accountOrders(w http.ResponseWriter, r *http.Request) {

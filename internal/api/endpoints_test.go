@@ -78,26 +78,45 @@ func (s *stubLogisticsService) JobsByView(ctx context.Context, actor *logisticsv
 
 type stubAccountService struct {
 	app.AccountService
-	orderForUserFn func(context.Context, int, int) (*accountsvc.Order, error)
+	orderForUserFn   func(context.Context, int, int) (*accountsvc.Order, error)
+	savedProductsFn  func(context.Context, int) ([]accountsvc.SavedProduct, error)
+	saveProductFn    func(context.Context, int, int) error
+	unsaveProductFn  func(context.Context, int, int) error
+	isProductSavedFn func(context.Context, int, int) (bool, error)
 }
 
 func (s *stubAccountService) OrderForUser(ctx context.Context, userID, orderID int) (*accountsvc.Order, error) {
+	if s.orderForUserFn == nil {
+		return nil, nil
+	}
 	return s.orderForUserFn(ctx, userID, orderID)
 }
 
-func (s *stubAccountService) SavedProducts(context.Context, int) ([]accountsvc.SavedProduct, error) {
+func (s *stubAccountService) SavedProducts(ctx context.Context, userID int) ([]accountsvc.SavedProduct, error) {
+	if s.savedProductsFn != nil {
+		return s.savedProductsFn(ctx, userID)
+	}
 	return nil, nil
 }
 
-func (s *stubAccountService) SaveProduct(context.Context, int, int) error {
+func (s *stubAccountService) SaveProduct(ctx context.Context, userID, productID int) error {
+	if s.saveProductFn != nil {
+		return s.saveProductFn(ctx, userID, productID)
+	}
 	return nil
 }
 
-func (s *stubAccountService) UnsaveProduct(context.Context, int, int) error {
+func (s *stubAccountService) UnsaveProduct(ctx context.Context, userID, productID int) error {
+	if s.unsaveProductFn != nil {
+		return s.unsaveProductFn(ctx, userID, productID)
+	}
 	return nil
 }
 
-func (s *stubAccountService) IsProductSaved(context.Context, int, int) (bool, error) {
+func (s *stubAccountService) IsProductSaved(ctx context.Context, userID, productID int) (bool, error) {
+	if s.isProductSavedFn != nil {
+		return s.isProductSavedFn(ctx, userID, productID)
+	}
 	return false, nil
 }
 

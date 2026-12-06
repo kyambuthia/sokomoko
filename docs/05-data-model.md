@@ -64,6 +64,7 @@ and clinical data are not stored. See
 | | `stock_reservations` | Checkout holds with status and expiry |
 | | `stock_movements` | Append-only ledger of every stock change |
 | Cart | `carts`, `cart_items` | One cart per user; line quantity 1 to 999 |
+| Wishlist | `saved_products` | Customer-product pairs with `created_at`; primary key `(user_id, product_id)` and index `(user_id, created_at DESC)` for newest-first reads (migration 44) |
 | Checkout | `checkouts`, `checkout_lines` | Priced snapshot of the cart with a unique token, plus optional `discount_code` and `discount_cents` |
 | Orders | `orders`, `order_items` | Placed orders with three status fields, an inventory state, and optional `discount_code` and `discount_cents` |
 | Discounts | `discount_codes` | Admin-managed percent or fixed promotion codes with optional minimum subtotal, usage cap, expiry, and active flag (migration 43) |
@@ -94,6 +95,9 @@ Constraints that encode business rules:
 - `order_items.line_total_cents` and `checkout_lines.line_total_cents` are
   generated columns (`unit_price * quantity`).
 - `warehouses_single_default_key`: at most one default warehouse.
+- `saved_products` references `users` and `products` with `ON DELETE CASCADE`, so
+  deleting either side clears the wishlist entry. Both columns form the primary
+  key, making repeated saves idempotent.
 - A GiST exclusion constraint on service_bookings(resource_id, time_range)
   prevents active appointments from overlapping on the same resource.
 
