@@ -62,6 +62,9 @@ func (m *mockCatalogService) SearchPage(ctx context.Context, query, category str
 	}
 	return nil, 0, nil
 }
+func (m *mockCatalogService) SearchFilteredPage(ctx context.Context, filter catalogsvc.Filter, page, limit int) ([]catalogsvc.Product, int, error) {
+	return m.SearchPage(ctx, filter.Query, filter.Category, page, limit)
+}
 func (m *mockCatalogService) ProductCount(context.Context, catalogsvc.Filter) (int, error) {
 	return 0, nil
 }

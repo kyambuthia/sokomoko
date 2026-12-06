@@ -322,6 +322,127 @@ func TestSearch(t *testing.T) {
 	})
 }
 
+func TestNormalizeSort(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"", SortRelevance},
+		{"relevance", SortRelevance},
+		{"  RELEVANCE  ", SortRelevance},
+		{"price_asc", SortPriceAsc},
+		{" PRICE_ASC ", SortPriceAsc},
+		{"price_desc", SortPriceDesc},
+		{"newest", SortNewest},
+		{"name", SortName},
+		{"unknown", SortRelevance},
+	}
+	for _, tc := range cases {
+		if got := NormalizeSort(tc.raw); got != tc.want {
+			t.Errorf("NormalizeSort(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestSearchFilteredPage(t *testing.T) {
+	ctx := context.Background()
+	minPrice := money.Cents(1000)
+	maxPrice := money.Cents(5000)
+
+	t.Run("forwards price stock sort and pagination filters", func(t *testing.T) {
+		var captured db.ProductFilter
+		svc := New(&mockCatalogStore{
+			listProductsPageFn: func(_ context.Context, filter db.ProductFilter) ([]db.Product, int, error) {
+				captured = filter
+				return []db.Product{{ID: 7, Name: "Desk Lamp", Price: 2500}}, 1, nil
+			},
+		})
+
+		products, total, err := svc.SearchFilteredPage(ctx, Filter{
+			Query:       "  desk   lamp ",
+			Category:    " All Departments ",
+			PartnerID:   9,
+			MinPrice:    &minPrice,
+			MaxPrice:    &maxPrice,
+			InStockOnly: true,
+			Sort:        " PRICE_ASC ",
+		}, 0, 100)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if total != 1 || len(products) != 1 || products[0].ID != 7 {
+			t.Fatalf("result = total %d, products %+v", total, products)
+		}
+		if captured.Query != "desk lamp" || captured.Category != "" {
+			t.Fatalf("query/category = %q/%q, want %q/\"\"", captured.Query, captured.Category, "desk lamp")
+		}
+		if captured.PartnerID != 9 || !captured.InStockOnly || !captured.PublicOnly {
+			t.Fatalf("partner/stock/public = %d/%v/%v", captured.PartnerID, captured.InStockOnly, captured.PublicOnly)
+		}
+		if captured.MinPrice == nil || *captured.MinPrice != minPrice {
+			t.Fatalf("MinPrice = %v, want %v", captured.MinPrice, minPrice)
+		}
+		if captured.MaxPrice == nil || *captured.MaxPrice != maxPrice {
+			t.Fatalf("MaxPrice = %v, want %v", captured.MaxPrice, maxPrice)
+		}
+		if captured.Sort != SortPriceAsc {
+			t.Fatalf("Sort = %q, want %q", captured.Sort, SortPriceAsc)
+		}
+		if captured.Limit != 50 || captured.Offset != 0 {
+			t.Fatalf("Limit/Offset = %d/%d, want 50/0", captured.Limit, captured.Offset)
+		}
+
+		_, _, err = svc.SearchFilteredPage(ctx, Filter{Query: "desk", Sort: "newest"}, 3, 10)
+		if err != nil {
+			t.Fatalf("unexpected second error: %v", err)
+		}
+		if captured.Limit != 10 || captured.Offset != 20 || captured.Sort != SortNewest {
+			t.Fatalf("Limit/Offset/Sort = %d/%d/%q, want 10/20/%q", captured.Limit, captured.Offset, captured.Sort, SortNewest)
+		}
+	})
+
+	t.Run("blank query and category skips store", func(t *testing.T) {
+		svc := New(&mockCatalogStore{
+			listProductsPageFn: func(context.Context, db.ProductFilter) ([]db.Product, int, error) {
+				t.Fatal("store must not be called")
+				return nil, 0, nil
+			},
+		})
+		products, total, err := svc.SearchFilteredPage(ctx, Filter{Query: "   ", Category: "all"}, 1, 20)
+		if err != nil || len(products) != 0 || total != 0 {
+			t.Fatalf("result = %+v, %d, %v; want empty", products, total, err)
+		}
+	})
+
+	t.Run("invalid price ranges are rejected before store", func(t *testing.T) {
+		negative := money.Cents(-1)
+		low := money.Cents(500)
+		high := money.Cents(1000)
+		cases := []struct {
+			name   string
+			filter Filter
+		}{
+			{"minimum above maximum", Filter{Query: "desk", MinPrice: &high, MaxPrice: &low}},
+			{"negative minimum", Filter{Query: "desk", MinPrice: &negative}},
+			{"negative maximum", Filter{Query: "desk", MaxPrice: &negative}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				svc := New(&mockCatalogStore{
+					listProductsPageFn: func(context.Context, db.ProductFilter) ([]db.Product, int, error) {
+						t.Fatal("store must not be called")
+						return nil, 0, nil
+					},
+				})
+				_, _, err := svc.SearchFilteredPage(ctx, tc.filter, 1, 20)
+				if !errors.Is(err, ErrInvalidPriceRange) {
+					t.Fatalf("error = %v, want ErrInvalidPriceRange", err)
+				}
+			})
+		}
+	})
+}
+
 func TestProductImageAndVideo(t *testing.T) {
 	ctx := context.Background()
 
