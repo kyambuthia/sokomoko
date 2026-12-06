@@ -16,7 +16,8 @@ import (
 
 type stubRoutesCatalog struct {
 	app.CatalogService
-	searchPageFn func(context.Context, string, string, int, int) ([]catalogsvc.Product, int, error)
+	searchPageFn         func(context.Context, string, string, int, int) ([]catalogsvc.Product, int, error)
+	searchFilteredPageFn func(context.Context, catalogsvc.Filter, int, int) ([]catalogsvc.Product, int, error)
 }
 
 func (s *stubRoutesCatalog) SearchPage(ctx context.Context, query, category string, page, limit int) ([]catalogsvc.Product, int, error) {
@@ -27,6 +28,9 @@ func (s *stubRoutesCatalog) SearchPage(ctx context.Context, query, category stri
 }
 
 func (s *stubRoutesCatalog) SearchFilteredPage(ctx context.Context, filter catalogsvc.Filter, page, limit int) ([]catalogsvc.Product, int, error) {
+	if s.searchFilteredPageFn != nil {
+		return s.searchFilteredPageFn(ctx, filter, page, limit)
+	}
 	return s.SearchPage(ctx, filter.Query, filter.Category, page, limit)
 }
 

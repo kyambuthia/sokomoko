@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kyambuthia/sokomoko/internal/app"
+	"github.com/kyambuthia/sokomoko/internal/money"
 	catalogsvc "github.com/kyambuthia/sokomoko/internal/service/catalog"
 	"github.com/kyambuthia/sokomoko/internal/ui"
 )
@@ -49,6 +50,12 @@ type SearchPageData struct {
 	Title        string
 	Query        string
 	Category     string
+	Sort         string
+	MinPrice     string
+	MaxPrice     string
+	InStock      bool
+	HasFilters   bool
+	Error        string
 	Products     []catalogsvc.Product
 	TotalResults int
 	Pager        Pager
@@ -204,30 +211,77 @@ func Search(a *app.App) http.HandlerFunc {
 		if strings.EqualFold(category, catalogsvc.AllCategories) || strings.EqualFold(category, "all") {
 			category = ""
 		}
+		rawSort := strings.TrimSpace(r.URL.Query().Get("sort"))
+		sort := catalogsvc.NormalizeSort(rawSort)
+		minPriceRaw := strings.TrimSpace(r.URL.Query().Get("min_price"))
+		maxPriceRaw := strings.TrimSpace(r.URL.Query().Get("max_price"))
+		inStock := r.URL.Query().Get("in_stock") == "1" || strings.EqualFold(r.URL.Query().Get("in_stock"), "true")
+		hasFilters := sort != "" || minPriceRaw != "" || maxPriceRaw != "" || inStock
+		hasSearch := query != "" || category != "" || hasFilters
+
+		var minPtr, maxPtr *money.Cents
+		var parseError string
+		if minPriceRaw != "" {
+			if amount, err := money.Parse(minPriceRaw); err != nil {
+				parseError = "Enter a valid minimum price"
+			} else {
+				minPtr = &amount
+			}
+		}
+		if maxPriceRaw != "" {
+			if amount, err := money.Parse(maxPriceRaw); err != nil {
+				if parseError == "" {
+					parseError = "Enter a valid maximum price"
+				}
+			} else {
+				maxPtr = &amount
+			}
+		}
+		if parseError == "" && minPtr != nil && maxPtr != nil && *minPtr > *maxPtr {
+			parseError = "Minimum price cannot exceed maximum price"
+		}
 
 		page := pageParam(r)
 		data := SearchPageData{
-			Title:     "Search",
-			Query:     query,
-			Category:  category,
-			Viewer:    viewerFromRequest(r),
-			CSRFToken: a.Auth.CSRFToken(r),
+			Title:      "Search",
+			Query:      query,
+			Category:   category,
+			Sort:       sort,
+			MinPrice:   minPriceRaw,
+			MaxPrice:   maxPriceRaw,
+			InStock:    inStock,
+			HasFilters: hasFilters,
+			Error:      parseError,
+			Viewer:     viewerFromRequest(r),
+			CSRFToken:  a.Auth.CSRFToken(r),
 		}
-		if query != "" || category != "" {
-			products, total, err := a.Catalog.SearchPage(r.Context(), query, category, page, searchPageSize)
+		if data.Error == "" && hasSearch {
+			products, total, err := a.Catalog.SearchFilteredPage(r.Context(), catalogsvc.Filter{
+				Query:       query,
+				Category:    category,
+				MinPrice:    minPtr,
+				MaxPrice:    maxPtr,
+				InStockOnly: inStock,
+				Sort:        sort,
+			}, page, searchPageSize)
 			if err != nil {
-				slog.ErrorContext(r.Context(), "catalog search failed", "request_id", app.RequestIDFromContext(r.Context()), "error", err)
-				serverError(w, r)
-				return
+				if errors.Is(err, catalogsvc.ErrInvalidPriceRange) {
+					data.Error = "Minimum price cannot exceed maximum price"
+				} else {
+					slog.ErrorContext(r.Context(), "catalog search failed", "request_id", app.RequestIDFromContext(r.Context()), "error", err)
+					serverError(w, r)
+					return
+				}
+			} else {
+				if redirectPastLastPage(w, r, page, searchPageSize, total) {
+					return
+				}
+				data.Products = products
+				data.TotalResults = total
+				data.Pager = newPager(r, page, searchPageSize, total)
 			}
-			if redirectPastLastPage(w, r, page, searchPageSize, total) {
-				return
-			}
-			data.Products = products
-			data.TotalResults = total
-			data.Pager = newPager(r, page, searchPageSize, total)
 		}
-		data.NoResults = len(data.Products) == 0 && (query != "" || category != "")
+		data.NoResults = data.Error == "" && len(data.Products) == 0 && hasSearch
 		a.Render(w, a.Templates.Search, data)
 	}
 }

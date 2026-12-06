@@ -5,14 +5,44 @@
 <div class="stack">
   {{ template "search-form" . }}
   {{ template "category-chips" . }}
-  {{ if or .Query .Category }}
+  <form method="GET" action="/search" class="form card stack-sm" aria-label="Filter and sort products">
+    {{ if .Query }}<input type="hidden" name="q" value="{{ .Query }}">{{ end }}
+    {{ if .Category }}<input type="hidden" name="category" value="{{ .Category }}">{{ end }}
+    <div class="form-row">
+      <div class="field">
+        <label class="label" for="search-sort">Sort</label>
+        <select class="select" id="search-sort" name="sort">
+          <option value=""{{ if not .Sort }} selected{{ end }}>Relevance</option>
+          <option value="price_asc"{{ if eq .Sort "price_asc" }} selected{{ end }}>Price: low to high</option>
+          <option value="price_desc"{{ if eq .Sort "price_desc" }} selected{{ end }}>Price: high to low</option>
+          <option value="newest"{{ if eq .Sort "newest" }} selected{{ end }}>Newest</option>
+          <option value="name"{{ if eq .Sort "name" }} selected{{ end }}>Name (A-Z)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="search-min-price">Min price</label>
+        <input class="input" id="search-min-price" name="min_price" value="{{ .MinPrice }}" inputmode="decimal" placeholder="0">
+      </div>
+      <div class="field">
+        <label class="label" for="search-max-price">Max price</label>
+        <input class="input" id="search-max-price" name="max_price" value="{{ .MaxPrice }}" inputmode="decimal" placeholder="1000">
+      </div>
+      <label class="choice"><input type="checkbox" name="in_stock" value="1"{{ if .InStock }} checked{{ end }}> In stock only</label>
+    </div>
+    <div class="row">
+      <button type="submit" class="btn btn-secondary btn-sm">Apply</button>
+      {{ if .HasFilters }}<a class="btn btn-plain btn-sm" href="/search{{ if .Query }}?q={{ urlquery .Query }}{{ if .Category }}&amp;category={{ urlquery .Category }}{{ end }}{{ else if .Category }}?category={{ urlquery .Category }}{{ end }}">Clear</a>{{ end }}
+    </div>
+  </form>
+  {{ template "notice" dict "Kind" "danger" "Text" .Error }}
+  {{ if or .Query .Category .HasFilters }}
   <div class="page-head">
-    <h1>{{ if .Query }}“{{ .Query }}”{{ else }}{{ .Category }}{{ end }}</h1>
+    <h1>{{ if .Query }}“{{ .Query }}”{{ else if .Category }}{{ .Category }}{{ else }}All products{{ end }}</h1>
     <span class="muted small">{{ .TotalResults }} result{{ if ne .TotalResults 1 }}s{{ end }}</span>
   </div>
   {{ if .NoResults }}
   {{ template "empty" dict "Icon" "search" "Text" "No matches. Try a broader word." "Href" "/search" "Action" "Clear search" }}
-  {{ else }}
+  {{ else if not .Error }}
   {{ template "product-grid" dict "Products" .Products "CSRFToken" .CSRFToken }}
   {{ template "pager" .Pager }}
   {{ end }}
