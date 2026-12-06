@@ -41,7 +41,7 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	if doc.Components.SecuritySchemes["sessionCookie"] == nil || doc.Components.SecuritySchemes["csrfToken"] == nil {
 		t.Fatalf("expected sessionCookie and csrfToken securitySchemes, got %+v", doc.Components.SecuritySchemes)
 	}
-	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "TOTPDisableRequest", "TOTPRecoveryCodesRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceListing", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "PartnerProductImage", "PartnerProductImageOrderRequest", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
+	for _, key := range []string{"Error", "SignUpRequest", "LoginRequest", "APITokenCreateRequest", "EmailVerificationRequest", "EmailVerificationConfirmRequest", "TOTPConfirmRequest", "TOTPDisableRequest", "TOTPRecoveryCodesRequest", "CartItemAddRequest", "CartItemUpdateRequest", "PlaceOrderRequest", "ServiceListing", "ServiceBookingRequest", "ServiceResourceInput", "ServiceResourcePatch", "PartnerProductCreateRequest", "PartnerProductPatchRequest", "PartnerProductImage", "PartnerProductImageOrderRequest", "ChatTarget", "ChatContact", "ChatConversation", "ChatStartRequest"} {
 		if doc.Components.Schemas[key] == nil {
 			t.Fatalf("expected components.schemas.%s", key)
 		}
@@ -53,6 +53,16 @@ func TestOpenAPIEndpoint(t *testing.T) {
 	properties, ok := serviceListing["properties"].(map[string]any)
 	if !ok || properties["has_image"] == nil || properties["image_url"] == nil {
 		t.Fatalf("ServiceListing properties = %+v; want has_image and image_url", serviceListing["properties"])
+	}
+	for _, key := range []string{"PartnerProductCreateRequest", "PartnerProductPatchRequest"} {
+		schema, ok := doc.Components.Schemas[key].(map[string]any)
+		if !ok {
+			t.Fatalf("%s schema = %T; want object", key, doc.Components.Schemas[key])
+		}
+		properties, ok := schema["properties"].(map[string]any)
+		if !ok || properties["partner_id"] == nil {
+			t.Fatalf("%s properties = %+v; want partner_id", key, schema["properties"])
+		}
 	}
 	if doc.Paths["/api/v1/services"] == nil || doc.Paths["/api/v1/services/{slug}/image"] == nil {
 		t.Fatalf("expected GET /api/v1/services and GET /api/v1/services/{slug}/image paths")
@@ -83,6 +93,8 @@ func TestOpenAPIEndpoint(t *testing.T) {
 		{"/api/v1/services/{slug}/bookings", "post"},
 		{"/api/v1/partner/services/{id}/resources", "post"},
 		{"/api/v1/partner/services/{id}/resources/{resourceID}", "patch"},
+		{"/api/v1/partner/products", "post"},
+		{"/api/v1/partner/products/{id}", "patch"},
 		{"/api/v1/partner/products/{id}/images/order", "put"},
 	} {
 		op := doc.Paths[tc.path][tc.method].(map[string]any)

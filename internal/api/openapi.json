@@ -2316,6 +2316,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerProductCreateRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -2355,6 +2365,16 @@
             "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerProductPatchRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -4931,6 +4951,71 @@
           },
           "active": {
             "type": "boolean"
+          }
+        }
+      },
+      "PartnerProductCreateRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "price",
+          "stock"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "price": {
+            "type": "string",
+            "description": "Decimal price in the store currency."
+          },
+          "stock": {
+            "type": "string",
+            "description": "Available stock as a non-negative whole number."
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "partner_id": {
+            "type": "string",
+            "description": "Optional partner id for admin and staff-created products. Omit or send an empty string to create a Marketplace product. Partner users always create products for their own store."
+          }
+        }
+      },
+      "PartnerProductPatchRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "price": {
+            "type": "string",
+            "description": "Decimal price in the store currency."
+          },
+          "stock": {
+            "type": "string",
+            "description": "Available stock as a non-negative whole number."
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "partner_id": {
+            "type": "string",
+            "description": "Optional partner id. Admin and staff can reassign the product's partner; omit it to keep the current partner, or send an empty string to move the product to Marketplace. Partner users can only keep their own partner."
           }
         }
       },

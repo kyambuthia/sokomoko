@@ -141,7 +141,7 @@ address as a draft and re-renders the form with `422`.
 | `/dashboard` | GET | admin, staff, partner | `PartnerDashboard` |
 | `/products` | GET, HEAD | admin, staff, partner | `PartnerProducts` (50 per page, `?page=`) |
 | `/products/new` | GET, POST | admin, staff, partner | `PartnerProductNew` (optional JPEG/PNG image and MP4/WebM video upload) |
-| `/products/<id>/edit` | GET, POST | admin, staff, partner (own products only; others get 404) | `PartnerProductEdit` (optional image/video replacement or removal of uploaded media) |
+| `/products/<id>/edit` | GET, POST | admin, staff, partner (own products only; others get 404) | `PartnerProductEdit` (admin and staff can reassign the product's partner or set it to Marketplace; optional image/video replacement or removal of uploaded media) |
 | `/media/product-images/<id>` | GET, HEAD | public | `ProductImage` | Uploaded image bytes; 404 if the product or partner is inactive |
 | `/media/product-videos/<id>` | GET, HEAD | public | `ProductVideo` | Uploaded MP4/WebM video with byte-range support; 404 if the product or partner is inactive |
 | `/products/<id>/delete` | POST | admin, staff, partner (own products only; others get 404) | `PartnerProductDelete` (CSRF protected; removes the product from carts and cancels affected open checkouts) |
@@ -294,8 +294,8 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `PATCH /admin/discounts/<id>` | admin | Enable or disable a code with `{active}` |
 | `GET /partner/dashboard` | admin, staff, partner | Dashboard data |
 | `GET /partner/products` | admin, staff, partner | Products and categories |
-| `POST /partner/products` | admin, staff, partner | Create a product |
-| `PATCH /partner/products/<id>` | admin, staff, partner | Change any of `{name, description, price, stock, category_id}`; omitted fields keep their values. `stock` sets available stock |
+| `POST /partner/products` | admin, staff, partner | Create a product; admin and staff may set an optional `partner_id`, otherwise the product belongs to Marketplace or the signed-in partner's store |
+| `PATCH /partner/products/<id>` | admin, staff, partner | Change any of `{name, description, price, stock, category_id, partner_id}`; omitted fields keep their values, and an empty `partner_id` moves the product to Marketplace. Only admin and staff can reassign the partner; partner users may keep only their own. `stock` sets available stock |
 | `GET /partner/products/<id>/images` | admin, staff, partner | Gallery images as `{items: [{id, url, alt_text, position}]}`; partners can read only their own products |
 | `PUT /partner/products/<id>/images/order` | admin, staff, partner | Reorder the full gallery with `{image_ids}` listing every current image id exactly once; returns the reordered `{items}`; invalid sets return `400 invalid_image_order` and missing products return `404` |
 | `DELETE /partner/products/<id>/images/<imageID>` | admin, staff, partner | Remove one gallery image and compact the remaining positions; returns `{deleted: true}`; `404` when the product or image is not found |
