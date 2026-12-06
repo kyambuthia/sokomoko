@@ -1,10 +1,17 @@
 package api
 
 import (
+	"context"
+	"encoding/csv"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/kyambuthia/sokomoko/internal/app"
 	"github.com/kyambuthia/sokomoko/internal/auth"
 	"github.com/kyambuthia/sokomoko/internal/domain"
 	adminsvc "github.com/kyambuthia/sokomoko/internal/service/admin"
@@ -73,6 +80,7 @@ func (h *Handler) registerAdminRoutes(mux *http.ServeMux) {
 	mux.Handle(apiPrefix+"/admin/metrics", h.role(adminStaff, http.HandlerFunc(h.adminMetrics)))
 	mux.Handle(apiPrefix+"/admin/products", h.role(adminStaff, http.HandlerFunc(h.adminProducts)))
 	mux.Handle(apiPrefix+"/admin/orders", h.role(adminStaff, http.HandlerFunc(h.adminOrdersList)))
+	mux.Handle(apiPrefix+"/admin/orders/export.csv", h.role(adminStaff, http.HandlerFunc(h.adminOrdersExport)))
 	mux.Handle(apiPrefix+"/admin/orders/{id}", h.role(adminStaff, h.demoWriteDisabled(h.requireJSON(http.HandlerFunc(h.adminOrderUpdate)))))
 	mux.Handle(apiPrefix+"/admin/reports", h.role(adminStaff, http.HandlerFunc(h.adminReports)))
 	mux.Handle(apiPrefix+"/admin/team", h.role(adminOnly, http.HandlerFunc(h.adminTeamList)))
@@ -147,6 +155,130 @@ func (h *Handler) adminOrdersList(w http.ResponseWriter, r *http.Request) {
 		Limit int        `json:"limit"`
 		Total int        `json:"total"`
 	}{Items: items, Page: page, Limit: limit, Total: total})
+}
+
+const (
+	adminOrdersExportPageSize = 100
+	adminOrdersExportMaxPages = 50
+)
+
+var adminOrdersCSVHeader = []string{
+	"order_id", "created_at", "customer", "status", "partner_status",
+	"delivery_status", "payment_method", "payment_status", "currency",
+	"subtotal", "discount_code", "discount", "shipping", "tax", "total",
+	"delivery_address", "items",
+}
+
+func sanitizeCSVCell(value string) string {
+	if value == "" {
+		return value
+	}
+	trimmed := strings.TrimLeft(value, " ")
+	if trimmed == "" {
+		return value
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + value
+	default:
+		return value
+	}
+}
+
+func parseAdminOrderFilter(r *http.Request) adminsvc.OrderFilter {
+	query := r.URL.Query()
+	return adminsvc.OrderFilter{
+		Status:   query.Get("status"),
+		Payment:  query.Get("payment"),
+		Delivery: query.Get("delivery"),
+		Query:    query.Get("q"),
+	}
+}
+
+func loadAdminOrdersForExport(ctx context.Context, adminSvc app.AdminService, filter adminsvc.OrderFilter) ([]adminsvc.Order, error) {
+	orders := make([]adminsvc.Order, 0, adminOrdersExportPageSize)
+	for page := 1; page <= adminOrdersExportMaxPages; page++ {
+		pageOrders, total, err := adminSvc.OrdersPageFiltered(ctx, filter, page, adminOrdersExportPageSize)
+		if err != nil {
+			return nil, err
+		}
+		orders = append(orders, pageOrders...)
+		if len(pageOrders) == 0 ||
+			len(orders) >= adminOrdersExportPageSize*adminOrdersExportMaxPages ||
+			page*adminOrdersExportPageSize >= total {
+			break
+		}
+	}
+	return orders, nil
+}
+
+func writeAdminOrdersCSV(w io.Writer, orders []adminsvc.Order) error {
+	writer := csv.NewWriter(w)
+	if err := writer.Write(adminOrdersCSVHeader); err != nil {
+		return err
+	}
+	for _, order := range orders {
+		record := []string{
+			strconv.Itoa(order.ID),
+			formatAdminOrdersCSVTime(order.CreatedAt),
+			sanitizeCSVCell(order.CustomerName),
+			sanitizeCSVCell(order.Status),
+			sanitizeCSVCell(order.PartnerStatus),
+			sanitizeCSVCell(order.DeliveryStatus),
+			sanitizeCSVCell(order.PaymentMethod),
+			sanitizeCSVCell(order.PaymentStatus),
+			sanitizeCSVCell(order.Currency),
+			sanitizeCSVCell(order.Subtotal.String()),
+			sanitizeCSVCell(order.DiscountCode),
+			sanitizeCSVCell(order.DiscountAmount.String()),
+			sanitizeCSVCell(order.ShippingFee.String()),
+			sanitizeCSVCell(order.TaxAmount.String()),
+			sanitizeCSVCell(order.TotalAmount.String()),
+			sanitizeCSVCell(order.DeliveryAddress),
+			sanitizeCSVCell(order.ItemSummary),
+		}
+		if err := writer.Write(record); err != nil {
+			return err
+		}
+	}
+	writer.Flush()
+	return writer.Error()
+}
+
+func formatAdminOrdersCSVTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func setAdminOrdersCSVHeaders(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="orders.csv"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
+func (h *Handler) adminOrdersExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		methodNotAllowed(w, http.MethodGet, http.MethodHead)
+		return
+	}
+	if r.Method == http.MethodHead {
+		setAdminOrdersCSVHeaders(w)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	orders, err := loadAdminOrdersForExport(r.Context(), h.app.Admin, parseAdminOrderFilter(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "workspace_unavailable", "Unable to export orders")
+		return
+	}
+	setAdminOrdersCSVHeaders(w)
+	w.WriteHeader(http.StatusOK)
+	if err := writeAdminOrdersCSV(w, orders); err != nil {
+		slog.ErrorContext(r.Context(), "api admin orders csv export", "error", err)
+	}
 }
 
 func (h *Handler) adminOrderUpdate(w http.ResponseWriter, r *http.Request) {

@@ -41,6 +41,7 @@ type AdminPageData struct {
 	Orders          []adminsvc.Order
 	OrdersPager     Pager
 	OrderFilter     adminsvc.OrderFilter
+	ExportHref      string
 	Deliveries      adminsvc.DeliveryBoard
 	DeliveriesPager Pager
 	Dispatch        logisticsvc.DispatchBoard
@@ -195,12 +196,8 @@ func AdminOrders(a *app.App) http.HandlerFunc {
 			return
 		}
 		page := adminOrdersPage(metrics, adminRoleFromContext(r), nil)
-		page.OrderFilter = adminsvc.OrderFilter{
-			Status:   r.URL.Query().Get("status"),
-			Payment:  r.URL.Query().Get("payment"),
-			Delivery: r.URL.Query().Get("delivery"),
-			Query:    r.URL.Query().Get("q"),
-		}
+		page.OrderFilter = parseAdminOrderFilter(r)
+		page.ExportHref = adminOrdersExportHref(page.OrderFilter)
 		requestedPage := pageParam(r)
 
 		responseStatus := http.StatusOK

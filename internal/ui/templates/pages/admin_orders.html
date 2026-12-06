@@ -10,6 +10,7 @@
     </div>
     <div class="row">
       <ui-live-region interval="20000"><a class="live-status" data-live-status href="">Live</a></ui-live-region>
+      <a class="btn btn-secondary btn-sm" href="{{ .ExportHref }}">Export CSV</a>
     </div>
   </div>
   {{ template "notice" dict "Kind" "success" "Text" .OrderMessage }}

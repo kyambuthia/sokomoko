@@ -117,6 +117,7 @@ address as a draft and re-renders the form with `422`.
 | `/` | GET | admin, staff | `AdminDashboard` |
 | `/products` | GET | admin, staff | `AdminProducts` (50 per page, `?page=`) |
 | `/orders` | GET, POST | admin, staff (POST needs admin) | `AdminOrders` (50 per page, `?page=`; updates keep the current page) |
+| `/orders/export.csv` | GET, HEAD | admin, staff | `AdminOrdersExport` (download the current `q`, `status`, `payment`, and `delivery` filter as a formula-safe CSV, up to 5,000 orders) |
 | `/reports` | GET | admin, staff | `AdminReports` (sales summary plus Traffic & Agents 24 h / 7 d rollups and active API token count) |
 | `/deliveries` | GET, POST | admin, staff | `AdminDeliveries` (50 pending orders per page; counts include non-cancelled orders; POST assigns couriers) |
 | `/discounts` | GET, POST | admin | `Discounts` (list, create, and enable or disable percent and fixed discount codes) |
@@ -273,6 +274,7 @@ from HTML pages via `<link rel="describedby" ...>` and `/llms.txt`.
 | `GET /admin` or `/admin/metrics` | admin, staff | Dashboard metrics |
 | `GET /admin/products` | admin, staff | Product list |
 | `GET /admin/orders` | admin, staff | All orders |
+| `GET /admin/orders/export.csv` | admin, staff | Download orders as `text/csv` using the same `q`, `status`, `payment`, and `delivery` filters; formula-safe cells; up to 5,000 orders |
 | `PATCH /admin/orders/<id>` | admin | Set `{status, partner_status, delivery_status, delivery_notice}` |
 | `GET /admin/reports` | admin, staff | Sales report and `traffic` summary (`active_api_tokens`, `last_24h`, `last_7d` by `client_kind` and `surface`) |
 | `GET /admin/team` | admin | Team members: `{items, page, limit, total}`; `q` searches username or email |
