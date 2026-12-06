@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kyambuthia/sokomoko/internal/money"
 	catalogsvc "github.com/kyambuthia/sokomoko/internal/service/catalog"
 	directorysvc "github.com/kyambuthia/sokomoko/internal/service/directory"
 )
@@ -49,15 +50,45 @@ func (h *Handler) catalogSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawQuery := r.URL.Query().Get("q")
-	rawCategory := r.URL.Query().Get("category")
+	params := r.URL.Query()
+	rawQuery := params.Get("q")
+	rawCategory := params.Get("category")
 	if !isValidSearchText(rawQuery) || !isValidSearchText(rawCategory) {
 		writeError(w, http.StatusBadRequest, "invalid_query", "Search query must be valid UTF-8 without NUL bytes")
 		return
 	}
 	query := strings.TrimSpace(rawQuery)
 	category := strings.TrimSpace(rawCategory)
-	if query == "" && category == "" {
+
+	rawSort := params.Get("sort")
+	rawSortValue := strings.ToLower(strings.TrimSpace(rawSort))
+	if rawSortValue != "" && !isSupportedSearchSort(rawSortValue) {
+		writeError(w, http.StatusBadRequest, "invalid_sort", "Sort must be one of relevance, price_asc, price_desc, newest, name")
+		return
+	}
+	sort := catalogsvc.NormalizeSort(rawSort)
+
+	minPrice, ok := parsePriceFilter(w, params.Get("min_price"), "min_price", "Minimum")
+	if !ok {
+		return
+	}
+	maxPrice, ok := parsePriceFilter(w, params.Get("max_price"), "max_price", "Maximum")
+	if !ok {
+		return
+	}
+	if minPrice != nil && maxPrice != nil && *minPrice > *maxPrice {
+		writeError(w, http.StatusBadRequest, "invalid_price", "Minimum price cannot exceed maximum price")
+		return
+	}
+
+	rawInStock := params.Get("in_stock")
+	inStock, ok := parseInStockFilter(rawInStock)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_filter", "in_stock must be one of 1, true, 0, false")
+		return
+	}
+
+	if query == "" && category == "" && minPrice == nil && maxPrice == nil && rawInStock == "" && rawSortValue == "" {
 		writeData(w, http.StatusOK, catalogListDTO{Items: []productDTO{}, Page: 1, Limit: defaultPageSize, Total: 0})
 		return
 	}
@@ -65,7 +96,15 @@ func (h *Handler) catalogSearch(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	products, total, err := h.app.Catalog.SearchPage(r.Context(), query, category, page, limit)
+	products, total, err := h.app.Catalog.SearchFilteredPage(r.Context(), catalogsvc.Filter{
+		Query: query, Category: category,
+		MinPrice: minPrice, MaxPrice: maxPrice,
+		InStockOnly: inStock, Sort: sort,
+	}, page, limit)
+	if errors.Is(err, catalogsvc.ErrInvalidPriceRange) {
+		writeError(w, http.StatusBadRequest, "invalid_price", "Minimum price cannot exceed maximum price")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "search_unavailable", "Unable to search products")
 		return
@@ -77,6 +116,41 @@ func (h *Handler) catalogSearch(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Cache-Control", "public, max-age=15")
 	writeData(w, http.StatusOK, catalogListDTO{Items: items, Page: page, Limit: limit, Total: total, HasMore: page*limit < total})
+}
+
+func isSupportedSearchSort(raw string) bool {
+	switch raw {
+	case "relevance", catalogsvc.SortPriceAsc, catalogsvc.SortPriceDesc, catalogsvc.SortNewest, catalogsvc.SortName:
+		return true
+	default:
+		return false
+	}
+}
+
+func parsePriceFilter(w http.ResponseWriter, raw, param, label string) (*money.Cents, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, true
+	}
+	amount, err := money.Parse(raw)
+	if err != nil || amount < 0 {
+		writeError(w, http.StatusBadRequest, "invalid_price", label+" price must be a non-negative decimal amount")
+		return nil, false
+	}
+	return &amount, true
+}
+
+func parseInStockFilter(raw string) (bool, bool) {
+	switch strings.TrimSpace(raw) {
+	case "":
+		return false, true
+	case "1", "true":
+		return true, true
+	case "0", "false":
+		return false, true
+	default:
+		return false, false
+	}
 }
 
 func (h *Handler) catalogProduct(w http.ResponseWriter, r *http.Request) {
